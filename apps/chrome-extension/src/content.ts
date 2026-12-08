@@ -144,14 +144,22 @@ async function showProjectPicker(): Promise<void> {
         font-weight: 600;
       }
       .later { background: #383838; color: #f3eee3; }
+      .create { background: #d9541e; color: #fff; }
+      .create:disabled { opacity: 0.45; cursor: not-allowed; }
+      .create-row button { color: #d9541e; font-weight: 600; }
+      .hint { margin: 0; font-size: 12px; color: #9a958c; }
+      .error { margin: 0; font-size: 12px; color: #f07178; }
       .brand { color: #d9541e; }
     </style>
     <div class="panel" role="dialog" aria-label="Runtime project">
       <h2><span class="brand">Runtime</span> — assign project</h2>
-      <input type="search" placeholder="Search projects…" />
+      <input type="search" placeholder="Search or type a new name…" />
       <ul></ul>
+      <p class="hint">Type a name, then Create project if it is not listed.</p>
+      <p class="error" hidden></p>
       <div class="actions">
         <button type="button" class="later">Assign later</button>
+        <button type="button" class="create">Create project</button>
       </div>
     </div>
   `;
@@ -159,12 +167,31 @@ async function showProjectPicker(): Promise<void> {
   const list = shadow.querySelector('ul')!;
   const search = shadow.querySelector('input')! as HTMLInputElement;
   const later = shadow.querySelector('.later')! as HTMLButtonElement;
+  const createBtn = shadow.querySelector('.create')! as HTMLButtonElement;
+  const errorEl = shadow.querySelector('.error')! as HTMLParagraphElement;
+  let creating = false;
+
+  function exactMatch(name: string): ProjectRow | undefined {
+    const key = name.trim().toLowerCase();
+    return projects.find((p) => p.name.toLowerCase() === key);
+  }
+
+  function setError(message: string | null): void {
+    if (!message) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+      return;
+    }
+    errorEl.hidden = false;
+    errorEl.textContent = message;
+  }
 
   function render(filter: string): void {
     list.innerHTML = '';
-    const q = filter.trim().toLowerCase();
+    const q = filter.trim();
+    const qLower = q.toLowerCase();
     for (const project of projects) {
-      if (q && !project.name.toLowerCase().includes(q)) {
+      if (qLower && !project.name.toLowerCase().includes(qLower)) {
         continue;
       }
       const li = document.createElement('li');
@@ -182,10 +209,66 @@ async function showProjectPicker(): Promise<void> {
       li.appendChild(btn);
       list.appendChild(li);
     }
+
+    if (q && !exactMatch(q)) {
+      const li = document.createElement('li');
+      li.className = 'create-row';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = `Create “${q}”`;
+      btn.addEventListener('click', () => {
+        void createAndAssign(q);
+      });
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+
     if (!list.childElementCount) {
       const li = document.createElement('li');
-      li.textContent = projects.length === 0 ? 'No projects cached yet.' : 'No matches.';
+      li.textContent =
+        projects.length === 0
+          ? 'No projects yet — type a name and Create project.'
+          : 'No matches — Create project uses the name above.';
       list.appendChild(li);
+    }
+
+    createBtn.disabled = creating || !q;
+  }
+
+  async function createAndAssign(rawName: string): Promise<void> {
+    const name = rawName.trim();
+    if (!name || creating) {
+      if (!name) {
+        setError('Enter a project name first.');
+        search.focus();
+      }
+      return;
+    }
+    creating = true;
+    createBtn.disabled = true;
+    createBtn.textContent = 'Creating…';
+    setError(null);
+    try {
+      const result = await sendMessage<{
+        ok: boolean;
+        error?: string;
+        project?: ProjectRow;
+      }>({
+        type: 'CREATE_PROJECT',
+        sessionId,
+        name,
+      });
+      if (!result.ok || !result.project) {
+        setError(result.error ?? 'Could not create project.');
+        return;
+      }
+      dismiss();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create project.');
+    } finally {
+      creating = false;
+      createBtn.textContent = 'Create project';
+      createBtn.disabled = !search.value.trim();
     }
   }
 
@@ -194,11 +277,24 @@ async function showProjectPicker(): Promise<void> {
     void sendMessage({ type: 'PICKER_DISMISSED', sessionId });
   }
 
-  search.addEventListener('input', () => render(search.value));
+  search.addEventListener('input', () => {
+    setError(null);
+    render(search.value);
+  });
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && search.value.trim() && !exactMatch(search.value)) {
+      e.preventDefault();
+      void createAndAssign(search.value);
+    }
+  });
   later.addEventListener('click', () => dismiss());
+  createBtn.addEventListener('click', () => {
+    void createAndAssign(search.value);
+  });
 
   render('');
   document.documentElement.appendChild(host);
+  search.focus();
 }
 
 function removePicker(): void {

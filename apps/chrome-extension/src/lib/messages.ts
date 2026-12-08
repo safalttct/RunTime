@@ -7,6 +7,7 @@ export type BackgroundMessage =
   | { type: 'DISCONNECT' }
   | { type: 'MEET_STATE'; sessionId: string; inCall: boolean }
   | { type: 'SET_CALL_PROJECT'; sessionId: string; projectId: string | null }
+  | { type: 'CREATE_PROJECT'; sessionId: string; name: string }
   | { type: 'PICKER_DISMISSED'; sessionId: string }
   | { type: 'MANUAL_START'; sessionId?: string }
   | { type: 'MANUAL_STOP'; sessionId?: string }

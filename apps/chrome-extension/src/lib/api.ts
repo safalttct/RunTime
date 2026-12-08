@@ -84,3 +84,34 @@ export async function fetchProjects(
   }
   return data.projects ?? [];
 }
+
+/** Find or create a team project by name (device token). */
+export async function ensureProjectByName(
+  supabaseUrl: string,
+  deviceToken: string,
+  name: string,
+): Promise<ProjectRow | undefined> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  try {
+    const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/projects`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${deviceToken}`,
+      },
+      body: JSON.stringify({ name: trimmed }),
+    });
+    if (!res.ok) {
+      console.warn(`[Runtime] ensureProjectByName failed (${res.status}) for ${trimmed}`);
+      return undefined;
+    }
+    const data = (await res.json()) as { project?: ProjectRow };
+    return data.project;
+  } catch (err) {
+    console.warn('[Runtime] ensureProjectByName error', err);
+    return undefined;
+  }
+}

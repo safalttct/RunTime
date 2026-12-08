@@ -1,5 +1,5 @@
 import type { ActivityEvent } from '@runtime/tracking-core';
-import { fetchProjects, pairComplete } from './lib/api';
+import { ensureProjectByName, fetchProjects, pairComplete } from './lib/api';
 import type {
   BackgroundMessage,
   BackgroundStateResponse,
@@ -447,6 +447,61 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
           ok: true,
           sessionId: assigned.callKey,
           projectId: assigned.session.projectId ?? null,
+        });
+        break;
+      }
+      case 'CREATE_PROJECT': {
+        const { storage, expired } = await clearExpiredDeviceSession();
+        if (expired || !storage.deviceToken || !storage.supabaseUrl) {
+          sendResponse({ ok: false, error: 'Sign in to Runtime first.' });
+          break;
+        }
+        const name = message.name.trim();
+        if (!name) {
+          sendResponse({ ok: false, error: 'Enter a project name.' });
+          break;
+        }
+        const created = await ensureProjectByName(storage.supabaseUrl, storage.deviceToken, name);
+        if (!created) {
+          sendResponse({ ok: false, error: 'Could not create project.' });
+          break;
+        }
+        const projects = storage.projects ?? [];
+        const without = projects.filter(
+          (p) => p.id !== created.id && p.name.localeCompare(created.name, undefined, { sensitivity: 'base' }) !== 0,
+        );
+        await patchStorage({ projects: [...without, created] });
+
+        const ownerTabId = await resolveMeetTabId(tabId);
+        const assigned = await updateSessions((sessions) => {
+          const found =
+            findSessionEntry(sessions, message.sessionId, ownerTabId) ??
+            (() => {
+              const active = pickActiveSession(sessions, ownerTabId);
+              if (!active) {
+                return undefined;
+              }
+              const entry = Object.entries(sessions).find(([, s]) => s === active);
+              return entry ? { callKey: entry[0], session: active } : undefined;
+            })();
+          if (!found) {
+            return { sessions, result: null as { callKey: string; session: CallSessionState } | null };
+          }
+          const next: CallSessionState = {
+            ...found.session,
+            projectId: created.id,
+          };
+          sessions[found.callKey] = next;
+          return { sessions, result: { callKey: found.callKey, session: next } };
+        });
+        if (assigned?.session.projectId) {
+          await emitCheckpoint(assigned.callKey);
+        }
+        sendResponse({
+          ok: true,
+          project: created,
+          sessionId: assigned?.callKey ?? message.sessionId,
+          projectId: created.id,
         });
         break;
       }
