@@ -31,7 +31,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <a appButton [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.13.zip">
+        <a appButton [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.14.zip">
           <svg lucideDownload [size]="16" class="shrink-0"></svg>
           Download .zip
         </a>
@@ -61,7 +61,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <a appButton [href]="ideDownloadUrl" download="runtime-editor-0.1.13.vsix">
+        <a appButton [href]="ideDownloadUrl" download="runtime-editor-0.1.14.vsix">
           <svg lucideDownload [size]="16" class="shrink-0"></svg>
           Download .vsix
         </a>
@@ -99,7 +99,7 @@
               </span>
               <h3 class="font-heading text-lg font-medium text-foreground">Download &amp; extract the ZIP</h3>
               <p class="text-sm leading-relaxed text-muted">
-                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-chrome-extension-0.1.13.zip</code>
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-chrome-extension-0.1.14.zip</code>
                 and extract it to a permanent folder on your computer, such as
                 <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">Documents/RunTime-Chrome</code>.
               </p>
@@ -107,7 +107,7 @@
                 Keep this folder in place — Chrome loads the extension directly from it.
               </p>
               <div class="pt-1">
-                <a appButton variant="secondary" [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.13.zip">
+                <a appButton variant="secondary" [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.14.zip">
                   <svg lucideDownload [size]="15" class="shrink-0"></svg>
                   Download Chrome .zip
                 </a>
@@ -351,12 +351,12 @@
               </span>
               <h3 class="font-heading text-lg font-medium text-foreground">Download the VSIX package</h3>
               <p class="text-sm leading-relaxed text-muted">
-                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-editor-0.1.13.vsix</code>.
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-editor-0.1.14.vsix</code>.
                 It works identically in both <strong class="font-medium text-foreground">VS Code</strong> and
                 <strong class="font-medium text-foreground">Cursor</strong>.
               </p>
               <div class="pt-1">
-                <a appButton variant="secondary" [href]="ideDownloadUrl" download="runtime-editor-0.1.13.vsix">
+                <a appButton variant="secondary" [href]="ideDownloadUrl" download="runtime-editor-0.1.14.vsix">
                   <svg lucideDownload [size]="15" class="shrink-0"></svg>
                   Download IDE .vsix
                 </a>
@@ -370,7 +370,7 @@
                     <svg lucideCode [size]="20"></svg>
                   </span>
                   <div class="min-w-0 flex-1">
-                    <p class="truncate font-mono text-sm font-medium text-foreground">runtime-editor-0.1.13.vsix</p>
+                    <p class="truncate font-mono text-sm font-medium text-foreground">runtime-editor-0.1.14.vsix</p>
                     <p class="text-xs text-muted">Compatible with VS Code 1.85+ and Cursor</p>
                   </div>
                 </div>
@@ -403,13 +403,13 @@
                 </p>
                 <div class="flex items-center gap-2">
                   <code class="flex-1 truncate rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2 font-mono text-xs text-foreground">
-                    code --install-extension runtime-editor-0.1.13.vsix
+                    code --install-extension runtime-editor-0.1.14.vsix
                   </code>
                   <button
                     appButton
                     variant="secondary"
                     type="button"
-                    (click)="copyText('cli-code', 'code --install-extension runtime-editor-0.1.13.vsix')"
+                    (click)="copyText('cli-code', 'code --install-extension runtime-editor-0.1.14.vsix')"
                     aria-label="Copy VS Code install command"
                   >
                     @if (copiedKey() === 'cli-code') {
@@ -447,7 +447,7 @@
                   </div>
                 </div>
                 <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
-                  Select <span class="font-mono text-foreground">runtime-editor-0.1.13.vsix</span> from your Downloads folder. For Cursor, you can also run <span class="font-mono text-foreground">cursor --install-extension</span>.
+                  Select <span class="font-mono text-foreground">runtime-editor-0.1.14.vsix</span> from your Downloads folder. For Cursor, you can also run <span class="font-mono text-foreground">cursor --install-extension</span>.
                 </figcaption>
               </figure>
             </div>
