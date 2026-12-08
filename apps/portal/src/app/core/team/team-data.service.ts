@@ -1,5 +1,26 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, effect, inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { KeyedCache, TimedCache } from '../cache/request-cache';
+import { type Page, PAGE_SIZE, decodeCursor, pageFromRows } from '../pagination/cursor';
+import { DEFAULT_TEAM_SETTINGS, TeamSettingsService } from '../settings/team-settings.service';
+
+/** Team lists (members, projects) are reused for this long before the next request. */
+const LIST_TTL_MS = 30_000;
+/** Display and project names change rarely, so they are kept longer. */
+const NAME_TTL_MS = 60_000;
+
+/** Returns the decoded ordering value, null for "first page", or undefined for a malformed cursor. */
+function decodeAfter(cursor: string | null): string | null | undefined {
+  if (cursor === null) {
+    return null;
+  }
+  const decoded = decodeCursor(cursor);
+  return decoded === null ? undefined : decoded;
+}
+
+function errorPage<T>(message: string): Page<T> {
+  return { items: [], nextCursor: null, error: message };
+}
 
 export interface TeamMemberRow {
   userId: string;
@@ -23,52 +44,115 @@ export interface DeviceRow {
   revokedAt: string | null;
 }
 
+export type TeamDeviceStatus = 'active' | 'inactive' | 'revoked';
+
+export interface TeamDeviceRow {
+  id: string;
+  ownerUserId: string;
+  ownerName: string;
+  ownerRole: 'admin' | 'member';
+  source: 'editor' | 'meet';
+  label: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+  lastActivityAt: string | null;
+  status: TeamDeviceStatus;
+}
+
+/** Default inactive threshold when team settings are unavailable. */
+export const DEVICE_INACTIVE_AFTER_MS =
+  DEFAULT_TEAM_SETTINGS.deviceInactiveHours * 60 * 60 * 1000;
+
 @Injectable({ providedIn: 'root' })
 export class TeamDataService {
   private readonly auth = inject(AuthService);
+  private readonly teamSettings = inject(TeamSettingsService);
+
+  // Concurrent callers share one in-flight request; repeat calls within the TTL reuse the result.
+  // Writes below invalidate the list they change.
+  private readonly membersCache = new TimedCache<TeamMemberRow[]>(LIST_TTL_MS);
+  private readonly projectsCache = new TimedCache<ProjectRow[]>(LIST_TTL_MS);
+  private readonly displayNameCache = new KeyedCache<string | null>(NAME_TTL_MS);
+  private readonly projectNameCache = new KeyedCache<string>(NAME_TTL_MS);
+
+  constructor() {
+    // Never let one user's cached team data show up after sign-out.
+    effect(() => {
+      if (this.auth.user() === null) {
+        this.clearCaches();
+      }
+    });
+  }
 
   async listMembers(): Promise<TeamMemberRow[]> {
-    const client = this.auth.getClient();
     const membership = this.auth.membership();
-    if (!client || !membership) {
+    if (!this.auth.getClient() || !membership) {
       return [];
     }
+    return this.membersCache
+      .get(membership.teamId, () => this.fetchMembers(membership.teamId))
+      .catch((error: unknown) => {
+        console.error('listMembers failed', error);
+        return [];
+      });
+  }
 
+  private async fetchMembers(teamId: string): Promise<TeamMemberRow[]> {
+    const client = this.auth.getClient();
+    if (!client) {
+      throw new Error('Not signed in.');
+    }
+
+    // Do not embed profiles(…) — team_memberships.user_id FKs auth.users, not profiles,
+    // so PostgREST rejects the relationship and this used to return [] silently.
     const { data, error } = await client
       .from('team_memberships')
-      .select('user_id, role, profiles(display_name)')
-      .eq('team_id', membership.teamId)
+      .select('user_id, role')
+      .eq('team_id', teamId)
       .order('created_at', { ascending: true });
 
     if (error || !data) {
-      return [];
+      throw new Error(error?.message ?? 'team_memberships query failed');
     }
 
+    const names = await this.displayNamesFor(data.map((row) => row.user_id as string));
     return data.map((row) => {
-      const profile = row.profiles as unknown as { display_name: string | null } | null;
+      const userId = row.user_id as string;
       return {
-        userId: row.user_id as string,
+        userId,
         role: row.role as 'admin' | 'member',
-        displayName: profile?.display_name ?? null,
+        displayName: names.get(userId) ?? null,
       };
     });
   }
 
   async listProjects(): Promise<ProjectRow[]> {
-    const client = this.auth.getClient();
     const membership = this.auth.membership();
-    if (!client || !membership) {
+    if (!this.auth.getClient() || !membership) {
       return [];
+    }
+    return this.projectsCache
+      .get(membership.teamId, () => this.fetchProjects(membership.teamId))
+      .catch((error: unknown) => {
+        console.error('listProjects failed', error);
+        return [];
+      });
+  }
+
+  private async fetchProjects(teamId: string): Promise<ProjectRow[]> {
+    const client = this.auth.getClient();
+    if (!client) {
+      throw new Error('Not signed in.');
     }
 
     const { data, error } = await client
       .from('projects')
       .select('id, name, archived_at, project_aliases(alias)')
-      .eq('team_id', membership.teamId)
+      .eq('team_id', teamId)
       .order('name');
 
     if (error || !data) {
-      return [];
+      throw new Error(error?.message ?? 'projects query failed');
     }
 
     return data.map((row) => {
@@ -80,6 +164,178 @@ export class TeamDataService {
         aliases: aliases.map((a) => a.alias),
       };
     });
+  }
+
+  /** One page of projects (including archived, like `listProjects`), ordered by name. */
+  async listProjectsPage(cursor: string | null, size = PAGE_SIZE): Promise<Page<ProjectRow>> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return errorPage('Not signed in.');
+    }
+    const after = decodeAfter(cursor);
+    if (after === undefined) {
+      return errorPage('Invalid cursor.');
+    }
+
+    let query = client
+      .from('projects')
+      .select('id, name, archived_at, project_aliases(alias)')
+      .eq('team_id', membership.teamId)
+      .order('name')
+      .limit(size + 1);
+    if (after !== null) {
+      query = query.gt('name', after);
+    }
+
+    const { data, error } = await query;
+    if (error || !data) {
+      return errorPage(error?.message ?? 'Could not load projects.');
+    }
+
+    const rows: ProjectRow[] = data.map((row) => {
+      const aliases = (row.project_aliases as unknown as { alias: string }[] | null) ?? [];
+      return {
+        id: row.id as string,
+        name: row.name as string,
+        archivedAt: (row.archived_at as string | null) ?? null,
+        aliases: aliases.map((a) => a.alias),
+      };
+    });
+    return { error: null, ...pageFromRows(rows, size, (row) => row.name) };
+  }
+
+  /**
+   * One page of team members ordered by user_id (unique per team, so keyset-safe).
+   * Display order is therefore by user id, not by join date.
+   */
+  async listMembersPage(cursor: string | null, size = PAGE_SIZE): Promise<Page<TeamMemberRow>> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return errorPage('Not signed in.');
+    }
+    const after = decodeAfter(cursor);
+    if (after === undefined) {
+      return errorPage('Invalid cursor.');
+    }
+
+    let query = client
+      .from('team_memberships')
+      .select('user_id, role')
+      .eq('team_id', membership.teamId)
+      .order('user_id')
+      .limit(size + 1);
+    if (after !== null) {
+      query = query.gt('user_id', after);
+    }
+
+    const { data, error } = await query;
+    if (error || !data) {
+      return errorPage(error?.message ?? 'Could not load members.');
+    }
+
+    const rows = data.map((row) => ({ userId: row.user_id as string, role: row.role as 'admin' | 'member' }));
+    const page = pageFromRows(rows, size, (row) => row.userId);
+    const names = await this.displayNamesFor(page.items.map((row) => row.userId));
+    return {
+      error: null,
+      nextCursor: page.nextCursor,
+      items: page.items.map((row) => ({
+        userId: row.userId,
+        role: row.role,
+        displayName: names.get(row.userId) ?? null,
+      })),
+    };
+  }
+
+  /** Exact member count for KPI denominators. Returns null if the count could not be read. */
+  async countMembers(): Promise<number | null> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return null;
+    }
+    const { count, error } = await client
+      .from('team_memberships')
+      .select('user_id', { count: 'exact', head: true })
+      .eq('team_id', membership.teamId);
+    if (error) {
+      console.error('countMembers failed', error);
+      return null;
+    }
+    return count ?? null;
+  }
+
+  /**
+   * Display names for specific users (bounded lookup; used for feed owners and loaded pages).
+   * Names already loaded recently are reused; only unknown users are requested, in one query.
+   */
+  async displayNamesFor(userIds: readonly string[]): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    if (!this.auth.getClient() || userIds.length === 0) {
+      return names;
+    }
+    const found = await this.displayNameCache.getMany(userIds, (missing) => this.fetchDisplayNames(missing));
+    for (const [userId, name] of found) {
+      if (name) {
+        names.set(userId, name);
+      }
+    }
+    return names;
+  }
+
+  private async fetchDisplayNames(userIds: readonly string[]): Promise<Map<string, string | null> | null> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return null;
+    }
+    const { data, error } = await client.from('profiles').select('user_id, display_name').in('user_id', [...userIds]);
+    if (error) {
+      console.error('displayNamesFor: profiles query failed', error);
+      return null;
+    }
+    // Every requested id gets an entry, so users without a profile name are not requested again.
+    const result = new Map<string, string | null>();
+    for (const userId of userIds) {
+      result.set(userId, null);
+    }
+    for (const profile of data ?? []) {
+      result.set(profile.user_id as string, (profile.display_name as string | null)?.trim() || null);
+    }
+    return result;
+  }
+
+  /** Project names for specific project ids (bounded lookup). */
+  async projectNamesFor(projectIds: readonly string[]): Promise<Map<string, string>> {
+    if (!this.auth.getClient() || projectIds.length === 0) {
+      return new Map();
+    }
+    return this.projectNameCache.getMany(projectIds, (missing) => this.fetchProjectNames(missing));
+  }
+
+  private async fetchProjectNames(projectIds: readonly string[]): Promise<Map<string, string> | null> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return null;
+    }
+    const { data, error } = await client.from('projects').select('id, name').in('id', [...projectIds]);
+    if (error) {
+      console.error('projectNamesFor: projects query failed', error);
+      return null;
+    }
+    const result = new Map<string, string>();
+    for (const project of data ?? []) {
+      result.set(project.id as string, project.name as string);
+    }
+    return result;
+  }
+
+  private clearCaches(): void {
+    this.membersCache.invalidate();
+    this.projectsCache.invalidate();
+    this.displayNameCache.clear();
+    this.projectNameCache.clear();
   }
 
   async createProject(name: string): Promise<{ error: string | null; id?: string }> {
@@ -95,6 +351,7 @@ export class TeamDataService {
       .select('id')
       .single();
 
+    this.projectsCache.invalidate();
     if (error) {
       return { error: error.message };
     }
@@ -109,6 +366,7 @@ export class TeamDataService {
     const { error } = await client
       .from('project_aliases')
       .insert({ project_id: projectId, alias: alias.trim() });
+    this.projectsCache.invalidate();
     return { error: error?.message ?? null };
   }
 
@@ -121,32 +379,48 @@ export class TeamDataService {
       .from('projects')
       .update({ archived_at: new Date().toISOString() })
       .eq('id', projectId);
+    this.projectsCache.invalidate();
     return { error: error?.message ?? null };
   }
 
-  async listDevices(): Promise<DeviceRow[]> {
+  /**
+   * One page of the signed-in user's devices, newest first.
+   * Keyset on created_at (served by devices_owner_created_at_idx).
+   */
+  async listDevicesPage(cursor: string | null, size = PAGE_SIZE): Promise<Page<DeviceRow>> {
     const client = this.auth.getClient();
-    if (!client || !this.auth.user()) {
-      return [];
+    const user = this.auth.user();
+    if (!client || !user) {
+      return errorPage('Not signed in.');
+    }
+    const after = decodeAfter(cursor);
+    if (after === undefined) {
+      return errorPage('Invalid cursor.');
     }
 
-    const { data, error } = await client
+    let query = client
       .from('devices')
       .select('id, source, label, created_at, revoked_at')
-      .eq('owner_user_id', this.auth.user()!.id)
-      .order('created_at', { ascending: false });
-
-    if (error || !data) {
-      return [];
+      .eq('owner_user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(size + 1);
+    if (after !== null) {
+      query = query.lt('created_at', after);
     }
 
-    return data.map((row) => ({
+    const { data, error } = await query;
+    if (error || !data) {
+      return errorPage(error?.message ?? 'Could not load devices.');
+    }
+
+    const rows = data.map((row) => ({
       id: row.id as string,
       source: row.source as 'editor' | 'meet',
       label: (row.label as string | null) ?? null,
       createdAt: row.created_at as string,
       revokedAt: (row.revoked_at as string | null) ?? null,
     }));
+    return { error: null, ...pageFromRows(rows, size, (row) => row.createdAt) };
   }
 
   async startPairing(): Promise<{ code?: string; expiresAt?: string; error?: string }> {
@@ -185,5 +459,130 @@ export class TeamDataService {
       .eq('id', deviceId)
       .eq('owner_user_id', this.auth.user()!.id);
     return { error: error?.message ?? null };
+  }
+
+  /**
+   * Team-wide device list for admins (requires devices_select_team_admin RLS).
+   * Status: revoked | inactive (no events past team inactive threshold) | active.
+   */
+  async listTeamDevices(): Promise<{ devices: TeamDeviceRow[]; error: string | null }> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return { devices: [], error: 'Not signed in.' };
+    }
+    if (membership.role !== 'admin') {
+      return { devices: [], error: 'Admin only.' };
+    }
+
+    const settings = await this.teamSettings.ensureLoaded();
+    const inactiveAfterMs = settings.deviceInactiveHours * 60 * 60 * 1000;
+
+    const { data, error } = await client
+      .from('devices')
+      .select('id, owner_user_id, source, label, created_at, revoked_at')
+      .eq('team_id', membership.teamId)
+      .order('created_at', { ascending: false });
+
+    if (error || !data) {
+      return { devices: [], error: error?.message ?? 'Could not load team devices.' };
+    }
+
+    const ownerIds = [...new Set(data.map((row) => row.owner_user_id as string))];
+    const names = await this.displayNamesFor(ownerIds);
+    const roles = await this.rolesFor(ownerIds);
+    const lastByDevice = await this.lastActivityByDevice(data.map((row) => row.id as string));
+    const now = Date.now();
+
+    const devices: TeamDeviceRow[] = data.map((row) => {
+      const id = row.id as string;
+      const ownerUserId = row.owner_user_id as string;
+      const revokedAt = (row.revoked_at as string | null) ?? null;
+      const lastActivityAt = lastByDevice.get(id) ?? null;
+      let status: TeamDeviceStatus = 'active';
+      if (revokedAt) {
+        status = 'revoked';
+      } else if (!lastActivityAt || now - Date.parse(lastActivityAt) > inactiveAfterMs) {
+        status = 'inactive';
+      }
+      return {
+        id,
+        ownerUserId,
+        ownerName: names.get(ownerUserId) || 'Unnamed member',
+        ownerRole: roles.get(ownerUserId) ?? 'member',
+        source: row.source as 'editor' | 'meet',
+        label: (row.label as string | null) ?? null,
+        createdAt: row.created_at as string,
+        revokedAt,
+        lastActivityAt,
+        status,
+      };
+    });
+
+    return { devices, error: null };
+  }
+
+  private async rolesFor(userIds: readonly string[]): Promise<Map<string, 'admin' | 'member'>> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    const result = new Map<string, 'admin' | 'member'>();
+    if (!client || !membership || userIds.length === 0) {
+      return result;
+    }
+    const { data } = await client
+      .from('team_memberships')
+      .select('user_id, role')
+      .eq('team_id', membership.teamId)
+      .in('user_id', [...userIds]);
+    for (const row of data ?? []) {
+      result.set(row.user_id as string, row.role as 'admin' | 'member');
+    }
+    return result;
+  }
+
+  async revokeTeamDevice(deviceId: string): Promise<{ error: string | null }> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return { error: 'Not signed in.' };
+    }
+    if (membership.role !== 'admin') {
+      return { error: 'Admin only.' };
+    }
+
+    const { error } = await client
+      .from('devices')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('id', deviceId)
+      .eq('team_id', membership.teamId);
+    return { error: error?.message ?? null };
+  }
+
+  private async lastActivityByDevice(deviceIds: readonly string[]): Promise<Map<string, string>> {
+    const client = this.auth.getClient();
+    const result = new Map<string, string>();
+    if (!client || deviceIds.length === 0) {
+      return result;
+    }
+
+    const lookups = await Promise.all(
+      deviceIds.map(async (deviceId) => {
+        const { data } = await client
+          .from('activity_events')
+          .select('occurred_at')
+          .eq('device_id', deviceId)
+          .order('occurred_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return { deviceId, occurredAt: (data?.occurred_at as string | undefined) ?? null };
+      }),
+    );
+
+    for (const { deviceId, occurredAt } of lookups) {
+      if (occurredAt) {
+        result.set(deviceId, occurredAt);
+      }
+    }
+    return result;
   }
 }

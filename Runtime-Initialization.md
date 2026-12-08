@@ -5,7 +5,7 @@ Project brief · v0.1 · 7 December 2026
 
 ## Mission
 
-Make project time logging automatic. Runtime records active coding in Cursor and VS Code and time spent in Google Meet, then turns that activity into daily and weekly project logs you can review, correct, and export. History lives in your Supabase Postgres database and remains available across reporting periods. A new week changes the date filter while preserving previous weeks.
+Make project time logging automatic. Runtime records active coding in Cursor and VS Code and time spent in Google Meet, then turns that activity into daily and weekly project logs you can review, correct, and export. History lives in your Supabase Postgres database for **6 months** (not a full year, to limit storage); a daily purge removes older activity and adjustments. Within that window, a new week only changes the date filter.
 
 Runtime takes inspiration from WakaTime’s heartbeat workflow and uses its own interface and branding. The first release serves one account and uses your own backend. It has no dependency on the WakaTime service or CLI.
 
@@ -42,7 +42,7 @@ Use npm workspaces. Keep editor and browser APIs inside their adapters. Store th
 
 ### Cursor and VS Code
 
-Use supported VS Code extension events for editing, selection changes, saves, active editor changes, window focus, and task or debug state. A focused file starts a context. A qualifying interaction starts or continues a coding interval. Send activity heartbeats no more than once every two minutes during normal editing, with immediate events for context changes and stop boundaries. Focus loss, pause, or a project switch closes the current context. A timer alone cannot keep an unattended editor active.
+Use supported VS Code extension events for editing, selection changes, saves, active editor changes, window focus, and task or debug state. A qualifying interaction starts or continues a coding interval. Send activity heartbeats no more than once every two minutes during normal editing, with immediate events for context changes and stop boundaries. Each IDE window keeps its own coding session so parallel Cursor windows (and background agent edits) track per project; idle timeout — not blur — ends a window’s context. A timer alone cannot keep an unattended editor active.
 
 Resolve a project locally from the Git root or workspace folder. Map multiple folders, worktrees, or repo aliases to a stable Runtime project ID when they belong to the same work project. Keep unresolved activity under Unassigned so it can be mapped later. Collect language IDs by default and keep file-level metadata off. Verify focus changes, saves, debug and task signals, and VSIX installation in both target editors.
 

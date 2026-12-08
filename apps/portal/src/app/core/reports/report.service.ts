@@ -56,8 +56,30 @@ export interface ReportPayload {
 @Injectable({ providedIn: 'root' })
 export class ReportService {
   private readonly auth = inject(AuthService);
+  private readonly reportsInFlight = new Map<string, Promise<{ data?: ReportPayload; error?: string }>>();
 
-  async fetchReport(
+  /**
+   * Loads a report. Identical requests that are already in flight (same user, same filters)
+   * share one network call, so a page that asks twice in the same moment only fetches once.
+   * Results are not kept after the request settles, so each new user action still reloads.
+   */
+  fetchReport(filters: ReportFilters): Promise<{ data?: ReportPayload; error?: string }> {
+    const key = `${this.auth.user()?.id ?? ''}|${JSON.stringify(filters, Object.keys(filters).sort())}`;
+    const existing = this.reportsInFlight.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const request = this.requestReport(filters).finally(() => {
+      if (this.reportsInFlight.get(key) === request) {
+        this.reportsInFlight.delete(key);
+      }
+    });
+    this.reportsInFlight.set(key, request);
+    return request;
+  }
+
+  private async requestReport(
     filters: ReportFilters,
   ): Promise<{ data?: ReportPayload; error?: string }> {
     const session = this.auth.session();
@@ -128,6 +150,7 @@ export class ReportService {
     toProjectId: string;
     startsAt: string;
     endsAt: string;
+    ownerUserId?: string;
     reason?: string;
   }): Promise<{ error?: string }> {
     const client = this.auth.getClient();
@@ -139,7 +162,7 @@ export class ReportService {
 
     const { error } = await client.from('time_adjustments').insert({
       team_id: membership.teamId,
-      owner_user_id: user.id,
+      owner_user_id: input.ownerUserId || user.id,
       from_project_id: null,
       to_project_id: input.toProjectId,
       starts_at: input.startsAt,

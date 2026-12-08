@@ -12,12 +12,14 @@ import {
   getSupabaseUrl,
   isSessionExpired,
   parseEnrollUri,
+  shouldForceResignIn,
 } from './auth';
 import {
   ensureProjectByName,
   fetchProjectAliases,
   fetchProjects,
   fetchTodaySummary,
+  isDeviceAuthError,
   pairComplete,
 } from './api';
 import { ActivityCollector } from './collector';
@@ -85,12 +87,26 @@ async function hydrateTodayFromApi(): Promise<void> {
   if (!supabaseUrl || !token) {
     return;
   }
-  const summary = await fetchTodaySummary(supabaseUrl, token);
-  if (!summary) {
+  const result = await fetchTodaySummary(supabaseUrl, token);
+  if (!result.ok) {
     return;
   }
-  codingTimer.applyServerToday(summary.codingSeconds, summary.date);
+  codingTimer.applyServerToday(result.summary.codingSeconds, result.summary.date);
   statusBar?.setTimer(codingTimer.currentSeconds(), codingTimer.active);
+}
+
+async function handleUnauthorizedDevice(message: string): Promise<void> {
+  if (!secrets || !globalState) {
+    return;
+  }
+  await clearDeviceSession(secrets, globalState);
+  cachedDeviceToken = undefined;
+  statusBar?.setSignedIn(false);
+  void vscode.window.showWarningMessage(message, 'Sign in').then((choice) => {
+    if (choice === 'Sign in') {
+      void vscode.commands.executeCommand('runtime.signIn');
+    }
+  });
 }
 
 async function refreshCatalog(force = false): Promise<void> {
@@ -108,12 +124,20 @@ async function refreshCatalog(force = false): Promise<void> {
   if (!force && !resolver.needsCatalogRefresh()) {
     return;
   }
-  const [aliases, projects] = await Promise.all([
-    fetchProjectAliases(supabaseUrl, token),
-    fetchProjects(supabaseUrl, token),
-  ]);
-  resolver.setAliases(aliases);
-  resolver.setProjects(projects);
+  try {
+    const [aliases, projects] = await Promise.all([
+      fetchProjectAliases(supabaseUrl, token),
+      fetchProjects(supabaseUrl, token),
+    ]);
+    resolver.setAliases(aliases);
+    resolver.setProjects(projects);
+  } catch (err) {
+    if (isDeviceAuthError(err)) {
+      await handleUnauthorizedDevice(
+        'Runtime device was revoked or expired. Sign in again to reconnect.',
+      );
+    }
+  }
 }
 
 async function refreshActiveProject(): Promise<void> {
@@ -124,11 +148,20 @@ async function refreshActiveProject(): Promise<void> {
   statusBar?.setProject(resolved);
 }
 
-async function completeSignIn(token: string, supabaseUrl?: string): Promise<void> {
+async function completeSignIn(
+  token: string,
+  supabaseUrl?: string,
+  opts?: { sessionExpiresAt?: string; sessionTtlHours?: number },
+): Promise<void> {
   if (!secrets || !globalState) {
     return;
   }
-  await applyDeviceSession(secrets, globalState, { token, supabaseUrl });
+  await applyDeviceSession(secrets, globalState, {
+    token,
+    supabaseUrl,
+    sessionExpiresAt: opts?.sessionExpiresAt,
+    sessionTtlHours: opts?.sessionTtlHours,
+  });
   cachedDeviceToken = token;
   statusBar?.setSignedIn(true);
   await refreshCatalog(true);
@@ -143,6 +176,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   secrets = context.secrets;
   globalState = context.globalState;
   cachedDeviceToken = await secrets.get(DEVICE_TOKEN_KEY);
+
+  // Reinstall keeps OS keychain secrets — wipe the stale device session and require Sign In.
+  if (await shouldForceResignIn(context, Boolean(cachedDeviceToken))) {
+    await clearDeviceSession(secrets, globalState);
+    cachedDeviceToken = undefined;
+  }
 
   resolver = new ProjectResolver(15 * 60_000, async (name) => {
     if (!(await ensureActiveSession())) {
@@ -163,6 +202,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       deviceToken: cachedDeviceToken,
     }),
     () => statusBar?.refresh(),
+    async () => {
+      await handleUnauthorizedDevice(
+        'Runtime device was revoked or expired. Sign in again to reconnect.',
+      );
+    },
   );
 
   codingTimer = new CodingTimer(context.globalState);
@@ -180,7 +224,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   statusBar.setProject(collector.project);
   collector.start();
 
-  const signedIn = await ensureActiveSession();
+  let signedIn = await ensureActiveSession();
+
+  // Stale token after revoke / server-side invalidation — force Sign In.
+  if (signedIn) {
+    const supabaseUrl = getSupabaseUrl();
+    const token = cachedDeviceToken;
+    if (supabaseUrl && token) {
+      const probe = await fetchTodaySummary(supabaseUrl, token);
+      if (!probe.ok && probe.unauthorized) {
+        await clearDeviceSession(secrets, globalState);
+        cachedDeviceToken = undefined;
+        signedIn = false;
+      }
+    }
+  }
+
   statusBar.setSignedIn(signedIn);
   if (signedIn) {
     void refreshCatalog(true);
@@ -193,7 +252,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   } else {
     void vscode.window
       .showInformationMessage(
-        'Runtime is installed. Sign in with your RunTime account to start tracking.',
+        'Runtime needs Sign In to start tracking. Use the status bar or Runtime: Sign In.',
         'Sign in',
       )
       .then((choice) => {
@@ -277,7 +336,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     try {
       const result = await pairComplete(supabaseUrl, code, deviceLabel());
-      await completeSignIn(result.deviceToken, supabaseUrl);
+      await completeSignIn(result.deviceToken, supabaseUrl, {
+        sessionExpiresAt: result.sessionExpiresAt,
+        sessionTtlHours: result.sessionTtlHours,
+      });
     } catch (err) {
       void vscode.window.showErrorMessage(
         `Runtime pairing failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -340,7 +402,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
 
       try {
-        await completeSignIn(parsed.token, parsed.supabaseUrl);
+        await completeSignIn(parsed.token, parsed.supabaseUrl, {
+          sessionExpiresAt: parsed.sessionExpiresAt,
+          sessionTtlHours: parsed.sessionTtlHours,
+        });
       } catch (err) {
         void vscode.window.showErrorMessage(
           `Runtime enroll failed: ${err instanceof Error ? err.message : String(err)}`,

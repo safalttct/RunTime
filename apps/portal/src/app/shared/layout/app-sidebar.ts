@@ -6,7 +6,9 @@ import {
   LucideDownload,
   LucideFolderKanban,
   LucideHouse,
+  LucideInfo,
   LucideMonitorSmartphone,
+  LucideSettings,
   LucideUserRound,
   LucideUsersRound,
 } from '@lucide/angular';
@@ -14,7 +16,16 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ThemeToggle } from '../ui/theme-toggle';
 import { BrandLogo } from '../ui/brand-logo';
 
-export type NavIcon = 'home' | 'reports' | 'devices' | 'download' | 'team' | 'projects' | 'user';
+export type NavIcon =
+  | 'home'
+  | 'reports'
+  | 'devices'
+  | 'download'
+  | 'team'
+  | 'projects'
+  | 'user'
+  | 'settings'
+  | 'info';
 
 export interface NavItem {
   label: string;
@@ -47,7 +58,9 @@ const IDLE_LINK = 'text-muted hover:bg-foreground/[0.06] hover:text-foreground';
     LucideDownload,
     LucideFolderKanban,
     LucideHouse,
+    LucideInfo,
     LucideMonitorSmartphone,
+    LucideSettings,
     LucideUserRound,
     LucideUsersRound,
   ],
@@ -99,6 +112,12 @@ const IDLE_LINK = 'text-muted hover:bg-foreground/[0.06] hover:text-foreground';
                     }
                     @case ('user') {
                       <svg lucideUserRound [size]="18" [strokeWidth]="1.75" class="shrink-0"></svg>
+                    }
+                    @case ('settings') {
+                      <svg lucideSettings [size]="18" [strokeWidth]="1.75" class="shrink-0"></svg>
+                    }
+                    @case ('info') {
+                      <svg lucideInfo [size]="18" [strokeWidth]="1.75" class="shrink-0"></svg>
                     }
                   }
                   <span class="truncate">{{ item.label }}</span>

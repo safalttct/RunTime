@@ -1,5 +1,6 @@
 import { sha256Hex } from '../_shared/hash.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
+import { finishPage, parseListParams } from '../_shared/pagination.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
 
 async function resolveDevice(admin: ReturnType<typeof createServiceClient>, token: string) {
@@ -38,19 +39,32 @@ Deno.serve(async (req) => {
     const device = resolved.device!;
 
     if (req.method === 'GET') {
-      const { data: projects, error } = await admin
+      const params = parseListParams(new URL(req.url));
+      if (!params.ok) {
+        return jsonResponse(400, { error: params.error });
+      }
+      const { pageSize, after } = params.value;
+
+      let query = admin
         .from('projects')
         .select('id, name')
         .eq('team_id', device.team_id)
         .is('archived_at', null)
-        .order('name');
+        .order('name')
+        .limit(pageSize + 1);
+      if (after !== null) {
+        query = query.gt('name', after);
+      }
+
+      const { data: rows, error } = await query;
 
       if (error) {
         console.error(error);
         return jsonResponse(500, { error: 'Could not load projects.' });
       }
 
-      return jsonResponse(200, { projects: projects ?? [] });
+      const page = finishPage(rows ?? [], pageSize, (row) => String(row.name));
+      return jsonResponse(200, { projects: page.items, nextCursor: page.nextCursor });
     }
 
     if (req.method === 'POST') {

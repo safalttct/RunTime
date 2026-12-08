@@ -1,5 +1,6 @@
 import { sha256Hex } from '../_shared/hash.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
+import { finishPage, parseListParams } from '../_shared/pagination.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
 
 Deno.serve(async (req) => {
@@ -33,26 +34,38 @@ Deno.serve(async (req) => {
       return jsonResponse(401, { error: 'Invalid or revoked device token.' });
     }
 
-    const { data: projects, error: projectsError } = await admin
-      .from('projects')
-      .select('id, project_aliases(alias)')
-      .eq('team_id', device.team_id)
-      .is('archived_at', null);
+    const params = parseListParams(new URL(req.url));
+    if (!params.ok) {
+      return jsonResponse(400, { error: params.error });
+    }
+    const { pageSize, after } = params.value;
 
-    if (projectsError) {
-      console.error(projectsError);
+    // Keyset on the alias row id (uuid primary key). The inner join filters out archived projects.
+    let query = admin
+      .from('project_aliases')
+      .select('id, alias, project_id, projects!inner(team_id, archived_at)')
+      .eq('projects.team_id', device.team_id)
+      .is('projects.archived_at', null)
+      .order('id')
+      .limit(pageSize + 1);
+    if (after !== null) {
+      query = query.gt('id', after);
+    }
+
+    const { data: rows, error: aliasError } = await query;
+
+    if (aliasError) {
+      console.error(aliasError);
       return jsonResponse(500, { error: 'Could not load aliases.' });
     }
 
-    const aliases: { projectId: string; alias: string }[] = [];
-    for (const project of projects ?? []) {
-      const rows = (project.project_aliases as { alias: string }[] | null) ?? [];
-      for (const row of rows) {
-        aliases.push({ projectId: project.id as string, alias: row.alias });
-      }
-    }
+    const page = finishPage(rows ?? [], pageSize, (row) => String(row.id));
+    const aliases = page.items.map((row) => ({
+      projectId: row.project_id as string,
+      alias: row.alias as string,
+    }));
 
-    return jsonResponse(200, { aliases });
+    return jsonResponse(200, { aliases, nextCursor: page.nextCursor });
   } catch (err) {
     console.error(err);
     return jsonResponse(500, { error: 'Could not load aliases.' });

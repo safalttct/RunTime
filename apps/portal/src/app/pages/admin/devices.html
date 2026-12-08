@@ -1,0 +1,183 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Manage · Devices"
+    title="Team devices"
+    description="See which editor and Chrome extensions are active, went quiet (likely removed), or were revoked."
+  >
+    <button appButton variant="secondary" type="button" [disabled]="busy()" (click)="reload()">Refresh</button>
+  </app-page-header>
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  <section aria-label="Device status summary" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <app-metric-card
+      label="Active"
+      [value]="busy() ? '—' : activeCount().toString()"
+      hint="Reporting within the last 48 hours"
+      [status]="busy() ? 'loading' : 'ready'"
+    >
+      <svg icon lucideMonitorSmartphone [size]="18" aria-hidden="true"></svg>
+    </app-metric-card>
+    <app-metric-card
+      label="Inactive"
+      [value]="busy() ? '—' : inactiveCount().toString()"
+      hint="Paired but no activity for 48+ hours"
+      [status]="busy() ? 'loading' : 'ready'"
+    >
+      <svg icon lucideTriangleExclamationPoint [size]="18" aria-hidden="true"></svg>
+    </app-metric-card>
+    <app-metric-card
+      label="Revoked"
+      [value]="busy() ? '—' : revokedCount().toString()"
+      hint="Explicitly disconnected from RunTime"
+      [status]="busy() ? 'loading' : 'ready'"
+    >
+      <svg icon lucideX [size]="18" aria-hidden="true"></svg>
+    </app-metric-card>
+  </section>
+
+  @if (!busy() && inactiveCount() > 0) {
+    <p
+      role="status"
+      class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-foreground"
+    >
+      {{ inactiveCount() }} device{{ inactiveCount() === 1 ? '' : 's' }} stopped reporting. That usually means the
+      editor or Chrome extension was removed, signed out, or has been offline.
+    </p>
+  }
+
+  @if (!busy() && revokedCount() > 0) {
+    <p role="status" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ revokedCount() }} device{{ revokedCount() === 1 ? '' : 's' }} revoked and can no longer send time.
+    </p>
+  }
+
+  <app-section-card
+    title="All team devices"
+    [description]="busy() ? 'Loading…' : filtered().length + ' shown'"
+  >
+    <div class="mb-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div class="min-w-0 flex-1 max-w-md">
+        <label for="deviceFilter" class="mb-2 block text-sm font-medium text-foreground">Search</label>
+        <input
+          id="deviceFilter"
+          appField
+          type="search"
+          [value]="filter()"
+          (input)="setFilter($any($event.target).value)"
+          placeholder="Member, label, editor, meet…"
+          autocomplete="off"
+        />
+      </div>
+      <app-segmented-control
+        groupLabel="Status filter"
+        [options]="statusOptions"
+        [value]="statusFilter()"
+        (valueChange)="setStatusFilter($event)"
+      />
+    </div>
+
+    @if (busy() && devices().length === 0) {
+      <div class="flex flex-col gap-3" role="status" aria-live="polite">
+        <span class="sr-only">Loading team devices</span>
+        @for (i of [0, 1, 2, 3]; track i) {
+          <div
+            class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
+            aria-hidden="true"
+          >
+            <div class="flex min-w-0 items-start gap-3">
+              <app-skeleton shape="circle" class="size-8 shrink-0" />
+              <div class="flex min-w-0 flex-col">
+                <app-skeleton class="h-5 w-40 max-w-full" />
+                <app-skeleton class="mt-1 h-4 w-56 max-w-full" />
+                <app-skeleton class="mt-0.5 h-4 w-44 max-w-full" />
+              </div>
+            </div>
+            <app-skeleton class="h-11 w-full sm:w-24" />
+          </div>
+        }
+      </div>
+    } @else if (filtered().length === 0) {
+      <app-empty-state
+        title="No devices match"
+        description="When members pair the editor or Chrome extension, they show up here with live status."
+      />
+    } @else {
+      <ul class="flex flex-col gap-3">
+        @for (device of filtered(); track device.id) {
+          <li
+            class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="flex min-w-0 items-start gap-3">
+              <app-avatar [name]="device.ownerName" size="sm" />
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (device.ownerRole === 'member') {
+                    <a
+                      [routerLink]="['/admin/members', device.ownerUserId]"
+                      class="truncate text-sm font-medium text-foreground hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >{{ device.ownerName }}</a
+                    >
+                  } @else {
+                    <span class="truncate text-sm font-medium text-foreground">{{ device.ownerName }}</span>
+                  }
+                  <span
+                    class="inline-flex items-center rounded-full border border-glass-line px-2.5 py-0.5 text-xs font-medium text-muted"
+                  >
+                    {{ sourceLabel(device.source) }}
+                  </span>
+                  @if (device.status === 'active') {
+                    <span
+                      class="inline-flex items-center rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success"
+                      >Active</span
+                    >
+                  } @else if (device.status === 'inactive') {
+                    <span
+                      class="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 text-xs font-medium text-warning"
+                      >Inactive</span
+                    >
+                  } @else {
+                    <span
+                      class="inline-flex items-center rounded-full border border-danger/40 bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger"
+                      >Revoked</span
+                    >
+                  }
+                </div>
+                <p class="mt-1 truncate text-xs text-muted">
+                  {{ device.label || 'Untitled device' }} · Paired
+                  <time [attr.datetime]="device.createdAt">{{ device.createdAt | date: 'mediumDate' }}</time>
+                </p>
+                <p class="mt-0.5 text-xs text-muted">
+                  @if (device.revokedAt) {
+                    Revoked
+                    <time [attr.datetime]="device.revokedAt">{{ device.revokedAt | date: 'medium' }}</time>
+                  } @else {
+                    Last activity: {{ relative(device.lastActivityAt) }}
+                  }
+                </p>
+              </div>
+            </div>
+
+            @if (!device.revokedAt) {
+              <button
+                appButton
+                variant="danger"
+                type="button"
+                class="w-full sm:w-auto"
+                [disabled]="actionBusy()"
+                (click)="revoke(device)"
+                [attr.aria-label]="'Revoke ' + sourceLabel(device.source) + ' for ' + device.ownerName"
+              >
+                Revoke
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </app-section-card>
+</div>

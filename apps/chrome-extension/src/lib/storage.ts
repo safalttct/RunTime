@@ -48,13 +48,31 @@ const STORAGE_KEYS: (keyof RuntimeStorage)[] = [
 /** Serialize session read-modify-write so project assignment can't be clobbered. */
 let sessionWriteChain: Promise<unknown> = Promise.resolve();
 
-export function deviceSessionTimestamps(now = Date.now()): {
+export function deviceSessionTimestamps(
+  now = Date.now(),
+  opts?: { sessionExpiresAt?: string; sessionTtlHours?: number },
+): {
   enrolledAt: string;
   sessionExpiresAt: string;
 } {
+  let sessionExpiresAt = opts?.sessionExpiresAt?.trim() || undefined;
+  if (sessionExpiresAt) {
+    const parsed = Date.parse(sessionExpiresAt);
+    if (!Number.isFinite(parsed)) {
+      sessionExpiresAt = undefined;
+    }
+  }
+  if (!sessionExpiresAt) {
+    const ttlHours = opts?.sessionTtlHours;
+    const ttlMs =
+      typeof ttlHours === 'number' && Number.isFinite(ttlHours) && ttlHours > 0
+        ? Math.round(ttlHours) * 60 * 60 * 1000
+        : DEVICE_SESSION_TTL_MS;
+    sessionExpiresAt = new Date(now + ttlMs).toISOString();
+  }
   return {
     enrolledAt: new Date(now).toISOString(),
-    sessionExpiresAt: new Date(now + DEVICE_SESSION_TTL_MS).toISOString(),
+    sessionExpiresAt,
   };
 }
 
@@ -121,17 +139,30 @@ export async function clearExpiredDeviceSession(
       : NaN;
 
   if (!Number.isFinite(expiresAt)) {
-    // Legacy sessions without timestamps get a fresh TTL window once.
-    const stamps = deviceSessionTimestamps();
-    const next = await patchStorage(stamps);
-    return { storage: next, expired: false };
+    // Match editor: missing timestamps require Sign In again (no silent TTL grant).
+    const next = await patchStorage({
+      deviceToken: undefined,
+      enrolledAt: undefined,
+      sessionExpiresAt: undefined,
+      projects: [],
+      sessions: {},
+      eventQueue: [],
+      syncError: undefined,
+    });
+    return { storage: next, expired: true };
   }
 
   if (Date.now() < expiresAt) {
     return { storage: current, expired: false };
   }
 
-  const next = await patchStorage({
+  const next = await clearDeviceSession();
+  return { storage: next, expired: true };
+}
+
+/** Clears local device auth (used on disconnect, install, and revoked-token 401). */
+export async function clearDeviceSession(): Promise<RuntimeStorage> {
+  return patchStorage({
     deviceToken: undefined,
     enrolledAt: undefined,
     sessionExpiresAt: undefined,
@@ -140,5 +171,4 @@ export async function clearExpiredDeviceSession(
     eventQueue: [],
     syncError: undefined,
   });
-  return { storage: next, expired: true };
 }

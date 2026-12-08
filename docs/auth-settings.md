@@ -27,14 +27,24 @@ Email account creation is only via Edge Function `signup` (CAPTCHA + service-rol
 | Google | Enable only when Client ID/Secret exist | Shown when `/auth/v1/settings` reports `external.google=true` or `OAUTH_GOOGLE=true` |
 | GitHub | Enable only when Client ID/Secret exist | Shown when `external.github=true` or `OAUTH_GITHUB=true` |
 
-Redirect / Site URL allow list:
+### GitHub OAuth App (staging `zqoxnpsyylpwsxdpusuj`)
 
+1. GitHub → **Settings → Developer settings → OAuth Apps** → your app.
+2. Set **Authorization callback URL** exactly to:
+   - `https://zqoxnpsyylpwsxdpusuj.supabase.co/auth/v1/callback`
+3. Homepage URL can be `https://myruntime.vercel.app` (or `http://localhost:4200` for local-only).
+4. Copy **Client ID** and generate a **Client secret**.
+5. Supabase Dashboard → **Authentication → Providers → GitHub** → Enable, paste Client ID + secret → Save.
+   - Or Management API (`PATCH /v1/projects/zqoxnpsyylpwsxdpusuj/config/auth`) with `external_github_enabled`, `external_github_client_id`, `external_github_secret`.
+6. Portal: set `OAUTH_GITHUB=true` in `apps/portal/.env.local` and Vercel env (button also appears once `/auth/v1/settings` reports `external.github=true`).
+7. Portal requests GitHub scopes `read:user user:email repo` so **Projects → Import from GitHub** can list repositories. Existing GitHub sessions need **Connect GitHub** once to re-consent after a scope upgrade.
+
+Redirect / Site URL allow list (Supabase Auth → URL Configuration):
+
+- `http://localhost:4200`
 - `http://localhost:4200/**`
-- Staging/production portal origin (e.g. `https://myruntime.vercel.app/**`)
-
-Callback URL from Supabase provider docs (Google/GitHub console):
-
-- `https://<project-ref>.supabase.co/auth/v1/callback`
+- `https://myruntime.vercel.app`
+- `https://myruntime.vercel.app/**`
 
 New social users: `handle_new_user` inserts **Member** on team `default` with `ON CONFLICT (user_id) DO NOTHING` (never downgrades Admin). Returning users keep membership/role. Identity linking for an existing email is handled by Supabase; role decisions use `auth.users.id`.
 
@@ -42,10 +52,15 @@ If provider credentials are missing: leave providers off; email/password via `/s
 
 ## Session timeouts
 
-| Surface | Policy |
-| --- | --- |
-| Portal | Sign out after **30 minutes** of inactivity (pointer/keyboard). |
-| Chrome Meet extension | Device enroll/pair token expires after **12 hours**; popup prompts Sign in again. |
+Defaults below; team admins can change them in **Admin → Settings** (`team_settings`).
+
+| Surface | Default | Admin control |
+| --- | --- | --- |
+| Portal | Sign out after **30 minutes** of inactivity | Idle timeout (minutes) |
+| Editor / Chrome Meet | Device session expires after **12 hours** | Device session TTL (hours); applied on next Sign in / pair |
+| Pairing codes | **10 minutes** | Pairing code TTL (minutes) |
+| Device “Inactive” | No activity for **48 hours** | Inactive after (hours) |
+| Work history | Keep **6 months**, then purge | Retention (months) |
 
 ## Admin bootstrap
 

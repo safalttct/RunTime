@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LucideLayers, LucideTimer, LucideVideo } from '@lucide/angular';
+import { LucideLayers, LucideTimer, LucideTriangleExclamationPoint, LucideVideo } from '@lucide/angular';
 import {
   ActivityAnalyticsService,
   MeetCallRow,
@@ -19,10 +19,13 @@ import {
   formatDuration,
 } from '../../core/reports/report.service';
 import { ButtonDirective } from '../../shared/ui/button.directive';
+import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { FieldDirective } from '../../shared/ui/field.directive';
 import { MetricCard } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
+import { Skeleton } from '../../shared/ui/skeleton';
+import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 
 @Component({
@@ -32,14 +35,18 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
     DatePipe,
     FormsModule,
     ButtonDirective,
+    DateRangePicker,
     FieldDirective,
     LucideLayers,
     LucideTimer,
+    LucideTriangleExclamationPoint,
     LucideVideo,
     MetricCard,
     PageHeader,
     SectionCard,
     ShareList,
+    Skeleton,
+    SkeletonShareList,
   ],
   templateUrl: './admin-reports.html',
 })
@@ -55,6 +62,7 @@ export class AdminReportsPage implements OnInit {
   protected readonly meetCalls = signal<MeetCallRow[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  protected readonly assigning = signal(false);
   protected readonly exporting = signal(false);
 
   protected readonly projectShares = computed<ShareRow[]>(() => {
@@ -99,12 +107,63 @@ export class AdminReportsPage implements OnInit {
     }));
   });
 
+  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('week'));
+  protected readonly assignSuccess = signal<string | null>(null);
+
   protected filters: ReportFilters = {
     range: 'week',
     year: new Date().getFullYear(),
     source: 'all',
     memberUserId: '',
   };
+
+  protected assignMemberId = '';
+  protected assignProjectId = '';
+  protected assignFrom = '';
+  protected assignTo = '';
+
+  protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
+    this.dateSelection.set(selection);
+    this.filters.range = selection.range;
+    this.filters.year = selection.year;
+    this.filters.from = selection.from;
+    this.filters.to = selection.to;
+    await this.load();
+  }
+
+  protected async resolveUnassigned(): Promise<void> {
+    if (this.assigning()) {
+      return;
+    }
+    this.assigning.set(true);
+    try {
+      await this.assignTime();
+    } finally {
+      this.assigning.set(false);
+    }
+  }
+
+  private async assignTime(): Promise<void> {
+    this.error.set(null);
+    this.assignSuccess.set(null);
+    if (!this.assignMemberId || !this.assignProjectId || !this.assignFrom || !this.assignTo) {
+      this.error.set('Choose a member, project, and time range to assign.');
+      return;
+    }
+    const result = await this.reports.assignUnassigned({
+      ownerUserId: this.assignMemberId,
+      toProjectId: this.assignProjectId,
+      startsAt: new Date(this.assignFrom).toISOString(),
+      endsAt: new Date(this.assignTo).toISOString(),
+      reason: 'Admin unassigned triage',
+    });
+    if (result.error) {
+      this.error.set(result.error);
+      return;
+    }
+    this.assignSuccess.set('Unassigned time assigned. Totals refreshed.');
+    await this.load();
+  }
 
   async ngOnInit(): Promise<void> {
     this.projects.set(await this.team.listProjects());

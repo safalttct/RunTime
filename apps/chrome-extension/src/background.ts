@@ -1,5 +1,10 @@
 import type { ActivityEvent } from '@runtime/tracking-core';
-import { ensureProjectByName, fetchProjects, pairComplete } from './lib/api';
+import {
+  ensureProjectByName,
+  fetchProjects,
+  isDeviceAuthError,
+  pairComplete,
+} from './lib/api';
 import type {
   BackgroundMessage,
   BackgroundStateResponse,
@@ -7,6 +12,7 @@ import type {
 } from './lib/messages';
 import { enqueueEvents, flushQueue, getQueueDepth, getSyncState, scheduleFlush } from './lib/queue';
 import {
+  clearDeviceSession,
   clearExpiredDeviceSession,
   deviceSessionTimestamps,
   patchStorage,
@@ -294,7 +300,11 @@ async function emitCheckpoint(callKey: string): Promise<void> {
   scheduleFlush(0);
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
+  // Fresh install / reinstall after uninstall — never keep a leftover device session.
+  if (details.reason === 'install') {
+    void clearDeviceSession();
+  }
   scheduleFlush(2_000);
 });
 
@@ -324,8 +334,12 @@ async function refreshProjectsCache(): Promise<void> {
     if (projects.length > 0) {
       await patchStorage({ projects });
     }
-  } catch {
-    // Keep cached list if refresh fails.
+  } catch (err) {
+    if (isDeviceAuthError(err)) {
+      await clearDeviceSession();
+      return;
+    }
+    // Keep cached list if refresh fails for other reasons.
   }
 }
 
@@ -379,7 +393,10 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
         await patchStorage({
           supabaseUrl: message.supabaseUrl,
           deviceToken: result.deviceToken,
-          ...deviceSessionTimestamps(),
+          ...deviceSessionTimestamps(Date.now(), {
+            sessionExpiresAt: result.sessionExpiresAt,
+            sessionTtlHours: result.sessionTtlHours,
+          }),
           syncError: undefined,
         });
         const projects = await fetchProjects(message.supabaseUrl, result.deviceToken);
@@ -391,15 +408,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
         break;
       }
       case 'DISCONNECT': {
-        await patchStorage({
-          deviceToken: undefined,
-          enrolledAt: undefined,
-          sessionExpiresAt: undefined,
-          projects: [],
-          sessions: {},
-          eventQueue: [],
-          syncError: undefined,
-        });
+        await clearDeviceSession();
         sendResponse({ ok: true });
         break;
       }
@@ -461,7 +470,17 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
           sendResponse({ ok: false, error: 'Enter a project name.' });
           break;
         }
-        const created = await ensureProjectByName(storage.supabaseUrl, storage.deviceToken, name);
+        let created;
+        try {
+          created = await ensureProjectByName(storage.supabaseUrl, storage.deviceToken, name);
+        } catch (err) {
+          if (isDeviceAuthError(err)) {
+            await clearDeviceSession();
+            sendResponse({ ok: false, error: 'Session expired. Sign in again.' });
+            break;
+          }
+          created = undefined;
+        }
         if (!created) {
           sendResponse({ ok: false, error: 'Could not create project.' });
           break;
@@ -600,7 +619,10 @@ chrome.runtime.onMessageExternal.addListener((message, _sender, sendResponse) =>
         supabaseUrl: enroll.supabaseUrl,
         deviceToken: enroll.deviceToken,
         projects: enroll.projects ?? [],
-        ...deviceSessionTimestamps(),
+        ...deviceSessionTimestamps(Date.now(), {
+          sessionExpiresAt: enroll.sessionExpiresAt,
+          sessionTtlHours: enroll.sessionTtlHours,
+        }),
         syncError: undefined,
       });
       scheduleFlush(0);

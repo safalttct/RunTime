@@ -7,6 +7,26 @@ import {
 
 const DURATION_NUM_FMT = '[h]:mm:ss';
 
+/** RunTime UI brand palette (matches packages/brand/tokens.css). */
+const BRAND = {
+  ink: 'FF111111',
+  cream: 'FFF3EEE3',
+  creamSoft: 'FFFAF7F2',
+  surface: 'FFFFFFFF',
+  border: 'FFD8D2C7',
+  accent: 'FFD9541E',
+  accentStrong: 'FFC24713',
+  accentText: 'FFA53C12',
+  muted: 'FF6B6560',
+} as const;
+
+const THIN_BORDER: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: BRAND.border } },
+  bottom: { style: 'thin', color: { argb: BRAND.border } },
+  left: { style: 'thin', color: { argb: BRAND.border } },
+  right: { style: 'thin', color: { argb: BRAND.border } },
+};
+
 function applyDurationColumns(
   sheet: ExcelJS.Worksheet,
   secondsCol: number,
@@ -16,10 +36,85 @@ function applyDurationColumns(
 ) {
   const secCell = sheet.getCell(row, secondsCol);
   secCell.value = seconds;
-  secCell.numFmt = '0';
+  secCell.numFmt = '#,##0';
+  secCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
   const fracCell = sheet.getCell(row, fractionCol);
   fracCell.value = secondsToExcelDayFraction(seconds);
   fracCell.numFmt = DURATION_NUM_FMT;
+  fracCell.alignment = { horizontal: 'right', vertical: 'middle' };
+}
+
+function addSheetBanner(
+  sheet: ExcelJS.Worksheet,
+  colCount: number,
+  title: string,
+  subtitle: string,
+) {
+  sheet.mergeCells(1, 1, 1, colCount);
+  const titleCell = sheet.getCell(1, 1);
+  titleCell.value = title;
+  titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: BRAND.cream } };
+  titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.ink } };
+  titleCell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+  titleCell.border = { bottom: { style: 'medium', color: { argb: BRAND.accent } } };
+  sheet.getRow(1).height = 30;
+
+  sheet.mergeCells(2, 1, 2, colCount);
+  const subCell = sheet.getCell(2, 1);
+  subCell.value = subtitle;
+  subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: BRAND.muted } };
+  subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.cream } };
+  subCell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+  subCell.border = { bottom: { style: 'thin', color: { argb: BRAND.border } } };
+  sheet.getRow(2).height = 20;
+
+  sheet.getRow(3).height = 8;
+}
+
+function styleTableHeader(sheet: ExcelJS.Worksheet, rowIndex: number, headers: string[]) {
+  const row = sheet.getRow(rowIndex);
+  row.height = 24;
+  headers.forEach((label, idx) => {
+    const cell = row.getCell(idx + 1);
+    cell.value = label;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: BRAND.surface } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND.accent } };
+    cell.alignment = { horizontal: idx === 0 ? 'left' : 'right', vertical: 'middle' };
+    cell.border = {
+      top: { style: 'thin', color: { argb: BRAND.accentStrong } },
+      bottom: { style: 'medium', color: { argb: BRAND.ink } },
+      left: { style: 'thin', color: { argb: BRAND.accentStrong } },
+      right: { style: 'thin', color: { argb: BRAND.accentStrong } },
+    };
+  });
+}
+
+function styleDataRow(
+  sheet: ExcelJS.Worksheet,
+  rowIndex: number,
+  colCount: number,
+  isAlt: boolean,
+  accentCol?: number,
+) {
+  const row = sheet.getRow(rowIndex);
+  row.height = 20;
+  const fillArgb = isAlt ? BRAND.creamSoft : BRAND.surface;
+  for (let c = 1; c <= colCount; c++) {
+    const cell = row.getCell(c);
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
+    cell.border = THIN_BORDER;
+    const isAccent = accentCol === c;
+    cell.font = {
+      name: 'Calibri',
+      size: 10,
+      bold: isAccent,
+      color: { argb: isAccent ? BRAND.accentText : BRAND.ink },
+    };
+    if (!cell.alignment) {
+      cell.alignment = { horizontal: c === 1 ? 'left' : 'right', vertical: 'middle' };
+    }
+  }
 }
 
 export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Array> {
@@ -27,80 +122,145 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
   workbook.creator = 'RunTime';
   workbook.created = new Date();
 
-  const summary = workbook.addWorksheet('Summary');
+  const subtitle = `${payload.timeZone}  |  UTC ${payload.from} to ${payload.to}`;
+
+  // 1. Summary sheet
+  const summary = workbook.addWorksheet('Summary', {
+    properties: { tabColor: { argb: BRAND.accent } },
+    views: [{ state: 'frozen', ySplit: 4 }],
+  });
   summary.columns = [
-    { header: 'Metric', key: 'metric', width: 28 },
-    { header: 'Value', key: 'value', width: 40 },
+    { key: 'metric', width: 28 },
+    { key: 'value', width: 42 },
   ];
-  summary.addRows([
-    ['Time zone', payload.timeZone],
-    ['From (UTC)', payload.from],
-    ['To (UTC)', payload.to],
-    ['Coding', formatDurationLabel(payload.codingSeconds)],
-    ['Meetings', formatDurationLabel(payload.meetingSeconds)],
-    ['Combined', formatDurationLabel(payload.combinedSeconds)],
-    ['Unassigned (combined)', formatDurationLabel(payload.unassignedSeconds)],
-    ['Coding seconds', payload.codingSeconds],
-    ['Meeting seconds', payload.meetingSeconds],
-    ['Combined seconds', payload.combinedSeconds],
+  addSheetBanner(summary, 2, 'RunTime — Time Report Summary', subtitle);
+  styleTableHeader(summary, 4, ['Metric', 'Value']);
+
+  const summaryRows: Array<[string, string | number, boolean]> = [
+    ['Time zone', payload.timeZone, false],
+    ['From (UTC)', payload.from, false],
+    ['To (UTC)', payload.to, false],
+    ['Coding', formatDurationLabel(payload.codingSeconds), true],
+    ['Meetings', formatDurationLabel(payload.meetingSeconds), true],
+    ['Combined', formatDurationLabel(payload.combinedSeconds), true],
+    ['Unassigned (combined)', formatDurationLabel(payload.unassignedSeconds), false],
+    ['Coding seconds', payload.codingSeconds, false],
+    ['Meeting seconds', payload.meetingSeconds, false],
+    ['Combined seconds', payload.combinedSeconds, false],
+  ];
+  summaryRows.forEach(([metric, value, highlight], idx) => {
+    const r = 5 + idx;
+    summary.getCell(r, 1).value = metric;
+    const valCell = summary.getCell(r, 2);
+    valCell.value = value;
+    if (typeof value === 'number') {
+      valCell.numFmt = '#,##0';
+      valCell.alignment = { horizontal: 'right', vertical: 'middle' };
+    } else {
+      valCell.alignment = { horizontal: 'left', vertical: 'middle' };
+    }
+    styleDataRow(summary, r, 2, idx % 2 === 1, highlight ? 2 : undefined);
+  });
+
+  // 2. Projects sheet
+  const projects = workbook.addWorksheet('Projects', {
+    properties: { tabColor: { argb: BRAND.ink } },
+    views: [{ state: 'frozen', ySplit: 4 }],
+  });
+  projects.columns = [
+    { key: 'name', width: 32 },
+    { key: 'codingSec', width: 18 },
+    { key: 'codingFrac', width: 20 },
+    { key: 'meetingSec', width: 18 },
+    { key: 'meetingFrac', width: 20 },
+    { key: 'combinedSec', width: 20 },
+    { key: 'combinedFrac', width: 20 },
+  ];
+  addSheetBanner(projects, 7, 'RunTime — Projects Breakdown', subtitle);
+  styleTableHeader(projects, 4, [
+    'Project',
+    'Coding (s)',
+    'Coding (h:mm:ss)',
+    'Meetings (s)',
+    'Meetings (h:mm:ss)',
+    'Combined (s)',
+    'Combined (h:mm:ss)',
   ]);
 
-  const projects = workbook.addWorksheet('Projects');
-  projects.columns = [
-    { header: 'Project', key: 'name', width: 32 },
-    { header: 'Coding (seconds)', key: 'codingSec', width: 18 },
-    { header: 'Coding (day fraction)', key: 'codingFrac', width: 22 },
-    { header: 'Meeting (seconds)', key: 'meetingSec', width: 18 },
-    { header: 'Meeting (day fraction)', key: 'meetingFrac', width: 22 },
-    { header: 'Combined (seconds)', key: 'combinedSec', width: 20 },
-    { header: 'Combined (day fraction)', key: 'combinedFrac', width: 22 },
-  ];
-  let row = 2;
-  for (const p of payload.projects) {
+  let row = 5;
+  payload.projects.forEach((p, idx) => {
     projects.getCell(row, 1).value = p.projectName;
     applyDurationColumns(projects, 2, 3, row, p.codingSeconds);
     applyDurationColumns(projects, 4, 5, row, p.meetingSeconds);
     applyDurationColumns(projects, 6, 7, row, p.combinedSeconds);
+    styleDataRow(projects, row, 7, idx % 2 === 1, 7);
     row++;
-  }
-  projects.getRow(1).font = { bold: true };
+  });
 
-  const timeline = workbook.addWorksheet('Timeline');
+  // 3. Timeline sheet
+  const timeline = workbook.addWorksheet('Timeline', {
+    properties: { tabColor: { argb: BRAND.ink } },
+    views: [{ state: 'frozen', ySplit: 4 }],
+  });
   timeline.columns = [
-    { header: 'Date', key: 'date', width: 14 },
-    { header: 'Project', key: 'project', width: 28 },
-    { header: 'Coding (seconds)', key: 'codingSec', width: 18 },
-    { header: 'Meeting (seconds)', key: 'meetingSec', width: 18 },
-    { header: 'Combined (seconds)', key: 'combinedSec', width: 18 },
+    { key: 'date', width: 14 },
+    { key: 'project', width: 30 },
+    { key: 'codingSec', width: 18 },
+    { key: 'meetingSec', width: 18 },
+    { key: 'combinedSec', width: 18 },
   ];
-  row = 2;
-  for (const t of payload.timeline) {
+  addSheetBanner(timeline, 5, 'RunTime — Daily Timeline', subtitle);
+  styleTableHeader(timeline, 4, [
+    'Date',
+    'Project',
+    'Coding (s)',
+    'Meetings (s)',
+    'Combined (s)',
+  ]);
+  timeline.getRow(4).getCell(2).alignment = { horizontal: 'left', vertical: 'middle' };
+
+  row = 5;
+  payload.timeline.forEach((t, idx) => {
     timeline.getCell(row, 1).value = t.date;
     timeline.getCell(row, 2).value = t.projectName;
+    timeline.getCell(row, 2).alignment = { horizontal: 'left', vertical: 'middle' };
     timeline.getCell(row, 3).value = t.codingSeconds;
+    timeline.getCell(row, 3).numFmt = '#,##0';
     timeline.getCell(row, 4).value = t.meetingSeconds;
+    timeline.getCell(row, 4).numFmt = '#,##0';
     timeline.getCell(row, 5).value = t.combinedSeconds;
+    timeline.getCell(row, 5).numFmt = '#,##0';
+    styleDataRow(timeline, row, 5, idx % 2 === 1, 5);
     row++;
-  }
-  timeline.getRow(1).font = { bold: true };
+  });
 
+  // 4. Contributors sheet
   if (payload.contributors.length > 0) {
-    const people = workbook.addWorksheet('Contributors');
+    const people = workbook.addWorksheet('Contributors', {
+      properties: { tabColor: { argb: BRAND.ink } },
+      views: [{ state: 'frozen', ySplit: 4 }],
+    });
     people.columns = [
-      { header: 'Member', key: 'name', width: 28 },
-      { header: 'Coding (seconds)', key: 'codingSec', width: 18 },
-      { header: 'Meeting (seconds)', key: 'meetingSec', width: 18 },
-      { header: 'Combined (seconds)', key: 'combinedSec', width: 18 },
+      { key: 'name', width: 30 },
+      { key: 'codingSec', width: 18 },
+      { key: 'meetingSec', width: 18 },
+      { key: 'combinedSec', width: 18 },
     ];
-    row = 2;
-    for (const c of payload.contributors) {
+    addSheetBanner(people, 4, 'RunTime — Team Contributors', subtitle);
+    styleTableHeader(people, 4, ['Member', 'Coding (s)', 'Meetings (s)', 'Combined (s)']);
+
+    row = 5;
+    payload.contributors.forEach((c, idx) => {
       people.getCell(row, 1).value = c.displayName;
       people.getCell(row, 2).value = c.codingSeconds;
+      people.getCell(row, 2).numFmt = '#,##0';
       people.getCell(row, 3).value = c.meetingSeconds;
+      people.getCell(row, 3).numFmt = '#,##0';
       people.getCell(row, 4).value = c.combinedSeconds;
+      people.getCell(row, 4).numFmt = '#,##0';
+      styleDataRow(people, row, 4, idx % 2 === 1, 4);
       row++;
-    }
-    people.getRow(1).font = { bold: true };
+    });
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
@@ -124,7 +284,7 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
         String(Math.round(p.codingSeconds)),
         String(Math.round(p.meetingSeconds)),
         String(Math.round(p.combinedSeconds)),
-      ])
+      ]),
     )
     .join('');
 
@@ -141,7 +301,7 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
               String(Math.round(c.codingSeconds)),
               String(Math.round(c.meetingSeconds)),
               String(Math.round(c.combinedSeconds)),
-            ])
+            ]),
           )
           .join('')
       }</tbody></table>`
@@ -151,32 +311,68 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>RunTime report</title>
+  <title>RunTime Report</title>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 2rem; color: #111; }
-    h1 { font-size: 1.5rem; margin-bottom: 0.25rem; }
-    .meta { color: #444; margin-bottom: 1.5rem; font-size: 0.9rem; }
-    .totals { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; }
-    .totals div { padding: 0.75rem 1rem; border: 1px solid #ccc; border-radius: 6px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; font-size: 0.9rem; }
-    th, td { border: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; }
-    th { background: #f4f4f4; }
-    td:nth-child(n+5) { font-variant-numeric: tabular-nums; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 2rem;
+      background: #f3eee3;
+      color: #111111;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .banner {
+      background: #111111;
+      color: #f3eee3;
+      padding: 1.5rem 1.75rem;
+      border-radius: 14px;
+      border-bottom: 4px solid #d9541e;
+      margin-bottom: 1.5rem;
+    }
+    .banner h1 { font-size: 1.5rem; margin: 0 0 0.35rem; letter-spacing: -0.02em; }
+    .banner .meta { color: #a39e96; margin: 0; font-size: 0.85rem; }
+    .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.75rem; }
+    .totals div {
+      background: #ffffff;
+      padding: 1rem 1.25rem;
+      border: 1px solid #d8d2c7;
+      border-top: 3px solid #d9541e;
+      border-radius: 12px;
+    }
+    .totals strong { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: #6b6560; }
+    .totals .val { display: block; margin-top: 0.35rem; font-size: 1.35rem; font-weight: 600; color: #111111; font-variant-numeric: tabular-nums; }
+    .totals small { color: #a53c12; font-variant-numeric: tabular-nums; }
+    h2 {
+      font-size: 1.05rem;
+      margin: 1.5rem 0 0.75rem;
+      padding-bottom: 0.35rem;
+      border-bottom: 2px solid #d9541e;
+      color: #111111;
+    }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; font-size: 0.88rem; background: #ffffff; border-radius: 10px; overflow: hidden; }
+    th, td { border: 1px solid #d8d2c7; padding: 0.5rem 0.75rem; text-align: left; }
+    th { background: #111111; color: #f3eee3; font-weight: 600; }
+    tbody tr:nth-child(even) { background: #faf7f2; }
+    td:nth-child(n+2), th:nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
     @media print {
-      body { margin: 0.75in; }
-      h1 { page-break-after: avoid; }
+      body { margin: 0; padding: 0.5in; background: #ffffff; }
+      h1, h2 { page-break-after: avoid; }
       table { page-break-inside: auto; }
       tr { page-break-inside: avoid; }
     }
   </style>
 </head>
 <body>
-  <h1>RunTime report</h1>
-  <p class="meta">${esc(payload.timeZone)} · UTC ${esc(payload.from)} → ${esc(payload.to)}</p>
+  <header class="banner">
+    <h1>RunTime Report</h1>
+    <p class="meta">${esc(payload.timeZone)} · UTC ${esc(payload.from)} → ${esc(payload.to)}</p>
+  </header>
   <div class="totals">
-    <div><strong>Coding</strong><br>${formatDurationLabel(payload.codingSeconds)}<br><small>${Math.round(payload.codingSeconds)} s</small></div>
-    <div><strong>Meetings</strong><br>${formatDurationLabel(payload.meetingSeconds)}<br><small>${Math.round(payload.meetingSeconds)} s</small></div>
-    <div><strong>Combined</strong><br>${formatDurationLabel(payload.combinedSeconds)}<br><small>${Math.round(payload.combinedSeconds)} s</small></div>
+    <div><strong>Coding</strong><span class="val">${formatDurationLabel(payload.codingSeconds)}</span><small>${Math.round(payload.codingSeconds)} s</small></div>
+    <div><strong>Meetings</strong><span class="val">${formatDurationLabel(payload.meetingSeconds)}</span><small>${Math.round(payload.meetingSeconds)} s</small></div>
+    <div><strong>Combined</strong><span class="val">${formatDurationLabel(payload.combinedSeconds)}</span><small>${Math.round(payload.combinedSeconds)} s</small></div>
   </div>
   <h2>Projects</h2>
   <table>
@@ -190,42 +386,168 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
 </html>`;
 }
 
-/** Minimal single-page PDF (print or save from browser). */
+/** Brand-styled PDF 1.4 report matching the RunTime Ink Black / Cream / Burnt Orange UI standard. */
 export function buildReportPdf(payload: ReportPayload): Uint8Array {
-  const lines = [
-    'RunTime report',
-    `${payload.timeZone}  ${payload.from}  to  ${payload.to}`,
-    '',
-    `Coding: ${formatDurationLabel(payload.codingSeconds)} (${Math.round(payload.codingSeconds)} s)`,
-    `Meetings: ${formatDurationLabel(payload.meetingSeconds)} (${Math.round(payload.meetingSeconds)} s)`,
-    `Combined: ${formatDurationLabel(payload.combinedSeconds)} (${Math.round(payload.combinedSeconds)} s)`,
-    '',
-    'Projects:',
-    ...payload.projects.map(
-      (p) =>
-        `  ${p.projectName}: code ${Math.round(p.codingSeconds)}s, meet ${Math.round(p.meetingSeconds)}s, combined ${Math.round(p.combinedSeconds)}s`,
-    ),
-  ];
-  if (payload.contributors.length > 0) {
-    lines.push('', 'Contributors:');
-    for (const c of payload.contributors) {
-      lines.push(
-        `  ${c.displayName}: code ${Math.round(c.codingSeconds)}s, meet ${Math.round(c.meetingSeconds)}s, combined ${Math.round(c.combinedSeconds)}s`,
-      );
+  // RGB tuples in 0..1 matching packages/brand/tokens.css
+  const C = {
+    ink: '0.067 0.067 0.067',        // #111111
+    cream: '0.953 0.933 0.890',      // #F3EEE3
+    creamSoft: '0.980 0.969 0.949',  // #FAF7F2
+    white: '1 1 1',                  // #FFFFFF
+    border: '0.847 0.824 0.780',     // #D8D2C7
+    accent: '0.851 0.329 0.118',     // #D9541E
+    accentText: '0.647 0.235 0.071', // #A53C12
+    muted: '0.420 0.396 0.376',      // #6B6560
+  };
+
+  const escPdf = (s: string) =>
+    s
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)');
+
+  const truncate = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}...` : s);
+
+  const ops: string[] = [];
+  const rect = (x: number, y: number, w: number, h: number, fill: string, stroke?: string) => {
+    ops.push(`${fill} rg ${x} ${y} ${w} ${h} re f`);
+    if (stroke) {
+      ops.push(`0.75 w ${stroke} RG ${x} ${y} ${w} ${h} re S`);
     }
+  };
+  const text = (
+    x: number,
+    y: number,
+    str: string,
+    size: number,
+    color: string,
+    bold = false,
+  ) => {
+    ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${color} rg 1 0 0 1 ${x} ${y} Tm (${escPdf(str)}) Tj ET`);
+  };
+
+  // Page size: Letter 612 x 792
+  const margin = 40;
+  const pageW = 612;
+  const contentW = pageW - margin * 2; // 532
+
+  // Subtle cream page background
+  rect(0, 0, pageW, 792, C.cream);
+
+  // Header banner (Ink Black + Burnt Orange bottom stripe)
+  rect(margin, 700, contentW, 56, C.ink);
+  rect(margin, 696, contentW, 4, C.accent);
+  text(margin + 18, 732, 'RunTime', 18, C.cream, true);
+  text(margin + 98, 733, 'Time Report', 12, C.accent, true);
+  text(
+    margin + 18,
+    712,
+    `${payload.timeZone}  |  UTC ${payload.from}  to  ${payload.to}`,
+    8.5,
+    C.border,
+  );
+
+  // KPI cards row
+  const cardGap = 12;
+  const cardW = (contentW - cardGap * 2) / 3;
+  const cardY = 618;
+  const cardH = 62;
+  const kpis = [
+    { label: 'CODING', value: formatDurationLabel(payload.codingSeconds), sub: `${Math.round(payload.codingSeconds)} s` },
+    { label: 'MEETINGS', value: formatDurationLabel(payload.meetingSeconds), sub: `${Math.round(payload.meetingSeconds)} s` },
+    { label: 'COMBINED', value: formatDurationLabel(payload.combinedSeconds), sub: `${Math.round(payload.combinedSeconds)} s` },
+  ];
+  kpis.forEach((kpi, i) => {
+    const cx = margin + i * (cardW + cardGap);
+    rect(cx, cardY, cardW, cardH, C.white, C.border);
+    rect(cx, cardY + cardH - 3, cardW, 3, C.accent);
+    text(cx + 12, cardY + 44, kpi.label, 8, C.muted, true);
+    text(cx + 12, cardY + 23, kpi.value, 14, C.ink, true);
+    text(cx + 12, cardY + 9, kpi.sub, 8, C.accentText);
+  });
+
+  let y = 594;
+
+  const drawTable = (
+    heading: string,
+    col1Label: string,
+    rows: Array<{ name: string; coding: number; meeting: number; combined: number }>,
+  ) => {
+    if (y < 110) return;
+    text(margin, y, heading, 11, C.ink, true);
+    rect(margin, y - 5, contentW, 1.5, C.accent);
+    y -= 24;
+
+    // Table header
+    const rowH = 19;
+    rect(margin, y, contentW, rowH, C.ink);
+    text(margin + 10, y + 6, col1Label, 8.5, C.cream, true);
+    text(margin + 250, y + 6, 'Coding', 8.5, C.cream, true);
+    text(margin + 345, y + 6, 'Meetings', 8.5, C.cream, true);
+    text(margin + 440, y + 6, 'Combined', 8.5, C.cream, true);
+    y -= rowH;
+
+    if (rows.length === 0) {
+      rect(margin, y, contentW, rowH, C.white, C.border);
+      text(margin + 10, y + 6, 'No entries for this period.', 8.5, C.muted);
+      y -= rowH + 18;
+      return;
+    }
+
+    for (let i = 0; i < rows.length; i++) {
+      if (y < 60) {
+        text(margin + 10, y + 6, `...and ${rows.length - i} more rows (export Excel for full dataset).`, 8, C.muted);
+        y -= 18;
+        break;
+      }
+      const r = rows[i];
+      rect(margin, y, contentW, rowH, i % 2 === 1 ? C.creamSoft : C.white, C.border);
+      text(margin + 10, y + 6, truncate(r.name, 38), 8.5, C.ink);
+      text(margin + 250, y + 6, formatDurationLabel(r.coding), 8.5, C.muted);
+      text(margin + 345, y + 6, formatDurationLabel(r.meeting), 8.5, C.muted);
+      text(margin + 440, y + 6, formatDurationLabel(r.combined), 8.5, C.accentText, true);
+      y -= rowH;
+    }
+    y -= 18;
+  };
+
+  drawTable(
+    'Projects Breakdown',
+    'Project',
+    payload.projects.map((p) => ({
+      name: p.projectName,
+      coding: p.codingSeconds,
+      meeting: p.meetingSeconds,
+      combined: p.combinedSeconds,
+    })),
+  );
+
+  if (payload.contributors.length > 0) {
+    drawTable(
+      'Team Contributors',
+      'Member',
+      payload.contributors.map((c) => ({
+        name: c.displayName,
+        coding: c.codingSeconds,
+        meeting: c.meetingSeconds,
+        combined: c.combinedSeconds,
+      })),
+    );
   }
 
-  const escPdf = (s: string) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-  const textOps = lines
-    .map((line, i) => (i === 0 ? `(${escPdf(line)}) Tj` : `T* (${escPdf(line)}) Tj`))
-    .join('\n');
-  const content = `BT /F1 10 Tf 48 750 Td 12 TL\n${textOps}\nET`;
+  // Footer
+  rect(margin, 36, contentW, 0.75, C.border);
+  text(margin, 24, 'Generated by RunTime — Automatic time tracking for developers', 7.5, C.muted);
+
+  const content = ops.join('\n');
   const objects = [
     '1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj',
     '2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj',
-    '3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj',
+    '3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>endobj',
     `4 0 obj<< /Length ${content.length} >>stream\n${content}\nendstream endobj`,
     '5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj',
+    '6 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>endobj',
   ];
 
   let pdf = '%PDF-1.4\n';

@@ -57,15 +57,31 @@
     </div>
 
     <div class="min-w-0 lg:col-span-7">
-      <app-section-card title="Your devices" [description]="devices().length + ' paired'">
-        @if (devices().length === 0) {
+      <app-section-card title="Your devices" [description]="devicesList.items().length + ' loaded'">
+        @if (devicesList.loading() && devicesList.items().length === 0) {
+          <div class="flex flex-col gap-3" role="status" aria-live="polite">
+            <span class="sr-only">Loading your devices</span>
+            @for (i of [0, 1, 2]; track i) {
+              <div
+                class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
+                aria-hidden="true"
+              >
+                <div class="flex min-w-0 flex-1 flex-col">
+                  <app-skeleton class="h-5 w-40 max-w-full" />
+                  <app-skeleton class="mt-1 h-4 w-56 max-w-full" />
+                </div>
+                <app-skeleton class="h-11 w-full sm:w-24" />
+              </div>
+            }
+          </div>
+        } @else if (devicesList.items().length === 0) {
           <app-empty-state
             title="No devices paired yet"
             description="Generate a code and enter it in an extension to link that device to your account."
           />
         } @else {
           <ul class="flex flex-col gap-3">
-            @for (device of devices(); track device.id) {
+            @for (device of devicesList.items(); track device.id) {
               <li
                 class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
               >
@@ -95,6 +111,7 @@
                     variant="danger"
                     type="button"
                     (click)="revoke(device.id)"
+                    [disabled]="revokingId() === device.id"
                     class="w-full sm:w-auto"
                     [attr.aria-label]="'Revoke ' + (device.label || device.source)"
                   >
@@ -104,6 +121,11 @@
               </li>
             }
           </ul>
+          <app-load-more
+            [hasMore]="devicesList.hasMore()"
+            [loading]="devicesList.loading()"
+            (loadMore)="devicesList.loadMore()"
+          />
         }
       </app-section-card>
     </div>

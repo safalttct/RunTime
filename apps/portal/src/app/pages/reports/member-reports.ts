@@ -16,10 +16,13 @@ import {
   formatDuration,
 } from '../../core/reports/report.service';
 import { ButtonDirective } from '../../shared/ui/button.directive';
+import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { FieldDirective } from '../../shared/ui/field.directive';
 import { MetricCard } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
+import { Skeleton } from '../../shared/ui/skeleton';
+import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 
 @Component({
@@ -29,6 +32,7 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
     DatePipe,
     FormsModule,
     ButtonDirective,
+    DateRangePicker,
     FieldDirective,
     LucideLayers,
     LucideTimer,
@@ -38,6 +42,8 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
     PageHeader,
     SectionCard,
     ShareList,
+    Skeleton,
+    SkeletonShareList,
   ],
   templateUrl: './member-reports.html',
 })
@@ -53,6 +59,7 @@ export class MemberReportsPage implements OnInit {
   protected readonly meetCalls = signal<MeetCallRow[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  protected readonly assigning = signal(false);
   protected readonly exporting = signal(false);
 
   protected readonly projectShares = computed<ShareRow[]>(() => {
@@ -78,11 +85,22 @@ export class MemberReportsPage implements OnInit {
     }));
   });
 
+  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('week'));
+
   protected filters: ReportFilters = {
     range: 'week',
     year: new Date().getFullYear(),
     source: 'all',
   };
+
+  protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
+    this.dateSelection.set(selection);
+    this.filters.range = selection.range;
+    this.filters.year = selection.year;
+    this.filters.from = selection.from;
+    this.filters.to = selection.to;
+    await this.load();
+  }
 
   protected assignProjectId = '';
   protected assignFrom = '';
@@ -140,6 +158,18 @@ export class MemberReportsPage implements OnInit {
   }
 
   protected async resolveUnassigned(): Promise<void> {
+    if (this.assigning()) {
+      return;
+    }
+    this.assigning.set(true);
+    try {
+      await this.assignTime();
+    } finally {
+      this.assigning.set(false);
+    }
+  }
+
+  private async assignTime(): Promise<void> {
     this.error.set(null);
     if (!this.assignProjectId || !this.assignFrom || !this.assignTo) {
       this.error.set('Choose a project and time range to assign.');

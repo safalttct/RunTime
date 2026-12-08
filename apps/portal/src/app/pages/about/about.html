@@ -1,0 +1,234 @@
+@if (standalone) {
+  <div class="min-h-dvh bg-background px-4 py-6 sm:px-6 lg:px-10">
+    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <header
+        class="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-glass-line bg-glass-strong px-4 py-3 shadow-glass backdrop-blur-xl sm:px-6"
+      >
+        <a
+          routerLink="/"
+          aria-label="RunTime home"
+          class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+        >
+          <app-brand-logo size="md" />
+        </a>
+        <div class="flex items-center gap-3">
+          <app-theme-toggle />
+          @if (auth.user()) {
+            <a [routerLink]="homePath()" appButton variant="primary">
+              Open dashboard
+              <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
+            </a>
+          } @else {
+            <a routerLink="/login" appButton variant="primary">
+              Sign in
+              <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
+            </a>
+          }
+        </div>
+      </header>
+
+      <main class="flex flex-col gap-6 pb-10">
+        <ng-container *ngTemplateOutlet="aboutContent" />
+      </main>
+    </div>
+  </div>
+} @else {
+  <div class="flex flex-col gap-6">
+    <ng-container *ngTemplateOutlet="aboutContent" />
+  </div>
+}
+
+<ng-template #aboutContent>
+  <app-page-header
+    eyebrow="About RunTime"
+    title="Time tracking that stays out of your way"
+    description="Built for personal use, then opened up for colleagues — passive coding and meeting visibility without manual timers."
+  >
+    @if (auth.user()) {
+      <a [routerLink]="setupPath()" appButton variant="secondary" class="w-full sm:w-auto">
+        Setup &amp; Downloads
+        <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
+      </a>
+    }
+  </app-page-header>
+
+  <!-- Origin story hero -->
+  <app-glass-card tier="elevated" padding="lg">
+    <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+      <div class="flex flex-col gap-4 lg:col-span-8">
+        <span
+          class="inline-flex w-fit items-center gap-2 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-xs font-medium text-accent-text"
+        >
+          <svg lucideSparkles [size]="14" class="shrink-0"></svg>
+          The idea behind RunTime
+        </span>
+        <h2 class="font-heading text-2xl font-medium tracking-tight text-foreground sm:text-3xl">
+          Started as a personal tool to answer one question: where did my week go?
+        </h2>
+        <p class="text-sm leading-relaxed text-muted sm:text-base">
+          Most time trackers ask you to remember to start and stop a clock every time you switch tasks.
+          RunTime takes the opposite approach: it quietly listens to your editor and Google Meet sessions,
+          groups activity by project automatically, and turns it into clean daily, weekly, and monthly reports.
+        </p>
+        <p class="text-sm leading-relaxed text-muted sm:text-base">
+          It began as a lightweight utility built for personal use — and once colleagues saw how effortless
+          it was to review their own coding and meeting balance, it was opened up into a shared workspace
+          for the team.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 lg:col-span-4 lg:grid-cols-1">
+        <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+          <div class="flex items-center gap-2 text-accent-text">
+            <svg lucideTimer [size]="18" class="shrink-0"></svg>
+            <span class="text-xs font-medium uppercase tracking-[0.12em]">Zero timers</span>
+          </div>
+          <p class="mt-2 text-sm text-foreground">
+            Automatic heartbeats from your IDE and browser — nothing to punch in or out.
+          </p>
+        </div>
+        <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+          <div class="flex items-center gap-2 text-accent-text">
+            <svg lucideUsersRound [size]="18" class="shrink-0"></svg>
+            <span class="text-xs font-medium uppercase tracking-[0.12em]">Solo to team</span>
+          </div>
+          <p class="mt-2 text-sm text-foreground">
+            Works for individual focus tracking and scales cleanly to shared team dashboards.
+          </p>
+        </div>
+      </div>
+    </div>
+  </app-glass-card>
+
+  <!-- How it works -->
+  <section class="grid gap-4 md:grid-cols-3" aria-label="How RunTime works">
+    <app-glass-card padding="md" class="block h-full">
+      <div class="flex h-full flex-col gap-3">
+        <span
+          class="flex size-10 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent-text"
+        >
+          <svg lucideCode [size]="20" class="shrink-0"></svg>
+        </span>
+        <h3 class="font-heading text-lg font-medium text-foreground">IDE extension</h3>
+        <p class="text-sm leading-relaxed text-muted">
+          Runs quietly inside VS Code and Cursor, detecting active coding time, languages, and Git
+          repositories so your work maps straight to the right project.
+        </p>
+      </div>
+    </app-glass-card>
+
+    <app-glass-card padding="md" class="block h-full">
+      <div class="flex h-full flex-col gap-3">
+        <span
+          class="flex size-10 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent-text"
+        >
+          <svg lucideVideo [size]="20" class="shrink-0"></svg>
+        </span>
+        <h3 class="font-heading text-lg font-medium text-foreground">Meeting awareness</h3>
+        <p class="text-sm leading-relaxed text-muted">
+          The Chrome extension captures Google Meet sessions automatically, keeping collaboration time
+          visible alongside deep coding hours.
+        </p>
+      </div>
+    </app-glass-card>
+
+    <app-glass-card padding="md" class="block h-full">
+      <div class="flex h-full flex-col gap-3">
+        <span
+          class="flex size-10 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent-text"
+        >
+          <svg lucideChartColumn [size]="20" class="shrink-0"></svg>
+        </span>
+        <h3 class="font-heading text-lg font-medium text-foreground">Actionable reports</h3>
+        <p class="text-sm leading-relaxed text-muted">
+          Filter by day, week, month, year, or custom date range, triage unassigned time, and export
+          clean Excel or PDF summaries in one click.
+        </p>
+      </div>
+    </app-glass-card>
+  </section>
+
+  <!-- Principles + Creator -->
+  <div class="grid gap-6 lg:grid-cols-12">
+    <app-section-card
+      class="lg:col-span-7"
+      title="Design principles"
+      description="What guides every feature in RunTime."
+    >
+      <ul class="flex flex-col gap-4">
+        <li class="flex items-start gap-3">
+          <span
+            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-glass-line bg-foreground/[0.04] text-accent-text"
+          >
+            <svg lucideShieldCheck [size]="16" class="shrink-0"></svg>
+          </span>
+          <div>
+            <p class="text-sm font-medium text-foreground">Clarity over surveillance</p>
+            <p class="mt-0.5 text-sm text-muted">
+              No screenshots, no webcam checks, no keystroke logging — just project-level durations and
+              activity summaries.
+            </p>
+          </div>
+        </li>
+        <li class="flex items-start gap-3">
+          <span
+            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-glass-line bg-foreground/[0.04] text-accent-text"
+          >
+            <svg lucideHeartHandshake [size]="16" class="shrink-0"></svg>
+          </span>
+          <div>
+            <p class="text-sm font-medium text-foreground">Built for real workflows</p>
+            <p class="mt-0.5 text-sm text-muted">
+              Shaped by day-to-day engineering work: repo aliases, paired devices you can revoke anytime,
+              and fast keyboard-friendly views.
+            </p>
+          </div>
+        </li>
+      </ul>
+    </app-section-card>
+
+    <!-- Creator spotlight -->
+    <app-glass-card tier="elevated" padding="lg" class="block h-full lg:col-span-5">
+      <div class="flex h-full flex-col justify-between gap-6">
+        <div class="flex flex-col gap-4">
+          <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Creator</p>
+          <div class="flex items-center gap-4">
+            <div
+              class="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-accent/35 bg-accent-strong font-heading text-lg font-semibold text-white shadow-glass-accent"
+              aria-hidden="true"
+            >
+              SN
+            </div>
+            <div class="min-w-0">
+              <h3 class="truncate font-heading text-xl font-medium text-foreground">Safal Naushad</h3>
+              <p class="text-sm text-muted">Creator &amp; Maintainer</p>
+            </div>
+          </div>
+          <p class="text-sm leading-relaxed text-muted">
+            Built RunTime for personal use to keep an honest, effortless log of coding and meeting hours,
+            then opened it up for colleagues to use together.
+          </p>
+        </div>
+
+        <div class="flex flex-col gap-3 border-t border-glass-line pt-4">
+          <a
+            href="https://github.com/SafalNaushad"
+            target="_blank"
+            rel="noopener noreferrer"
+            appButton
+            variant="primary"
+            class="w-full justify-center"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" class="size-4 shrink-0" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              />
+            </svg>
+            github.com/SafalNaushad
+            <svg lucideExternalLink [size]="15" class="shrink-0"></svg>
+          </a>
+        </div>
+      </div>
+    </app-glass-card>
+  </div>
+</ng-template>

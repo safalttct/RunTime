@@ -62,15 +62,158 @@
     </app-section-card>
   </div>
 
-  <app-section-card title="Your team projects" [description]="projects().length + ' in this team'">
-    @if (projects().length === 0) {
+  <app-section-card
+    title="Import from GitHub"
+    description="Pull repositories you can access and create matching team projects with repo aliases."
+  >
+    @if (!hasGithubToken() || githubNeedsReconnect()) {
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p class="max-w-xl text-sm leading-relaxed text-muted">
+          Connect GitHub with repository access so RunTime can list your repos. You will be asked to approve the
+          <span class="font-medium text-foreground">repo</span> scope.
+        </p>
+        <button appButton type="button" class="shrink-0" [disabled]="githubBusy()" (click)="connectGithub()">
+          Connect GitHub
+        </button>
+      </div>
+    } @else {
+      <div class="flex flex-col gap-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div class="flex min-w-0 flex-1 flex-col gap-2">
+            <label for="githubFilter" class="text-sm font-medium text-foreground">Filter repositories</label>
+            <input
+              id="githubFilter"
+              appField
+              type="search"
+              [value]="githubFilter()"
+              (input)="setGithubFilter($any($event.target).value)"
+              placeholder="owner/repo"
+              autocomplete="off"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button appButton variant="secondary" type="button" [disabled]="githubBusy()" (click)="loadGithubRepos()">
+              Refresh
+            </button>
+            <button appButton variant="ghost" type="button" [disabled]="githubBusy()" (click)="selectVisibleRepos()">
+              Select visible
+            </button>
+            <button appButton variant="ghost" type="button" [disabled]="githubBusy()" (click)="clearRepoSelection()">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        @if (githubBusy() && githubRepos().length === 0) {
+          <div
+            class="max-h-80 overflow-hidden rounded-2xl border border-glass-line divide-y divide-glass-line"
+            role="status"
+            aria-live="polite"
+          >
+            <span class="sr-only">Loading repositories</span>
+            @for (i of [0, 1, 2, 3, 4]; track i) {
+              <div class="flex items-start gap-3 px-4 py-3" aria-hidden="true">
+                <app-skeleton class="mt-1 size-4 shrink-0" />
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                  <app-skeleton class="h-5 w-2/3 max-w-full" />
+                  <app-skeleton class="h-4 w-1/2 max-w-full" />
+                </div>
+              </div>
+            }
+          </div>
+        } @else if (filteredGithubRepos().length === 0) {
+          <app-empty-state
+            title="No repositories found"
+            description="Try another filter, or reconnect GitHub if access was revoked."
+          />
+        } @else {
+          <ul class="max-h-80 overflow-y-auto rounded-2xl border border-glass-line divide-y divide-glass-line">
+            @for (repo of filteredGithubRepos(); track repo.id) {
+              <li class="flex items-start gap-3 px-4 py-3">
+                <input
+                  class="mt-1 size-4 shrink-0 accent-[var(--color-accent)]"
+                  type="checkbox"
+                  [id]="'repo-' + repo.id"
+                  [checked]="isRepoSelected(repo.id)"
+                  [disabled]="isRepoAlreadyImported(repo) || githubBusy()"
+                  (change)="toggleRepo(repo.id, $any($event.target).checked)"
+                />
+                <label [for]="'repo-' + repo.id" class="min-w-0 flex-1 cursor-pointer">
+                  <span class="flex flex-wrap items-center gap-2">
+                    <span class="truncate text-sm font-medium text-foreground">{{ repo.fullName }}</span>
+                    @if (repo.private) {
+                      <span
+                        class="inline-flex items-center rounded-full border border-glass-line px-2 py-0.5 text-[11px] font-medium text-muted"
+                        >Private</span
+                      >
+                    }
+                    @if (isRepoAlreadyImported(repo)) {
+                      <span
+                        class="inline-flex items-center rounded-full border border-glass-line px-2 py-0.5 text-[11px] font-medium text-muted"
+                        >Already imported</span
+                      >
+                    }
+                  </span>
+                  @if (repo.description) {
+                    <span class="mt-1 line-clamp-2 block text-xs text-muted">{{ repo.description }}</span>
+                  }
+                </label>
+              </li>
+            }
+          </ul>
+        }
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p class="text-sm text-muted">{{ selectedCount() }} selected</p>
+          <button
+            appButton
+            type="button"
+            [disabled]="githubBusy() || selectedCount() === 0"
+            (click)="importSelectedRepos()"
+          >
+            Import selected
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (githubMessage(); as message) {
+      <p class="mt-4 text-sm text-muted" role="status">{{ message }}</p>
+    }
+  </app-section-card>
+
+  <app-section-card
+    title="Your team projects"
+    [description]="
+      projectList.hasMore()
+        ? 'Showing ' + projectList.items().length
+        : projectList.items().length + ' in this team'
+    "
+  >
+    @if (projectList.loading() && projectList.items().length === 0) {
+      <div class="flex flex-col gap-3" role="status" aria-live="polite">
+        <span class="sr-only">Loading your team projects</span>
+        @for (i of [0, 1, 2, 3]; track i) {
+          <div
+            class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
+            aria-hidden="true"
+          >
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <app-skeleton class="h-5 w-1/2 max-w-full" />
+              <app-skeleton class="h-4 w-3/4 max-w-full" />
+            </div>
+            <app-skeleton class="h-11 w-full sm:w-24" />
+          </div>
+        }
+      </div>
+    } @else if (!projectList.loading() && projectList.items().length === 0) {
       <app-empty-state
         title="No projects yet"
         description="Create a project above, or open a git repo in Cursor/VS Code — Runtime can create one from the repository name."
       />
     } @else {
       <ul class="flex flex-col gap-3">
-        @for (project of projects(); track project.id) {
+        @for (project of projectList.items(); track project.id) {
           <li
             class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
           >
@@ -95,6 +238,7 @@
                 variant="ghost"
                 type="button"
                 (click)="archive(project.id)"
+                [disabled]="archivingId() === project.id"
                 class="w-full sm:w-auto"
                 [attr.aria-label]="'Archive ' + project.name"
               >
@@ -104,6 +248,11 @@
           </li>
         }
       </ul>
+      <app-load-more
+        [hasMore]="projectList.hasMore()"
+        [loading]="projectList.loading()"
+        (loadMore)="projectList.loadMore()"
+      />
     }
   </app-section-card>
 </div>

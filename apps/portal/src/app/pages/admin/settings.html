@@ -1,0 +1,167 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Manage · Settings"
+    title="Team settings"
+    description="Control portal session timeout, extension device sessions, inactive device detection, pairing codes, and how long work history is kept."
+  />
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  @if (savedMessage(); as message) {
+    <p role="status" class="rounded-2xl border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-foreground">
+      {{ message }}
+    </p>
+  }
+
+  @if (busy()) {
+    <app-section-card title="Loading" description="Reading team policy…">
+      <div class="flex flex-col gap-4" role="status" aria-live="polite">
+        <span class="sr-only">Loading settings</span>
+        @for (i of [0, 1, 2, 3]; track i) {
+          <app-skeleton class="h-16 w-full" />
+        }
+      </div>
+    </app-section-card>
+  } @else {
+    <form class="flex flex-col gap-6" (ngSubmit)="save()">
+      <app-section-card
+        title="Portal session"
+        description="Sign members out of the web app after this much inactivity."
+      >
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="portalIdle" class="mb-2 block text-sm font-medium text-foreground">
+              Idle timeout (minutes)
+            </label>
+            <input
+              id="portalIdle"
+              appField
+              type="number"
+              name="portalIdle"
+              min="5"
+              max="480"
+              step="1"
+              required
+              [ngModel]="portalIdleTimeoutMinutes()"
+              (ngModelChange)="portalIdleTimeoutMinutes.set(+$event)"
+            />
+            <p class="mt-2 text-xs text-muted">Allowed range 5–480. Default 30.</p>
+          </div>
+        </div>
+      </app-section-card>
+
+      <app-section-card
+        title="Extension device sessions"
+        description="How long editor and Chrome Meet stay signed in after pair / Sign in."
+      >
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="deviceTtl" class="mb-2 block text-sm font-medium text-foreground">
+              Device session TTL (hours)
+            </label>
+            <input
+              id="deviceTtl"
+              appField
+              type="number"
+              name="deviceTtl"
+              min="1"
+              max="168"
+              step="1"
+              required
+              [ngModel]="deviceSessionTtlHours()"
+              (ngModelChange)="deviceSessionTtlHours.set(+$event)"
+            />
+            <p class="mt-2 text-xs text-muted">Allowed range 1–168. Default 12. Applies on next enroll.</p>
+          </div>
+          <div>
+            <label for="pairingTtl" class="mb-2 block text-sm font-medium text-foreground">
+              Pairing code TTL (minutes)
+            </label>
+            <input
+              id="pairingTtl"
+              appField
+              type="number"
+              name="pairingTtl"
+              min="1"
+              max="60"
+              step="1"
+              required
+              [ngModel]="pairingCodeTtlMinutes()"
+              (ngModelChange)="pairingCodeTtlMinutes.set(+$event)"
+            />
+            <p class="mt-2 text-xs text-muted">Allowed range 1–60. Default 10.</p>
+          </div>
+        </div>
+      </app-section-card>
+
+      <app-section-card
+        title="Device health"
+        description="Devices with no activity for this long appear Inactive (likely uninstalled) on the Devices page."
+      >
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="inactiveHours" class="mb-2 block text-sm font-medium text-foreground">
+              Inactive after (hours)
+            </label>
+            <input
+              id="inactiveHours"
+              appField
+              type="number"
+              name="inactiveHours"
+              min="1"
+              max="720"
+              step="1"
+              required
+              [ngModel]="deviceInactiveHours()"
+              (ngModelChange)="deviceInactiveHours.set(+$event)"
+            />
+            <p class="mt-2 text-xs text-muted">Allowed range 1–720. Default 48.</p>
+          </div>
+        </div>
+      </app-section-card>
+
+      <app-section-card
+        title="Work history retention"
+        description="Older coding and meeting events (and time adjustments) are purged to limit database size."
+      >
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="retentionMonths" class="mb-2 block text-sm font-medium text-foreground">
+              Keep work data for (months)
+            </label>
+            <input
+              id="retentionMonths"
+              appField
+              type="number"
+              name="retentionMonths"
+              min="1"
+              max="24"
+              step="1"
+              required
+              [ngModel]="workRetentionMonths()"
+              (ngModelChange)="workRetentionMonths.set(+$event)"
+            />
+            <p class="mt-2 text-xs text-muted">Allowed range 1–24. Default 6. Daily purge when enabled.</p>
+          </div>
+        </div>
+      </app-section-card>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="submit" appButton [disabled]="saving()">
+          <svg lucideSave [size]="16" class="shrink-0"></svg>
+          {{ saving() ? 'Saving…' : 'Save settings' }}
+        </button>
+        <button type="button" appButton variant="secondary" [disabled]="saving()" (click)="resetDefaults()">
+          Reset to defaults
+        </button>
+        @if (updatedAt(); as when) {
+          <p class="text-xs text-muted">Last saved {{ when | date: 'medium' }}</p>
+        }
+      </div>
+    </form>
+  }
+</div>

@@ -28,8 +28,8 @@ const DOT: Record<DonutTone, string> = {
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex flex-col items-center gap-6 sm:flex-row sm:items-center lg:flex-col xl:flex-row">
-      <div class="relative aspect-square w-44 shrink-0 sm:w-48">
+    <div class="flex flex-col items-center gap-5">
+      <div class="relative aspect-square w-44 shrink-0">
         <svg
           viewBox="0 0 120 120"
           role="img"
@@ -57,11 +57,13 @@ const DOT: Record<DonutTone, string> = {
         </div>
       </div>
 
-      <ul class="flex w-full min-w-0 flex-1 flex-col gap-3">
+      <ul class="flex w-full min-w-0 flex-col gap-3">
         @for (segment of segments(); track segment.label) {
-          <li class="flex items-center gap-3 text-sm">
-            <span class="size-2.5 shrink-0 rounded-full" [class]="dot(segment.tone)" aria-hidden="true"></span>
-            <span class="min-w-0 flex-1 truncate text-foreground">{{ segment.label }}</span>
+          <li class="flex items-start justify-between gap-3 text-sm">
+            <span class="flex min-w-0 items-center gap-2.5">
+              <span class="size-2.5 shrink-0 rounded-full" [class]="dot(segment.tone)" aria-hidden="true"></span>
+              <span class="min-w-0 break-words text-foreground">{{ segment.label }}</span>
+            </span>
             <span class="shrink-0 font-mono text-xs tabular-nums text-muted">{{ segment.detail }}</span>
           </li>
         } @empty {

@@ -74,7 +74,7 @@ export class StatusBarController {
     const label = formatTimerLabel(this.todaySeconds, { active: this.timerActive });
     this.codingItem.text = `$(history) ${label}`;
     this.codingItem.tooltip = this.timerActive
-      ? `Coding today · live · ${label}\nMulti-project heartbeats stay active until idle timeout\nClick to open RunTime in your browser`
+      ? `Coding today · live · ${label}\nTracks this window’s project; other Cursor windows track in parallel\nClick to open RunTime in your browser`
       : `Coding today · ${label}\nClick to open RunTime in your browser`;
     this.codingItem.command = 'runtime.openDashboard';
 

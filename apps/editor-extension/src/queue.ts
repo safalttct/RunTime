@@ -1,6 +1,6 @@
 import type { ActivityEvent } from '@runtime/tracking-core';
 import * as vscode from 'vscode';
-import { ingestEvents } from './api';
+import { ingestEvents, isDeviceAuthError } from './api';
 
 const QUEUE_KEY = 'runtime.eventQueue';
 const BATCH_SIZE = 40;
@@ -8,6 +8,23 @@ const MIN_FLUSH_INTERVAL_MS = 5_000;
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'error';
 
+function mergeById(a: ActivityEvent[], b: ActivityEvent[]): ActivityEvent[] {
+  const map = new Map<string, ActivityEvent>();
+  for (const event of a) {
+    map.set(event.id, event);
+  }
+  for (const event of b) {
+    map.set(event.id, event);
+  }
+  return [...map.values()].sort((left, right) =>
+    left.occurredAt.localeCompare(right.occurredAt),
+  );
+}
+
+/**
+ * Offline event buffer. Multiple Cursor/VS Code windows share `globalState`, so
+ * persist/load always merge by event id to avoid one window wiping the other.
+ */
 export class EventQueue {
   private queue: ActivityEvent[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -15,11 +32,13 @@ export class EventQueue {
   private backoffMs = MIN_FLUSH_INTERVAL_MS;
   private _syncState: SyncState = 'idle';
   private _lastError: string | undefined;
+  private persistChain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly globalState: vscode.Memento,
     private readonly getConfig: () => { supabaseUrl: string; deviceToken: string | undefined },
     private readonly onStateChange: () => void,
+    private readonly onUnauthorized?: () => void | Promise<void>,
   ) {}
 
   get depth(): number {
@@ -35,8 +54,8 @@ export class EventQueue {
   }
 
   async load(): Promise<void> {
-    const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY);
-    this.queue = stored ?? [];
+    const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY) ?? [];
+    this.queue = mergeById(stored, this.queue);
     this.onStateChange();
   }
 
@@ -69,6 +88,9 @@ export class EventQueue {
 
   async flush(): Promise<void> {
     this.flushTimer = undefined;
+    // Pull sibling-window events before flushing so nothing is stranded.
+    await this.reconcileFromStorage();
+
     const { supabaseUrl, deviceToken } = this.getConfig();
     if (!supabaseUrl || !deviceToken || this.queue.length === 0) {
       if (!deviceToken && this.queue.length > 0) {
@@ -93,6 +115,7 @@ export class EventQueue {
         // Server accepted but sent no IDs — keep batch for retry.
         throw new Error('Ingest returned no acknowledgements.');
       }
+      await this.reconcileFromStorage();
       const remaining = this.queue.filter((e) => !acknowledged.has(e.id));
       const ackedCount = this.queue.length - remaining.length;
       if (ackedCount === 0) {
@@ -102,12 +125,22 @@ export class EventQueue {
       await this.persist();
       this.backoffMs = MIN_FLUSH_INTERVAL_MS;
       this._lastError = undefined;
-      this.setSyncState(this.queue.length > 0 ? 'idle' : 'idle');
+      this.setSyncState('idle');
       this.onStateChange();
       if (this.queue.length > 0) {
         this.scheduleFlush(250);
       }
     } catch (err) {
+      if (isDeviceAuthError(err)) {
+        this.queue = [];
+        await this.persist();
+        this.backoffMs = MIN_FLUSH_INTERVAL_MS;
+        this._lastError = undefined;
+        this.setSyncState('offline');
+        this.onStateChange();
+        await this.onUnauthorized?.();
+        return;
+      }
       this.backoffMs = Math.min(this.backoffMs * 2, 5 * 60_000);
       this._lastError = err instanceof Error ? err.message : String(err);
       this.setSyncState('error');
@@ -120,7 +153,21 @@ export class EventQueue {
     this._syncState = state;
   }
 
+  /** Merge any events another IDE window wrote into globalState. */
+  private async reconcileFromStorage(): Promise<void> {
+    const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY) ?? [];
+    this.queue = mergeById(stored, this.queue);
+  }
+
   private async persist(): Promise<void> {
-    await this.globalState.update(QUEUE_KEY, this.queue);
+    this.persistChain = this.persistChain
+      .catch(() => undefined)
+      .then(async () => {
+        const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY) ?? [];
+        const merged = mergeById(stored, this.queue);
+        this.queue = merged;
+        await this.globalState.update(QUEUE_KEY, merged);
+      });
+    await this.persistChain;
   }
 }

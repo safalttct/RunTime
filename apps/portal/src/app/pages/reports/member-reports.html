@@ -18,20 +18,10 @@
     </p>
   }
 
+  <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+
   <app-section-card title="Filters" description="Changing a filter reloads the report.">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="memberRange" class="text-sm font-medium text-foreground">Range</label>
-        <select id="memberRange" appField [(ngModel)]="filters.range" (ngModelChange)="load()">
-          <option value="today">Today</option>
-          <option value="week">This week</option>
-          <option value="custom">Custom / year</option>
-        </select>
-      </div>
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="memberYear" class="text-sm font-medium text-foreground">Year</label>
-        <input id="memberYear" appField type="number" inputmode="numeric" [(ngModel)]="filters.year" (change)="load()" />
-      </div>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div class="flex min-w-0 flex-col gap-2">
         <label for="memberType" class="text-sm font-medium text-foreground">Type</label>
         <select id="memberType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
@@ -52,8 +42,41 @@
     </div>
   </app-section-card>
 
-  @if (busy()) {
-    <p role="status" class="text-sm text-muted">Loading report…</p>
+  @if (busy() && !report()) {
+    <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <app-metric-card label="Coding" value="—" hint="Editor time" status="loading">
+        <svg icon lucideTimer [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Meetings" value="—" hint="Google Meet time" status="loading">
+        <svg icon lucideVideo [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Combined" value="—" hint="Overlap removed" status="loading">
+        <svg icon lucideLayers [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Unassigned" value="—" hint="Time without a project" status="loading">
+        <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
+      </app-metric-card>
+    </section>
+
+    <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
+      <div class="min-w-0 lg:col-span-5">
+        <app-section-card title="By project" description="Combined time per project for this range.">
+          <app-skeleton-share-list label="Loading projects" />
+        </app-section-card>
+      </div>
+      <div class="min-w-0 lg:col-span-7">
+        <app-section-card title="Daily timeline" description="Coding and meeting time per day and project.">
+          <div class="flex flex-col" role="status" aria-live="polite">
+            <span class="sr-only">Loading daily timeline</span>
+            @for (i of [0, 1, 2, 3, 4]; track i) {
+              <div class="border-b border-glass-line/60 py-3 last:border-0" aria-hidden="true">
+                <app-skeleton class="h-5 w-full" />
+              </div>
+            }
+          </div>
+        </app-section-card>
+      </div>
+    </div>
   } @else if (report(); as data) {
     <section aria-label="Report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <app-metric-card label="Coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time">
@@ -178,7 +201,7 @@
               <label for="assignTo" class="text-sm font-medium text-foreground">To</label>
               <input id="assignTo" appField type="datetime-local" [(ngModel)]="assignTo" name="assignTo" />
             </div>
-            <button appButton type="submit" [disabled]="busy()" class="w-full">Assign unassigned time</button>
+            <button appButton type="submit" [disabled]="busy() || assigning()" class="w-full">Assign unassigned time</button>
           </form>
         </app-section-card>
       </div>

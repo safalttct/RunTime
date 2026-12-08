@@ -31,14 +31,24 @@ import {
   ymdInReportZone,
 } from '../../core/analytics/dashboard-math';
 import { AuthService } from '../../core/auth/auth.service';
+import { PagedList } from '../../core/pagination/paged-list';
 import { ReportContributor, ReportPayload, ReportService } from '../../core/reports/report.service';
 import { TeamDataService, TeamMemberRow } from '../../core/team/team-data.service';
 import { ActivityFeed, FeedItem } from '../../shared/widgets/activity-feed';
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
 import { DonutChart, DonutSegment } from '../../shared/widgets/donut-chart';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
+import { Skeleton } from '../../shared/ui/skeleton';
+import {
+  SkeletonActivityFeed,
+  SkeletonBarChart,
+  SkeletonDonut,
+  SkeletonShareList,
+} from '../../shared/ui/skeleton-patterns';
 import { Avatar } from '../../shared/ui/avatar';
 import { ButtonDirective } from '../../shared/ui/button.directive';
+import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
+import { LoadMore } from '../../shared/ui/load-more';
 import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
@@ -69,6 +79,8 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     RouterLink,
     Avatar,
     ButtonDirective,
+    DateRangePicker,
+    LoadMore,
     LucideFolderKanban,
     LucideLayers,
     LucideTimer,
@@ -81,6 +93,11 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     BarChart,
     DonutChart,
     ShareList,
+    Skeleton,
+    SkeletonActivityFeed,
+    SkeletonBarChart,
+    SkeletonDonut,
+    SkeletonShareList,
   ],
   templateUrl: './admin-home.html',
 })
@@ -105,29 +122,33 @@ export class AdminHomePage implements OnInit, OnDestroy {
     { value: 'combined', label: 'Combined' },
   ];
 
-  protected readonly range = signal<RangeKey>('week');
+  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('week'));
   protected readonly metric = signal<ChartMetric>('combined');
   protected readonly periodBusy = signal(true);
   protected readonly supplementaryBusy = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly period = signal<ReportPayload | null>(null);
   protected readonly week = signal<ReportPayload | null>(null);
-  protected readonly members = signal<TeamMemberRow[]>([]);
+  protected readonly weekByMember = signal<
+    ReadonlyArray<{
+      userId: string;
+      name: string;
+      byDate: Map<string, { coding: number; meeting: number; combined: number }>;
+    }>
+  >([]);
+  /** Paged members table. Loaded rows only; `membersTotal` is the exact team size for KPIs. */
+  protected readonly memberList = new PagedList<TeamMemberRow>((cursor) => this.team.listMembersPage(cursor));
+  protected readonly membersTotal = signal<number | null>(null);
   protected readonly lastActivity = signal<Map<string, string>>(new Map());
+  /** Names for activity-feed owners, which may not be on a loaded members page. */
+  protected readonly memberNames = signal<Map<string, string>>(new Map());
   protected readonly events = signal<ActivityEvent[]>([]);
   protected readonly languages = signal<LanguageShare[]>([]);
   protected readonly projectNames = signal<Map<string, string>>(new Map());
 
   protected readonly teamName = computed(() => this.auth.membership()?.teamName ?? 'your team');
 
-  protected readonly periodDescription = computed(() => {
-    const today = ymdInReportZone(new Date());
-    if (this.range() === 'today') {
-      return `Today, ${formatYmd(today)}.`;
-    }
-    const monday = shiftYmd(today, -mondayIndex(today));
-    return `This week, ${formatYmd(monday)} to ${formatYmd(shiftYmd(monday, 6))}.`;
-  });
+  protected readonly periodDescription = computed(() => this.dateSelection().label);
 
   protected readonly summary = computed(() => {
     const payload = this.period();
@@ -153,12 +174,12 @@ export class AdminHomePage implements OnInit, OnDestroy {
   );
 
   protected readonly activeMembersValue = computed(() =>
-    this.period() ? `${this.activeMembers()} / ${this.members().length}` : '—',
+    this.period() ? `${this.activeMembers()} / ${this.membersTotal() ?? '—'}` : '—',
   );
 
   protected readonly averageValue = computed(() => {
     const combined = this.summary()?.combined;
-    const count = this.members().length;
+    const count = this.membersTotal() ?? 0;
     if (combined === undefined) {
       return '—';
     }
@@ -196,7 +217,8 @@ export class AdminHomePage implements OnInit, OnDestroy {
 
   protected readonly memberRows = computed<MemberRow[]>(() => {
     const contributors = new Map((this.period()?.contributors ?? []).map((c) => [c.userId, c]));
-    return this.members()
+    return this.memberList
+      .items()
       .map((member) => {
         const contributor = contributors.get(member.userId);
         return {
@@ -243,10 +265,21 @@ export class AdminHomePage implements OnInit, OnDestroy {
     const monday = shiftYmd(todayYmd, -mondayIndex(todayYmd));
     const byDate = totalsByDate(this.week()?.timeline ?? []);
     const metric = this.metric();
+    const members = this.weekByMember();
+
     return WEEKDAY_LABELS.map((label, index) => {
       const date = shiftYmd(monday, index);
       const value = (byDate.get(date) ?? ZERO)[metric];
-      return { label, value, detail: formatDuration(value), highlight: date === todayYmd };
+      const breakdown = members
+        .map((member) => ({
+          label: member.name,
+          value: (member.byDate.get(date) ?? ZERO)[metric],
+        }))
+        .filter((entry) => entry.value > 0)
+        .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+        .map((entry) => ({ label: entry.label, detail: formatDuration(entry.value) }));
+
+      return { label, value, detail: formatDuration(value), highlight: date === todayYmd, breakdown };
     });
   });
 
@@ -259,8 +292,16 @@ export class AdminHomePage implements OnInit, OnDestroy {
   );
 
   protected readonly feedItems = computed<FeedItem[]>(() => {
-    const names = new Map(this.members().map((m) => [m.userId, m.displayName?.trim() || 'Unnamed member']));
-    return this.events().map((event) => {
+    const names = this.memberNames();
+    const seen = new Set<string>();
+    const items: FeedItem[] = [];
+
+    for (const event of this.events()) {
+      if (seen.has(event.ownerUserId)) {
+        continue;
+      }
+      seen.add(event.ownerUserId);
+
       const memberName = names.get(event.ownerUserId) ?? 'Team member';
       const projectName = event.projectId ? (this.projectNames().get(event.projectId) ?? 'Project') : 'Unassigned';
       const channel =
@@ -269,13 +310,20 @@ export class AdminHomePage implements OnInit, OnDestroy {
             ? `Meet ${event.sessionId}`
             : 'Google Meet'
           : (event.language ?? 'Editor');
-      return {
-        id: event.key,
+
+      items.push({
+        id: event.ownerUserId,
         title: `${memberName} · ${activityLabel(event.type)}`,
         meta: `${channel} · ${projectName}`,
         occurredAt: event.occurredAt,
-      };
-    });
+      });
+
+      if (items.length >= 8) {
+        break;
+      }
+    }
+
+    return items;
   });
 
   protected readonly hasAnyActivity = computed(
@@ -287,8 +335,13 @@ export class AdminHomePage implements OnInit, OnDestroy {
   protected readonly relative = (iso: string | null): string => (iso ? relativeTime(iso) : 'No activity yet');
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadPeriod(), this.loadSupplementary()]);
+    await Promise.all([this.loadPeriod(), this.loadSupplementary(), this.refreshMembers()]);
     this.subscribeLiveActivity();
+  }
+
+  protected async loadMoreMembers(): Promise<void> {
+    await this.memberList.loadMore();
+    await this.refreshLastActivity();
   }
 
   ngOnDestroy(): void {
@@ -300,14 +353,8 @@ export class AdminHomePage implements OnInit, OnDestroy {
     this.activityChannel = null;
   }
 
-  protected async setRange(value: string): Promise<void> {
-    if (value !== 'today' && value !== 'week') {
-      return;
-    }
-    if (value === this.range()) {
-      return;
-    }
-    this.range.set(value);
+  protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
+    this.dateSelection.set(selection);
     await this.loadPeriod();
   }
 
@@ -322,38 +369,109 @@ export class AdminHomePage implements OnInit, OnDestroy {
     this.error.set(null);
 
     const todayYmd = ymdInReportZone(new Date());
-    const year = Number(todayYmd.slice(0, 4));
-    const range = this.range();
+    const currentYear = Number(todayYmd.slice(0, 4));
+    const sel = this.dateSelection();
 
     const [periodResult, weekResult] = await Promise.all([
-      this.reports.fetchReport({ range, year, source: 'all', scope: 'team' }),
-      range === 'week' ? null : this.reports.fetchReport({ range: 'week', year, source: 'all', scope: 'team' }),
+      this.reports.fetchReport({
+        range: sel.range,
+        year: sel.year,
+        from: sel.from,
+        to: sel.to,
+        source: 'all',
+        scope: 'team',
+      }),
+      sel.range === 'week'
+        ? null
+        : this.reports.fetchReport({ range: 'week', year: currentYear, source: 'all', scope: 'team' }),
     ]);
 
+    const weekPayload = sel.range === 'week' ? (periodResult.data ?? null) : (weekResult?.data ?? null);
     this.period.set(periodResult.data ?? null);
-    this.week.set(range === 'week' ? (periodResult.data ?? null) : (weekResult?.data ?? null));
+    this.week.set(weekPayload);
     this.error.set(periodResult.error ?? weekResult?.error ?? null);
     this.periodBusy.set(false);
+    void this.loadWeekByMember(weekPayload, currentYear);
   }
 
+  /** Fetches per-user daily totals for the active contributors of the current week (capped at 12). */
+  private async loadWeekByMember(weekPayload: ReportPayload | null, year: number): Promise<void> {
+    const active = [...(weekPayload?.contributors ?? [])]
+      .filter((c) => c.combinedSeconds > 0)
+      .sort((a, b) => b.combinedSeconds - a.combinedSeconds)
+      .slice(0, 12);
+
+    if (active.length === 0) {
+      this.weekByMember.set([]);
+      return;
+    }
+
+    // When one person accounts for all of the week's time, the team timeline already is their
+    // timeline, so the per-user report request is skipped.
+    const lone = active[0];
+    if (active.length === 1 && weekPayload && lone.combinedSeconds === weekPayload.combinedSeconds) {
+      this.weekByMember.set([
+        { userId: lone.userId, name: lone.displayName, byDate: totalsByDate(weekPayload.timeline) },
+      ]);
+      return;
+    }
+
+    const results = await Promise.all(
+      active.map(async (contributor) => {
+        const res = await this.reports.fetchReport({
+          range: 'week',
+          year,
+          source: 'all',
+          scope: 'team',
+          memberUserId: contributor.userId,
+        });
+        return {
+          userId: contributor.userId,
+          name: contributor.displayName,
+          byDate: totalsByDate(res.data?.timeline ?? []),
+        };
+      }),
+    );
+
+    this.weekByMember.set(results);
+  }
+
+  /** Resets the members table to its first page and refreshes the exact team size. */
+  private async refreshMembers(): Promise<void> {
+    const [, total] = await Promise.all([this.memberList.reset(), this.team.countMembers()]);
+    this.membersTotal.set(total);
+    if (this.memberList.error()) {
+      this.error.set(this.memberList.error());
+    }
+    await this.refreshLastActivity();
+  }
+
+  /** Last-activity lookups run only for members currently on screen (one bounded query each). */
+  private async refreshLastActivity(): Promise<void> {
+    const ids = this.memberList.items().map((member) => member.userId);
+    const lastActivity = await this.activity.lastActivityByOwner(ids);
+    this.lastActivity.update((current) => new Map([...current, ...lastActivity]));
+  }
+
+  /** Live-safe refresh: feed, languages, and project names. Does not reset the members table. */
   private async loadSupplementary(): Promise<void> {
     this.supplementaryBusy.set(true);
 
-    const members = await this.team.listMembers();
-    this.members.set(members);
-
     const sinceIso = new Date(Date.now() - SEVEN_DAYS_MS).toISOString();
-    const [recent, languages, lastActivity, projects] = await Promise.all([
-      this.activity.recentEvents({ limit: 8 }),
+    const [recent, languages] = await Promise.all([
+      this.activity.recentEvents({ limit: 50 }),
       this.activity.languageShares({ sinceIso }),
-      this.activity.lastActivityByOwner(members.map((m) => m.userId)),
-      this.team.listProjects(),
+    ]);
+    const projectIds = recent.data.map((event) => event.projectId).filter((id): id is string => Boolean(id));
+    const [projectNames, ownerNames] = await Promise.all([
+      this.team.projectNamesFor(projectIds),
+      this.team.displayNamesFor(recent.data.map((event) => event.ownerUserId)),
     ]);
 
     this.events.set(recent.data);
     this.languages.set(languages.data);
-    this.lastActivity.set(lastActivity);
-    this.projectNames.set(new Map(projects.map((project) => [project.id, project.name])));
+    this.projectNames.set(projectNames);
+    this.memberNames.update((current) => new Map([...current, ...ownerNames]));
     this.error.set(recent.error ?? languages.error ?? this.error());
     this.supplementaryBusy.set(false);
   }

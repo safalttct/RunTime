@@ -18,6 +18,8 @@ export type ExternalEnrollMessage = {
   supabaseUrl: string;
   deviceToken: string;
   projects?: { id: string; name: string }[];
+  sessionExpiresAt?: string;
+  sessionTtlHours?: number;
 };
 
 export interface BackgroundStateResponse {

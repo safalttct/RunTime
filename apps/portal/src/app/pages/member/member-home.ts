@@ -24,7 +24,15 @@ import { ActivityHeatmap, HeatDay } from '../../shared/widgets/activity-heatmap'
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
 import { DonutChart, DonutSegment } from '../../shared/widgets/donut-chart';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
+import {
+  SkeletonActivityFeed,
+  SkeletonBarChart,
+  SkeletonDonut,
+  SkeletonHeatmap,
+  SkeletonShareList,
+} from '../../shared/ui/skeleton-patterns';
 import { ButtonDirective } from '../../shared/ui/button.directive';
+import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { GlassCard } from '../../shared/ui/glass-card';
 import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
@@ -45,6 +53,7 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
   imports: [
     RouterLink,
     ButtonDirective,
+    DateRangePicker,
     EmptyState,
     GlassCard,
     LucideFolderKanban,
@@ -61,6 +70,11 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     BarChart,
     DonutChart,
     ShareList,
+    SkeletonActivityFeed,
+    SkeletonBarChart,
+    SkeletonDonut,
+    SkeletonHeatmap,
+    SkeletonShareList,
   ],
   templateUrl: './member-home.html',
 })
@@ -69,6 +83,10 @@ export class MemberHomePage implements OnInit {
   private readonly team = inject(TeamDataService);
   private readonly activity = inject(ActivityAnalyticsService);
   private readonly auth = inject(AuthService);
+
+  protected readonly projectsPath = '/app/projects';
+  protected readonly devicesPath = '/app/devices';
+  protected readonly reportsPath = '/app/reports';
 
   protected readonly rangeOptions: readonly SegmentOption[] = [
     { value: 'today', label: 'Today' },
@@ -80,7 +98,7 @@ export class MemberHomePage implements OnInit {
     { value: 'combined', label: 'Combined' },
   ];
 
-  protected readonly range = signal<RangeKey>('today');
+  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('today'));
   protected readonly metric = signal<ChartMetric>('coding');
   protected readonly periodBusy = signal(true);
   protected readonly supplementaryBusy = signal(true);
@@ -106,14 +124,7 @@ export class MemberHomePage implements OnInit {
 
   protected readonly greeting = computed(() => `${this.greetingPrefix()}, ${this.firstName()}`);
 
-  protected readonly periodDescription = computed(() => {
-    const today = ymdInReportZone(new Date());
-    if (this.range() === 'today') {
-      return `Today, ${formatYmd(today)}.`;
-    }
-    const monday = shiftYmd(today, -mondayIndex(today));
-    return `This week, ${formatYmd(monday)} to ${formatYmd(shiftYmd(monday, 6))}.`;
-  });
+  protected readonly periodDescription = computed(() => this.dateSelection().label);
 
   protected readonly summary = computed(() => {
     const payload = this.period();
@@ -224,21 +235,45 @@ export class MemberHomePage implements OnInit {
 
   protected readonly feedItems = computed<FeedItem[]>(() => {
     const names = new Map(this.projects().map((project) => [project.id, project.name]));
-    return this.events().map((event) => {
+    const groups = new Map<
+      string,
+      { id: string; title: string; project: string; channels: Set<string>; occurredAt: string }
+    >();
+
+    for (const event of this.events()) {
       const project = event.projectId ? (names.get(event.projectId) ?? 'Project') : 'Unassigned';
       const channel =
         event.source === 'meet'
           ? event.sessionId
             ? `Meet ${event.sessionId}`
             : 'Google Meet'
-          : (event.language ?? 'Unknown language');
-      return {
-        id: event.key,
-        title: activityLabel(event.type),
-        meta: `${channel} · ${project}`,
-        occurredAt: event.occurredAt,
-      };
-    });
+          : (event.language ?? 'Editor');
+      const key = `${event.projectId ?? 'unassigned'}::${event.source}::${event.type}`;
+
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          id: key,
+          title: activityLabel(event.type),
+          project,
+          channels: new Set([channel]),
+          occurredAt: event.occurredAt,
+        });
+      } else {
+        existing.channels.add(channel);
+      }
+
+      if (groups.size >= 8) {
+        break;
+      }
+    }
+
+    return [...groups.values()].map((group) => ({
+      id: group.id,
+      title: group.title,
+      meta: `${[...group.channels].slice(0, 3).join(', ')} · ${group.project}`,
+      occurredAt: group.occurredAt,
+    }));
   });
 
   /** True once any real activity exists. Drives the setup guidance instead of placeholder numbers. */
@@ -256,14 +291,8 @@ export class MemberHomePage implements OnInit {
     await Promise.all([this.loadPeriod(), this.loadSupplementary()]);
   }
 
-  protected async setRange(value: string): Promise<void> {
-    if (value !== 'today' && value !== 'week') {
-      return;
-    }
-    if (value === this.range()) {
-      return;
-    }
-    this.range.set(value);
+  protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
+    this.dateSelection.set(selection);
     await this.loadPeriod();
   }
 
@@ -278,16 +307,25 @@ export class MemberHomePage implements OnInit {
     this.error.set(null);
 
     const todayYmd = ymdInReportZone(new Date());
-    const year = Number(todayYmd.slice(0, 4));
-    const range = this.range();
+    const currentYear = Number(todayYmd.slice(0, 4));
+    const sel = this.dateSelection();
 
     const [periodResult, weekResult] = await Promise.all([
-      this.reports.fetchReport({ range, year, source: 'all', scope: 'self' }),
-      range === 'week' ? null : this.reports.fetchReport({ range: 'week', year, source: 'all', scope: 'self' }),
+      this.reports.fetchReport({
+        range: sel.range,
+        year: sel.year,
+        from: sel.from,
+        to: sel.to,
+        source: 'all',
+        scope: 'self',
+      }),
+      sel.range === 'week'
+        ? null
+        : this.reports.fetchReport({ range: 'week', year: currentYear, source: 'all', scope: 'self' }),
     ]);
 
     this.period.set(periodResult.data ?? null);
-    this.week.set(range === 'week' ? (periodResult.data ?? null) : (weekResult?.data ?? null));
+    this.week.set(sel.range === 'week' ? (periodResult.data ?? null) : (weekResult?.data ?? null));
     this.error.set(periodResult.error ?? weekResult?.error ?? null);
     this.periodBusy.set(false);
   }
@@ -308,7 +346,7 @@ export class MemberHomePage implements OnInit {
         source: 'all',
         scope: 'self',
       }),
-      this.activity.recentEvents({ ownerUserId, limit: 8 }),
+      this.activity.recentEvents({ ownerUserId, limit: 50 }),
       this.activity.languageShares({ ownerUserId, sinceIso }),
       this.team.listProjects(),
     ]);

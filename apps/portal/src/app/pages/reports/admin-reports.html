@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Team · Asia/Kolkata"
     title="Team reports"
-    description="Compare team time across members and projects, then export the same filtered view."
+    description="Compare team time across members and projects, triage unassigned time, and export the same filtered view."
   >
     <button appButton variant="secondary" type="button" (click)="export('xlsx')" [disabled]="exporting()">
       Export Excel
@@ -18,20 +18,16 @@
     </p>
   }
 
+  @if (assignSuccess(); as successMsg) {
+    <p role="status" class="rounded-2xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-success">
+      {{ successMsg }}
+    </p>
+  }
+
+  <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+
   <app-section-card title="Filters" description="Changing a filter reloads the report.">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="adminRange" class="text-sm font-medium text-foreground">Range</label>
-        <select id="adminRange" appField [(ngModel)]="filters.range" (ngModelChange)="load()">
-          <option value="today">Today</option>
-          <option value="week">This week</option>
-          <option value="custom">Custom / year</option>
-        </select>
-      </div>
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="adminYear" class="text-sm font-medium text-foreground">Year</label>
-        <input id="adminYear" appField type="number" inputmode="numeric" [(ngModel)]="filters.year" (change)="load()" />
-      </div>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <div class="flex min-w-0 flex-col gap-2">
         <label for="adminMember" class="text-sm font-medium text-foreground">Member</label>
         <select id="adminMember" appField [(ngModel)]="filters.memberUserId" (ngModelChange)="load()">
@@ -61,10 +57,45 @@
     </div>
   </app-section-card>
 
-  @if (busy()) {
-    <p role="status" class="text-sm text-muted">Loading report…</p>
+  @if (busy() && !report()) {
+    <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <app-metric-card label="Team coding" value="—" hint="Editor time, all members" status="loading">
+        <svg icon lucideTimer [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Team meetings" value="—" hint="Google Meet time, all members" status="loading">
+        <svg icon lucideVideo [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Combined" value="—" hint="Overlap removed" status="loading">
+        <svg icon lucideLayers [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Unassigned" value="—" hint="Team time without a project" status="loading">
+        <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
+      </app-metric-card>
+    </section>
+
+    <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
+      <app-section-card title="Contributors" description="Combined time per member.">
+        <app-skeleton-share-list label="Loading contributors" />
+      </app-section-card>
+      <app-section-card title="By project" description="Combined time per project.">
+        <app-skeleton-share-list label="Loading projects" />
+      </app-section-card>
+    </div>
+
+    <app-section-card title="Unassigned time triage" description="Assign any team member's unassigned time to a project for a date range. Totals refresh immediately.">
+      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-5 xl:items-end" role="status" aria-live="polite">
+        <span class="sr-only">Loading triage form</span>
+        @for (i of [0, 1, 2, 3]; track i) {
+          <div class="flex flex-col gap-2" aria-hidden="true">
+            <app-skeleton class="h-5 w-20" />
+            <app-skeleton class="h-11 w-full" />
+          </div>
+        }
+        <app-skeleton class="h-11 w-full" aria-hidden="true" />
+      </div>
+    </app-section-card>
   } @else if (report(); as data) {
-    <section aria-label="Team totals" class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+    <section aria-label="Team totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       <app-metric-card label="Team coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time, all members">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
@@ -73,6 +104,13 @@
       </app-metric-card>
       <app-metric-card label="Combined" [value]="formatDuration(data.combinedSeconds)" hint="Overlap removed">
         <svg icon lucideLayers [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card
+        label="Unassigned"
+        [value]="formatDuration(data.unassignedSeconds)"
+        hint="Team time without a project"
+      >
+        <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
       </app-metric-card>
     </section>
 
@@ -87,42 +125,38 @@
     </div>
 
     <app-section-card
-      title="Meet calls"
-      description="Tracked Meet IDs from activity_events.session_id across the team."
+      title="Unassigned time triage"
+      description="Assign any team member's unassigned time to a project for a date range. Totals refresh immediately."
     >
-      <div class="-mx-1 overflow-x-auto px-1">
-        <table class="w-full min-w-[40rem] border-collapse text-left text-sm">
-          <caption class="sr-only">Team Google Meet calls with Meet ID</caption>
-          <thead>
-            <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
-              <th scope="col" class="py-3 pe-4 font-medium">Member</th>
-              <th scope="col" class="py-3 pe-4 font-medium">Meet ID</th>
-              <th scope="col" class="py-3 pe-4 font-medium">Project</th>
-              <th scope="col" class="py-3 pe-4 font-medium">Started</th>
-              <th scope="col" class="py-3 text-end font-medium">Duration</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (call of meetCallRows(); track call.ownerUserId + call.meetId + call.startedAt) {
-              <tr class="border-b border-glass-line/60 last:border-0">
-                <td class="py-3 pe-4 text-foreground">{{ call.memberName }}</td>
-                <td class="py-3 pe-4 font-mono text-xs text-foreground">{{ call.meetId }}</td>
-                <td class="py-3 pe-4 text-foreground">{{ call.projectName }}</td>
-                <td class="py-3 pe-4 font-mono text-xs tabular-nums text-muted">
-                  {{ call.startedAt | date: 'medium' }}
-                </td>
-                <td class="py-3 text-end font-mono tabular-nums text-foreground">
-                  {{ formatDuration(call.seconds) }}
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="5" class="py-6 text-center text-sm text-muted">No Meet calls in this range.</td>
-              </tr>
+      <form class="grid gap-4 md:grid-cols-2 xl:grid-cols-5 xl:items-end" (ngSubmit)="resolveUnassigned()">
+        <div class="flex min-w-0 flex-col gap-2">
+          <label for="adminAssignMember" class="text-sm font-medium text-foreground">Member</label>
+          <select id="adminAssignMember" appField [(ngModel)]="assignMemberId" name="assignMember">
+            <option value="">Select member</option>
+            @for (member of members(); track member.userId) {
+              <option [value]="member.userId">{{ member.displayName || 'Unnamed member' }}</option>
             }
-          </tbody>
-        </table>
-      </div>
+          </select>
+        </div>
+        <div class="flex min-w-0 flex-col gap-2">
+          <label for="adminAssignProject" class="text-sm font-medium text-foreground">Project</label>
+          <select id="adminAssignProject" appField [(ngModel)]="assignProjectId" name="assignProject">
+            <option value="">Select project</option>
+            @for (project of projects(); track project.id) {
+              <option [value]="project.id">{{ project.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="flex min-w-0 flex-col gap-2">
+          <label for="adminAssignFrom" class="text-sm font-medium text-foreground">From</label>
+          <input id="adminAssignFrom" appField type="datetime-local" [(ngModel)]="assignFrom" name="assignFrom" />
+        </div>
+        <div class="flex min-w-0 flex-col gap-2">
+          <label for="adminAssignTo" class="text-sm font-medium text-foreground">To</label>
+          <input id="adminAssignTo" appField type="datetime-local" [(ngModel)]="assignTo" name="assignTo" />
+        </div>
+        <button appButton type="submit" [disabled]="busy() || assigning()" class="w-full">Assign time</button>
+      </form>
     </app-section-card>
   }
 </div>

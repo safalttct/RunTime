@@ -28,9 +28,10 @@ type ActivityOpts = {
 
 /**
  * Collects editor activity similar to WakaTime:
- * - Blur does not stop tracking; idle timeout does
- * - Typing, save, selection, scroll, terminal, debug, and tasks all count
- * - Multi-project: same coding session continues; heartbeats carry the active file's project
+ * - Each Cursor/VS Code window has its own collector + sessionId (parallel streams)
+ * - Document/AI edits count even when the window is unfocused (vibe coding / agents)
+ * - Blur does not stop an active session; idle timeout does
+ * - Multi-project in one window: same session continues; heartbeats carry the active file's project
  */
 export class ActivityCollector {
   private readonly disposables: vscode.Disposable[] = [];
@@ -39,8 +40,11 @@ export class ActivityCollector {
   private lastActivityAt = 0;
   private lastHeartbeatAt = 0;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** OS focus for this window — used only for editor-switch UX, not to drop file activity. */
   private focused = true;
   private isDebugging = false;
+  /** Stable for this extension-host process (one per IDE window). */
+  private readonly windowInstanceId = randomId();
   private currentProject: ResolvedProject = {
     projectId: undefined,
     label: 'Unassigned',
@@ -108,7 +112,7 @@ export class ActivityCollector {
         void this.refreshProjectAssignment();
       }),
       vscode.window.onDidChangeWindowState((state) => {
-        // WakaTime: blur does not stop durations; only re-focus is observed.
+        // Blur does not stop the session — background agent/file edits still count.
         this.focused = state.focused;
         if (state.focused) {
           void this.handleActiveEditorChange(vscode.window.activeTextEditor);
@@ -175,6 +179,8 @@ export class ActivityCollector {
   }
 
   private async handleActiveEditorChange(editor: vscode.TextEditor | undefined): Promise<void> {
+    // Editor-tab switches only matter while this window is focused; file edits
+    // in background windows still flow through onDidChangeTextDocument.
     if (!this.focused) {
       return;
     }
@@ -187,11 +193,8 @@ export class ActivityCollector {
     await this.recordQualifyingActivity(doc, { contextChange: true });
   }
 
-  /** Activity without a file (terminal, debug, tasks) — attribute to current workspace project. */
+  /** Activity without a file (terminal, debug, tasks, AI chat) — attribute to workspace project. */
   private async recordWorkspaceActivity(opts?: ActivityOpts): Promise<void> {
-    if (!this.focused) {
-      return;
-    }
     const doc = vscode.window.activeTextEditor?.document;
     if (doc && this.isTrackableUri(doc.uri)) {
       await this.recordQualifyingActivity(doc, opts);
@@ -204,10 +207,7 @@ export class ActivityCollector {
   }
 
   private async recordQualifyingActivity(doc: vscode.TextDocument, opts?: ActivityOpts): Promise<void> {
-    if (!this.focused) {
-      return;
-    }
-
+    // Always record — including unfocused windows where agents edit in parallel.
     let resolved = this.resolver.resolveBest(doc);
     resolved = await this.resolver.assignProject(resolved);
     await this.applyResolvedActivity(resolved, doc.languageId, opts);
@@ -215,7 +215,8 @@ export class ActivityCollector {
 
   /**
    * Core path: never tear down the session on project switch so multi-root /
-   * multi-repo work is tracked in parallel (interleaved heartbeats per project).
+   * multi-repo / multi-window work is tracked in parallel (separate sessionIds
+   * per window; interleaved heartbeats per project within a window).
    */
   private async applyResolvedActivity(
     resolved: ResolvedProject,
@@ -251,7 +252,8 @@ export class ActivityCollector {
 
   private async startContext(): Promise<void> {
     this.contextActive = true;
-    this.sessionId = randomId();
+    // Window-scoped session so parallel IDE windows never bridge each other's gaps.
+    this.sessionId = `${this.windowInstanceId}:${randomId()}`;
     this.lastHeartbeatAt = 0;
     this.timer.startSession();
     const event = this.buildEvent('context_start');

@@ -1,6 +1,6 @@
 # RunTime
 
-Private team time tracker for coding (Cursor / VS Code) and Google Meet. History lives in your own Supabase Postgres database.
+Private team time tracker for coding (Cursor / VS Code) and Google Meet. Work history lives in your own Supabase Postgres database and is retained for **6 months** (older activity is purged to limit database size).
 
 Production portal: **https://myruntime.vercel.app**
 

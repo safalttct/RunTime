@@ -1,10 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+
+export interface BarBreakdownRow {
+  label: string;
+  detail: string;
+}
 
 export interface BarDatum {
   label: string;
   value: number;
   detail: string;
   highlight?: boolean;
+  breakdown?: readonly BarBreakdownRow[];
 }
 
 const SLOT = 48;
@@ -14,7 +20,7 @@ const TOP_PADDING = 16;
 
 /**
  * Responsive SVG bar chart. Geometry comes from attributes, so no inline styles are needed.
- * Each bar has a native tooltip, and a visually hidden list gives screen readers the values.
+ * Hovering or focusing a bar shows a styled tooltip with optional per-user breakdown.
  */
 @Component({
   selector: 'app-bar-chart',
@@ -22,13 +28,36 @@ const TOP_PADDING = 16;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (hasData()) {
-      <figure class="flex flex-col gap-3">
+      <figure class="relative flex flex-col gap-3">
+        @if (activeBar(); as hovered) {
+          <div
+            role="tooltip"
+            class="pointer-events-none absolute top-0 right-0 z-20 min-w-44 max-w-64 rounded-2xl border border-glass-line bg-surface/95 px-3.5 py-2.5 text-xs shadow-glass backdrop-blur-md"
+          >
+            <div class="flex items-baseline justify-between gap-4 border-b border-glass-line/70 pb-1.5">
+              <span class="font-medium text-foreground">{{ hovered.label }}</span>
+              <span class="font-mono font-medium tabular-nums text-accent-text">{{ hovered.detail }}</span>
+            </div>
+            @if (hovered.breakdown.length) {
+              <ul class="mt-2 flex flex-col gap-1">
+                @for (row of hovered.breakdown; track row.label) {
+                  <li class="flex items-baseline justify-between gap-3">
+                    <span class="truncate text-muted">{{ row.label }}</span>
+                    <span class="shrink-0 font-mono tabular-nums text-foreground">{{ row.detail }}</span>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
+
         <svg
           role="img"
           [attr.aria-label]="ariaLabel()"
           [attr.viewBox]="viewBox()"
           preserveAspectRatio="none"
           class="h-52 w-full overflow-visible sm:h-64"
+          (mouseleave)="hoveredIndex.set(null)"
         >
           <line
             [attr.x1]="0"
@@ -39,17 +68,39 @@ const TOP_PADDING = 16;
             stroke-width="1"
             vector-effect="non-scaling-stroke"
           />
-          @for (bar of bars(); track bar.label) {
-            <rect
-              [attr.x]="bar.x"
-              [attr.y]="bar.y"
-              [attr.width]="bar.width"
-              [attr.height]="bar.height"
-              rx="7"
-              [class]="bar.highlight ? 'fill-accent' : 'fill-accent/45'"
+          @for (bar of bars(); track bar.label; let i = $index) {
+            <g
+              class="cursor-pointer outline-none"
+              tabindex="0"
+              (mouseenter)="hoveredIndex.set(i)"
+              (focus)="hoveredIndex.set(i)"
+              (blur)="hoveredIndex.set(null)"
             >
-              <title>{{ bar.label }}: {{ bar.detail }}</title>
-            </rect>
+              <!-- Full-column hit target so hovering above short or zero bars still works -->
+              <rect
+                [attr.x]="bar.slotX"
+                [attr.y]="0"
+                [attr.width]="bar.slotWidth"
+                [attr.height]="height()"
+                class="fill-transparent"
+              />
+              <rect
+                [attr.x]="bar.x"
+                [attr.y]="bar.y"
+                [attr.width]="bar.width"
+                [attr.height]="bar.height"
+                rx="7"
+                [class]="
+                  hoveredIndex() === i
+                    ? 'fill-accent-strong transition-colors'
+                    : bar.highlight
+                      ? 'fill-accent transition-colors'
+                      : 'fill-accent/45 transition-colors'
+                "
+              >
+                <title>{{ bar.label }}: {{ bar.detail }}</title>
+              </rect>
+            </g>
           }
         </svg>
         <figcaption class="sr-only">
@@ -58,10 +109,10 @@ const TOP_PADDING = 16;
           }
         </figcaption>
         <ol class="flex" aria-hidden="true">
-          @for (bar of data(); track bar.label) {
+          @for (bar of data(); track bar.label; let i = $index) {
             <li
               class="flex-1 text-center text-xs"
-              [class]="bar.highlight ? 'font-medium text-foreground' : 'text-muted'"
+              [class]="bar.highlight || hoveredIndex() === i ? 'font-medium text-foreground' : 'text-muted'"
             >
               {{ bar.label }}
             </li>
@@ -78,6 +129,7 @@ export class BarChart {
   readonly ariaLabel = input<string>('Bar chart');
   readonly emptyText = input<string>('No data for this period yet.');
 
+  protected readonly hoveredIndex = signal<number | null>(null);
   protected readonly hasData = computed(() => this.data().some((bar) => bar.value > 0));
 
   protected readonly width = computed(() => Math.max(1, this.data().length) * SLOT);
@@ -93,11 +145,23 @@ export class BarChart {
         label: bar.label,
         detail: bar.detail,
         highlight: bar.highlight ?? false,
+        breakdown: bar.breakdown ?? [],
+        slotX: index * SLOT,
+        slotWidth: SLOT,
         x: index * SLOT + (SLOT - BAR) / 2,
         y: HEIGHT - barHeight,
         width: BAR,
         height: barHeight,
       };
     });
+  });
+
+  protected readonly activeBar = computed(() => {
+    const index = this.hoveredIndex();
+    if (index === null) {
+      return null;
+    }
+    const bar = this.bars()[index];
+    return bar && (bar.detail || bar.breakdown.length > 0) ? bar : null;
   });
 }

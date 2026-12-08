@@ -4,7 +4,7 @@ import { GlassCard, GlassTier } from './glass-card';
 /** Titled glass panel used for every dashboard widget. Put controls in an element with the `actions` attribute. */
 @Component({
   selector: 'app-section-card',
-  host: { class: 'block' },
+  host: { class: 'block h-full' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [GlassCard],
   template: `

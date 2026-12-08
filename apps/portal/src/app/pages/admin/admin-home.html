@@ -1,13 +1,9 @@
 <div class="flex flex-col gap-6 lg:gap-8">
   <app-page-header eyebrow="Team · Asia/Kolkata" title="Team dashboard" [description]="periodDescription()">
-    <app-segmented-control
-      groupLabel="Reporting range"
-      [options]="rangeOptions"
-      [value]="range()"
-      (valueChange)="setRange($event)"
-    />
     <a appButton variant="secondary" routerLink="/admin/projects">Projects in use</a>
   </app-page-header>
+
+  <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
 
   @if (error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
@@ -55,11 +51,15 @@
           [value]="metric()"
           (valueChange)="setMetric($event)"
         />
-        <app-bar-chart
-          [data]="weekBars()"
-          [ariaLabel]="'Daily team ' + metricLabel() + ' time this week'"
-          emptyText="No tracked team time this week yet."
-        />
+        @if (periodBusy() && !period()) {
+          <app-skeleton-bar-chart label="Loading team activity" />
+        } @else {
+          <app-bar-chart
+            [data]="weekBars()"
+            [ariaLabel]="'Daily team ' + metricLabel() + ' time this week'"
+            emptyText="No tracked team time this week yet."
+          />
+        }
       </app-section-card>
     </div>
 
@@ -68,30 +68,62 @@
         title="Recent team activity"
         [description]="live() ? 'Live updates as members track time.' : 'Latest events from every member device.'"
       >
-        <app-activity-feed [items]="feedItems()" emptyText="No team activity has synced yet." />
+        @if (supplementaryBusy() && events().length === 0) {
+          <app-skeleton-activity-feed label="Loading recent team activity" />
+        } @else {
+          <app-activity-feed [items]="feedItems()" emptyText="No team activity has synced yet." />
+        }
       </app-section-card>
     </div>
 
     <div class="min-w-0 lg:col-span-4">
       <app-section-card title="Project breakdown" description="Share of tracked time by project.">
-        <app-share-list [rows]="projectShares()" emptyText="No project time in this period yet." />
+        @if (periodBusy() && !period()) {
+          <app-skeleton-share-list label="Loading project breakdown" />
+        } @else {
+          <app-share-list [rows]="projectShares()" emptyText="No project time in this period yet." />
+        }
       </app-section-card>
     </div>
 
     <div class="min-w-0 lg:col-span-4">
       <app-section-card title="Top contributors" description="Members ranked by combined time.">
-        <app-share-list [rows]="topContributors()" emptyText="No contributor time in this period yet." />
+        @if (periodBusy() && !period()) {
+          <app-skeleton-share-list label="Loading top contributors" />
+        } @else {
+          <app-share-list [rows]="topContributors()" emptyText="No contributor time in this period yet." />
+        }
       </app-section-card>
     </div>
 
     <div class="min-w-0 lg:col-span-4">
       <app-section-card title="Languages" description="Editor events across the team, last 7 days.">
-        <app-share-list [rows]="languageRows()" emptyText="No language data in the last 7 days." />
+        @if (supplementaryBusy() && languageRows().length === 0) {
+          <app-skeleton-share-list label="Loading languages" />
+        } @else {
+          <app-share-list [rows]="languageRows()" emptyText="No language data in the last 7 days." />
+        }
       </app-section-card>
     </div>
 
     <div class="min-w-0 lg:col-span-8">
       <app-section-card title="Team members" description="Tracked time per member for this period.">
+        <a actions appButton variant="ghost" size="md" routerLink="/admin/members">View all</a>
+        @if (memberList.loading() && memberList.items().length === 0) {
+          <div role="status" aria-live="polite">
+            <span class="sr-only">Loading team members</span>
+            <div class="flex flex-col gap-3 md:hidden" aria-hidden="true">
+              @for (i of [0, 1, 2]; track i) {
+                <app-skeleton class="h-36 w-full" />
+              }
+            </div>
+            <div class="hidden flex-col gap-3 md:flex" aria-hidden="true">
+              @for (i of [0, 1, 2, 3, 4]; track i) {
+                <app-skeleton class="h-14 w-full" />
+              }
+            </div>
+          </div>
+        } @else {
         <!-- Wide screens: a table with its own horizontal scroll area. -->
         <div class="hidden overflow-x-auto md:block">
           <table class="w-full min-w-[42rem] border-collapse text-left text-sm">
@@ -112,7 +144,15 @@
                   <td class="py-3 pe-4">
                     <div class="flex items-center gap-3">
                       <app-avatar [name]="row.name" size="sm" />
-                      <span class="truncate font-medium text-foreground">{{ row.name }}</span>
+                      @if (row.role === 'member') {
+                        <a
+                          [routerLink]="['/admin/members', row.userId]"
+                          class="truncate font-medium text-foreground hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          >{{ row.name }}</a
+                        >
+                      } @else {
+                        <span class="truncate font-medium text-foreground">{{ row.name }}</span>
+                      }
                     </div>
                   </td>
                   <td class="py-3 pe-4">
@@ -139,7 +179,15 @@
               <div class="flex items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
                   <app-avatar [name]="row.name" size="sm" />
-                  <span class="truncate text-sm font-medium text-foreground">{{ row.name }}</span>
+                  @if (row.role === 'member') {
+                    <a
+                      [routerLink]="['/admin/members', row.userId]"
+                      class="truncate text-sm font-medium text-foreground hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >{{ row.name }}</a
+                    >
+                  } @else {
+                    <span class="truncate text-sm font-medium text-foreground">{{ row.name }}</span>
+                  }
                 </div>
                 <ng-container [ngTemplateOutlet]="roleBadge" [ngTemplateOutletContext]="{ $implicit: row.role }" />
               </div>
@@ -163,17 +211,27 @@
             <li class="text-sm text-muted">No team members yet.</li>
           }
         </ul>
+        }
+        <app-load-more
+          [hasMore]="memberList.hasMore()"
+          [loading]="memberList.loading()"
+          (loadMore)="loadMoreMembers()"
+        />
       </app-section-card>
     </div>
 
     <div class="min-w-0 lg:col-span-4">
       <app-section-card title="Time distribution" description="Coding against meetings for the team.">
-        <app-donut-chart
-          [segments]="distribution()"
-          [centerValue]="combinedValue()"
-          centerLabel="Combined"
-          ariaLabel="Team coding and meeting time distribution"
-        />
+        @if (periodBusy() && !period()) {
+          <app-skeleton-donut label="Loading time distribution" />
+        } @else {
+          <app-donut-chart
+            [segments]="distribution()"
+            [centerValue]="combinedValue()"
+            centerLabel="Combined"
+            ariaLabel="Team coding and meeting time distribution"
+          />
+        }
       </app-section-card>
     </div>
   </div>

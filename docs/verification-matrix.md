@@ -28,8 +28,8 @@ Statuses: **Pass** / **Fail** / **Blocked**. Evidence is from this verification 
 
 | Check | Status | Evidence |
 | --- | --- | --- |
-| Unavailable providers hidden | Pass | Host google/github false; buttons hidden |
-| First-time / returning OAuth | Blocked | Optional — no client secrets |
+| Unavailable providers hidden | Pass | Host google/github false; buttons hidden until enabled |
+| First-time / returning OAuth | Pass (staging) | GitHub provider enabled on `zqoxnpsyylpwsxdpusuj`; portal shows Continue with GitHub |
 | Existing email identity linking | Blocked | Optional — no client secrets |
 
 ## Phase 2 — Devices / pairing / ingest

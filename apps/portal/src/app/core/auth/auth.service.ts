@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, Injector, inject, signal } from '@angular/core';
 import {
   AuthError,
   Session,
@@ -7,6 +7,7 @@ import {
   createClient,
 } from '@supabase/supabase-js';
 import { isAppConfigured, readAppConfig } from '../config/app-config';
+import { TeamSettingsService } from '../settings/team-settings.service';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'misconfigured';
 export type TeamRole = 'admin' | 'member';
@@ -23,17 +24,24 @@ export interface OAuthAvailability {
   github: boolean;
 }
 
-/** Portal idle timeout — sign out after this much inactivity. */
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+/** Default portal idle timeout — overridden by team_settings when loaded. */
+const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const IDLE_CHECK_MS = 60_000;
 const LAST_ACTIVITY_KEY = 'runtime.portal.lastActivityAt';
 
+/** Identity + email + repository list for GitHub import. */
+const GITHUB_OAUTH_SCOPES = 'read:user user:email repo';
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
+  private readonly injector = inject(Injector);
   private readonly client: SupabaseClient | null;
   private readonly readyPromise: Promise<void>;
   private oauthProbe: Promise<OAuthAvailability> | null = null;
+  private membershipLoad: { userId: string; promise: Promise<Membership | null> } | null = null;
+  private membershipLoadedFor: string | null = null;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
+  private idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS;
   private readonly onUserActivity = (): void => {
     this.touchActivity();
   };
@@ -43,6 +51,9 @@ export class AuthService {
   readonly session = signal<Session | null>(null);
   readonly membership = signal<Membership | null>(null);
   readonly oauth = signal<OAuthAvailability>({ google: false, github: false });
+  /** GitHub (or other) OAuth access token from the current session — used for repo import. */
+  readonly providerToken = signal<string | null>(null);
+  readonly provider = signal<string | null>(null);
 
   constructor() {
     if (!isAppConfigured()) {
@@ -189,6 +200,44 @@ export class AuthService {
       provider,
       options: {
         redirectTo: `${window.location.origin}/`,
+        // GitHub: identity + email + repo list for "Import from GitHub".
+        scopes: provider === 'github' ? GITHUB_OAUTH_SCOPES : undefined,
+      },
+    });
+    return { error };
+  }
+
+  /**
+   * Re-authorize GitHub with repo scopes (needed after scope upgrades, or for
+   * email/password users who want to import repositories).
+   */
+  async connectGitHubRepos(redirectPath = '/'): Promise<{ error: AuthError | null }> {
+    if (!this.client) {
+      return {
+        error: {
+          name: 'AuthError',
+          message: 'Supabase is not configured.',
+        } as AuthError,
+      };
+    }
+
+    const available = this.oauth();
+    if (!available.github) {
+      return {
+        error: {
+          name: 'AuthError',
+          message: 'GitHub sign-in is not enabled.',
+        } as AuthError,
+      };
+    }
+
+    const redirectTo = `${window.location.origin}${redirectPath.startsWith('/') ? redirectPath : `/${redirectPath}`}`;
+    const { error } = await this.client.auth.signInWithOAuth({
+      provider: 'github',
+      options: {
+        redirectTo,
+        scopes: GITHUB_OAUTH_SCOPES,
+        queryParams: { prompt: 'consent' },
       },
     });
     return { error };
@@ -219,18 +268,51 @@ export class AuthService {
     await this.applySession(null);
   }
 
-  async refreshMembership(): Promise<Membership | null> {
-    if (!this.client || !this.user()) {
+  /**
+   * Loads the signed-in user's team membership.
+   *
+   * - Concurrent calls for the same user share one request.
+   * - `reuse: true` returns the membership already loaded for this user. Session restore uses it,
+   *   because restore and the INITIAL_SESSION auth event both ask for membership on boot.
+   * - Without `reuse` it always reads again, so sign-up and pairing see new memberships.
+   */
+  async refreshMembership(options: { reuse?: boolean } = {}): Promise<Membership | null> {
+    const userId = this.user()?.id;
+    if (!this.client || !userId) {
       this.membership.set(null);
+      return null;
+    }
+
+    if (options.reuse && this.membershipLoadedFor === userId) {
+      return this.membership();
+    }
+    if (this.membershipLoad?.userId === userId) {
+      return this.membershipLoad.promise;
+    }
+
+    const load = { userId, promise: this.loadMembership(userId) };
+    this.membershipLoad = load;
+    try {
+      return await load.promise;
+    } finally {
+      if (this.membershipLoad === load) {
+        this.membershipLoad = null;
+      }
+    }
+  }
+
+  private async loadMembership(userId: string): Promise<Membership | null> {
+    if (!this.client) {
       return null;
     }
 
     const { data, error } = await this.client
       .from('team_memberships')
       .select('team_id, role, teams(name, slug)')
-      .eq('user_id', this.user()!.id)
+      .eq('user_id', userId)
       .maybeSingle();
 
+    this.membershipLoadedFor = userId;
     if (error || !data) {
       this.membership.set(null);
       return null;
@@ -288,10 +370,22 @@ export class AuthService {
     this.session.set(session);
     this.user.set(session?.user ?? null);
     this.status.set(session ? 'authenticated' : 'unauthenticated');
+    this.providerToken.set(session?.provider_token ?? null);
+    const identities = session?.user?.identities ?? [];
+    const githubIdentity = identities.find((identity) => identity.provider === 'github');
+    this.provider.set(
+      githubIdentity?.provider ??
+        (typeof session?.user?.app_metadata?.['provider'] === 'string'
+          ? (session.user.app_metadata['provider'] as string)
+          : null),
+    );
     if (session) {
-      await this.refreshMembership();
+      await this.refreshMembership({ reuse: true });
       this.startIdleWatch();
+      // Lazy resolve avoids circular DI with TeamSettingsService → AuthService.
+      void this.injector.get(TeamSettingsService).ensureLoaded();
     } else {
+      this.membershipLoadedFor = null;
       this.membership.set(null);
       this.stopIdleWatch();
     }
@@ -348,12 +442,20 @@ export class AuthService {
     }
   }
 
+  /** Applies admin team setting for portal idle sign-out (minutes, clamped 5–480). */
+  setPortalIdleTimeoutMinutes(minutes: number): void {
+    const clamped = Number.isFinite(minutes)
+      ? Math.min(480, Math.max(5, Math.round(minutes)))
+      : 30;
+    this.idleTimeoutMs = clamped * 60 * 1000;
+  }
+
   private async checkIdleTimeout(): Promise<void> {
     if (!this.session()) {
       this.stopIdleWatch();
       return;
     }
-    if (Date.now() - this.lastActivityAt() < IDLE_TIMEOUT_MS) {
+    if (Date.now() - this.lastActivityAt() < this.idleTimeoutMs) {
       return;
     }
     await this.signOut();

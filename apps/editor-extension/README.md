@@ -5,7 +5,8 @@ One TypeScript workspace packages a single VSIX for **Cursor** and **VS Code**. 
 ## Features
 
 - Pairing via **Runtime: Pair Device** (stores device token in SecretStorage)
-- Collects text edits, saves, active editor changes, and window focus/blur
+- Collects text edits (including unfocused windows / agent edits), saves, active editor changes, and window focus
+- Each Cursor/VS Code window keeps its own coding session so parallel projects track independently
 - `context_start` / `context_stop` with 5-minute idle stop; heartbeats at most every 2 minutes while active
 - Project resolution from Git root / workspace folder via settings and optional aliases API
 - Durable queue in extension global state; flush with exponential backoff; ack-only removal

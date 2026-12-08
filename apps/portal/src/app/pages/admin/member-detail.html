@@ -1,0 +1,132 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Team · Member"
+    [title]="memberName()"
+    [description]="periodDescription()"
+  >
+    <a appButton variant="secondary" routerLink="/admin/members">All members</a>
+  </app-page-header>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <app-avatar [name]="memberName()" size="md" />
+    <p class="text-sm text-muted">Last activity: {{ relative(lastActivity()) }}</p>
+  </div>
+
+  <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  @if (!loadingAny() && !hasAnyActivity() && !error()) {
+    <app-empty-state
+      title="No tracked time yet"
+      description="This member has not synced coding or meeting activity for the selected range."
+    />
+  }
+
+  <section aria-label="Key figures" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <app-metric-card
+      label="Coding time"
+      [value]="codingValue()"
+      hint="Editor activity in this period"
+      [status]="kpiStatus()"
+    >
+      <svg icon lucideTimer [size]="20"></svg>
+    </app-metric-card>
+    <app-metric-card
+      label="Meeting time"
+      [value]="meetingValue()"
+      hint="Google Meet time in this period"
+      [status]="kpiStatus()"
+    >
+      <svg icon lucideVideo [size]="20"></svg>
+    </app-metric-card>
+    <app-metric-card
+      label="Combined time"
+      [value]="combinedValue()"
+      hint="Coding and meetings, overlap removed"
+      [status]="kpiStatus()"
+    >
+      <svg icon lucideLayers [size]="20"></svg>
+    </app-metric-card>
+    <app-metric-card
+      label="Active projects"
+      [value]="activeProjectCount().toString()"
+      [hint]="unassignedHint()"
+      [status]="kpiStatus()"
+    >
+      <svg icon lucideFolderKanban [size]="20"></svg>
+    </app-metric-card>
+  </section>
+
+  <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
+    <div class="min-w-0 lg:col-span-7">
+      <app-section-card title="Activity this week" description="Daily time, Monday to Sunday.">
+        <app-segmented-control
+          actions
+          groupLabel="Chart metric"
+          [options]="metricOptions"
+          [value]="metric()"
+          (valueChange)="setMetric($event)"
+        />
+        @if (periodBusy() && !period()) {
+          <app-skeleton-bar-chart label="Loading weekly activity" />
+        } @else {
+          <app-bar-chart
+            [data]="weekBars()"
+            [ariaLabel]="'Daily ' + metricLabel() + ' time this week'"
+            emptyText="No tracked time this week yet."
+          />
+        }
+      </app-section-card>
+    </div>
+
+    <div class="min-w-0 lg:col-span-5">
+      <app-section-card title="Recent activity" description="Latest events from this member.">
+        @if (supplementaryBusy() && events().length === 0) {
+          <app-skeleton-activity-feed label="Loading recent activity" />
+        } @else {
+          <app-activity-feed [items]="feedItems()" emptyText="No recent events." />
+        }
+      </app-section-card>
+    </div>
+  </div>
+
+  <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
+    <div class="min-w-0 lg:col-span-5">
+      <app-section-card title="Time mix" description="Coding versus meetings in this period.">
+        @if (periodBusy() && !period()) {
+          <app-skeleton-donut label="Loading time mix" />
+        } @else {
+          <app-donut-chart
+            [segments]="distribution()"
+            [centerValue]="distributionCenter()"
+            centerLabel="Combined"
+            ariaLabel="Member coding and meeting time distribution"
+            emptyText="No time in this period."
+          />
+        }
+      </app-section-card>
+    </div>
+    <div class="min-w-0 lg:col-span-7">
+      <app-section-card title="By project" description="Where this member spent time.">
+        @if (periodBusy() && !period()) {
+          <app-skeleton-share-list label="Loading project breakdown" />
+        } @else {
+          <app-share-list [rows]="projectShares()" emptyText="No project breakdown yet." />
+        }
+      </app-section-card>
+    </div>
+  </div>
+
+  <app-section-card title="Languages" description="Editor language share from recent activity.">
+    @if (supplementaryBusy() && languageRows().length === 0) {
+      <app-skeleton-share-list label="Loading languages" />
+    } @else {
+      <app-share-list [rows]="languageRows()" emptyText="No language activity yet." />
+    }
+  </app-section-card>
+</div>

@@ -122,7 +122,12 @@ export class ExtensionConnectPage implements OnInit {
   private async enrollDevice(
     source: string,
     label: string,
-  ): Promise<{ token: string; projects: { id: string; name: string }[] } | null> {
+  ): Promise<{
+    token: string;
+    projects: { id: string; name: string }[];
+    sessionExpiresAt?: string;
+    sessionTtlHours?: number;
+  } | null> {
     const client = this.auth.getClient();
     const session = this.auth.session();
     if (!client || !session?.access_token) {
@@ -153,13 +158,20 @@ export class ExtensionConnectPage implements OnInit {
       error?: string;
       token?: string;
       projects?: { id: string; name: string }[];
+      sessionExpiresAt?: string;
+      sessionTtlHours?: number;
     };
     if (!res.ok || !body.token) {
       this.status.set('error');
       this.message.set(body.error ?? 'Could not create a device session.');
       return null;
     }
-    return { token: body.token, projects: body.projects ?? [] };
+    return {
+      token: body.token,
+      projects: body.projects ?? [],
+      sessionExpiresAt: body.sessionExpiresAt,
+      sessionTtlHours: body.sessionTtlHours,
+    };
   }
 
   private async connectChrome(): Promise<void> {
@@ -199,6 +211,8 @@ export class ExtensionConnectPage implements OnInit {
             supabaseUrl: config.supabaseUrl,
             deviceToken: enrolled.token,
             projects: enrolled.projects,
+            sessionExpiresAt: enrolled.sessionExpiresAt,
+            sessionTtlHours: enrolled.sessionTtlHours,
           },
           (raw) => {
             if (runtime.lastError) {
@@ -256,6 +270,12 @@ export class ExtensionConnectPage implements OnInit {
       });
       if (state) {
         params.set('state', state);
+      }
+      if (enrolled.sessionExpiresAt) {
+        params.set('sessionExpiresAt', enrolled.sessionExpiresAt);
+      }
+      if (enrolled.sessionTtlHours != null) {
+        params.set('sessionTtlHours', String(enrolled.sessionTtlHours));
       }
 
       const callback = `${uriScheme}://${extensionId}/enroll?${params.toString()}`;

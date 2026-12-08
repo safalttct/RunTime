@@ -1,6 +1,6 @@
 import type { ActivityEvent } from '@runtime/tracking-core';
-import { ingestEvents } from './api';
-import { clearExpiredDeviceSession, patchStorage, readStorage } from './storage';
+import { ingestEvents, isDeviceAuthError } from './api';
+import { clearDeviceSession, clearExpiredDeviceSession, patchStorage, readStorage } from './storage';
 
 const BATCH_SIZE = 40;
 const MIN_FLUSH_MS = 5_000;
@@ -80,6 +80,11 @@ export async function flushQueue(): Promise<void> {
       scheduleFlush(250);
     }
   } catch (err) {
+    if (isDeviceAuthError(err)) {
+      await clearDeviceSession();
+      backoffMs = MIN_FLUSH_MS;
+      return;
+    }
     backoffMs = Math.min(backoffMs * 2, 5 * 60_000);
     await patchStorage({
       syncError: err instanceof Error ? err.message : String(err),

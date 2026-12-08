@@ -28,6 +28,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/signup/signup').then((m) => m.SignupPage),
   },
   {
+    path: 'about',
+    title: 'About · RunTime',
+    data: { standalone: true },
+    loadComponent: () => import('./pages/about/about').then((m) => m.AboutPage),
+  },
+  {
     path: 'extension/connect',
     title: 'Connect Extension · RunTime',
     canActivate: [authGuard],
@@ -46,6 +52,7 @@ export const routes: Routes = [
         { group: 'Personal', label: 'Projects', path: '/app/projects', icon: 'projects' },
         { group: 'Connect', label: 'Devices', path: '/app/devices', icon: 'devices' },
         { group: 'Connect', label: 'Setup & Downloads', path: '/app/setup', icon: 'download' },
+        { group: 'Connect', label: 'About', path: '/app/about', icon: 'info' },
       ],
     },
     children: [
@@ -72,6 +79,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupPage),
       },
       {
+        path: 'about',
+        title: 'About · RunTime',
+        loadComponent: () => import('./pages/about/about').then((m) => m.AboutPage),
+      },
+      {
         path: 'reports',
         title: 'Reports · RunTime',
         loadComponent: () =>
@@ -87,12 +99,13 @@ export const routes: Routes = [
       title: 'Team dashboard',
       nav: [
         { group: 'Team', label: 'Team dashboard', path: '/admin', icon: 'team', exact: true },
+        { group: 'Team', label: 'Team members', path: '/admin/members', icon: 'user' },
         { group: 'Team', label: 'Reports', path: '/admin/reports', icon: 'reports' },
         { group: 'Team', label: 'Projects in use', path: '/admin/projects', icon: 'projects' },
         { group: 'Manage', label: 'Devices', path: '/admin/devices', icon: 'devices' },
+        { group: 'Manage', label: 'Settings', path: '/admin/settings', icon: 'settings' },
         { group: 'Manage', label: 'Setup & Downloads', path: '/admin/setup', icon: 'download' },
-        { group: 'Personal', label: 'My dashboard', path: '/app', icon: 'user', exact: true },
-        { group: 'Personal', label: 'My projects', path: '/app/projects', icon: 'projects' },
+        { group: 'Manage', label: 'About', path: '/admin/about', icon: 'info' },
       ],
     },
     children: [
@@ -103,6 +116,18 @@ export const routes: Routes = [
           import('./pages/admin/admin-home').then((m) => m.AdminHomePage),
       },
       {
+        path: 'members',
+        title: 'Team Members · RunTime',
+        loadComponent: () =>
+          import('./pages/admin/members').then((m) => m.AdminMembersPage),
+      },
+      {
+        path: 'members/:userId',
+        title: 'Member · RunTime',
+        loadComponent: () =>
+          import('./pages/admin/member-detail').then((m) => m.AdminMemberDetailPage),
+      },
+      {
         path: 'projects',
         title: 'Projects · RunTime',
         loadComponent: () =>
@@ -110,13 +135,25 @@ export const routes: Routes = [
       },
       {
         path: 'devices',
-        title: 'Devices · RunTime',
-        loadComponent: () => import('./pages/devices/devices').then((m) => m.DevicesPage),
+        title: 'Team Devices · RunTime',
+        loadComponent: () =>
+          import('./pages/admin/devices').then((m) => m.AdminDevicesPage),
+      },
+      {
+        path: 'settings',
+        title: 'Team Settings · RunTime',
+        loadComponent: () =>
+          import('./pages/admin/settings').then((m) => m.AdminSettingsPage),
       },
       {
         path: 'setup',
         title: 'Setup & Downloads · RunTime',
         loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupPage),
+      },
+      {
+        path: 'about',
+        title: 'About · RunTime',
+        loadComponent: () => import('./pages/about/about').then((m) => m.AboutPage),
       },
       {
         path: 'reports',

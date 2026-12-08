@@ -12,7 +12,6 @@
         Live
       </span>
     }
-    <a appButton variant="secondary" routerLink="/app/projects">Open member projects</a>
   </app-page-header>
 
   @if (error(); as message) {
@@ -22,15 +21,34 @@
   }
 
   <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
-    <app-section-card title="Team projects" [description]="(busy() ? 'Loading…' : projects().length + ' total')">
-      @if (!busy() && projects().length === 0) {
+    <app-section-card
+      title="Team projects"
+      [description]="
+        projectList.loading() && projectList.items().length === 0
+          ? 'Loading…'
+          : projectList.hasMore()
+            ? 'Showing ' + projectList.items().length
+            : projectList.items().length + ' total'
+      "
+    >
+      @if (projectList.loading() && projectList.items().length === 0) {
+        <div class="flex flex-col gap-3" role="status" aria-live="polite">
+          <span class="sr-only">Loading projects</span>
+          @for (i of [0, 1, 2, 3]; track i) {
+            <div class="flex flex-col gap-2 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4" aria-hidden="true">
+              <app-skeleton class="h-5 w-1/2 max-w-full" />
+              <app-skeleton class="mt-1 h-4 w-3/4 max-w-full" />
+            </div>
+          }
+        </div>
+      } @else if (!projectList.loading() && projectList.items().length === 0) {
         <app-empty-state
           title="No projects yet"
           description="When members create projects or code in a git repo, they show up here."
         />
       } @else {
         <ul class="flex flex-col gap-3">
-          @for (project of projects(); track project.id) {
+          @for (project of projectList.items(); track project.id) {
             <li class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="truncate text-sm font-medium text-foreground">{{ project.name }}</h3>
@@ -48,35 +66,107 @@
             </li>
           }
         </ul>
+        <app-load-more
+          [hasMore]="projectList.hasMore()"
+          [loading]="projectList.loading()"
+          (loadMore)="projectList.loadMore()"
+        />
       }
     </app-section-card>
 
     <app-section-card
       title="Who is working on what"
-      description="Recent project-linked activity across the team."
+      description="Latest project activity per team member."
     >
-      @if (!busy() && recent().length === 0) {
+      @if (recentBusy() && recent().length === 0) {
+        <div class="flex flex-col gap-3" role="status" aria-live="polite">
+          <span class="sr-only">Loading team activity</span>
+          @for (i of [0, 1, 2, 3]; track i) {
+            <div class="flex items-start gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4" aria-hidden="true">
+              <app-skeleton shape="circle" class="size-8 shrink-0" />
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <app-skeleton class="h-5 w-2/3 max-w-full" />
+                <app-skeleton class="h-4 w-1/2 max-w-full" />
+              </div>
+            </div>
+          }
+        </div>
+      } @else if (recent().length === 0) {
         <app-empty-state
           title="No project activity yet"
           description="Activity appears here when members track time against a project."
         />
       } @else {
         <ul class="flex flex-col gap-3">
-          @for (row of recent(); track row.occurredAt + row.projectId + row.memberName) {
-            <li class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 class="text-sm font-medium text-foreground">
-                  {{ row.memberName }} · {{ row.projectName }}
-                </h3>
-                <time class="text-xs text-muted" [attr.datetime]="row.occurredAt">
-                  {{ relative(row.occurredAt) }}
-                </time>
+          @for (row of recent(); track row.userId) {
+            <li class="flex items-start gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+              <app-avatar [name]="row.memberName" size="sm" />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="truncate text-sm font-medium text-foreground">
+                    {{ row.memberName }}
+                    <span class="font-normal text-muted">·</span>
+                    <span class="text-accent-text">{{ row.projectName }}</span>
+                  </h3>
+                  <time class="shrink-0 text-xs text-muted" [attr.datetime]="row.occurredAt">
+                    {{ relative(row.occurredAt) }}
+                  </time>
+                </div>
+                <p class="mt-1 text-xs text-muted">{{ row.label }} · {{ row.source }}</p>
+                @if (row.otherProjects.length) {
+                  <p class="mt-1.5 text-xs text-muted">
+                    Also recently: {{ row.otherProjects.join(', ') }}
+                  </p>
+                }
               </div>
-              <p class="mt-1 text-xs text-muted">{{ row.label }} · {{ row.source }}</p>
             </li>
           }
         </ul>
       }
     </app-section-card>
+
+    <div class="lg:col-span-2">
+      <app-section-card
+        title="Recently active projects"
+        description="Each project with its most recent activity, from the latest team activity."
+      >
+        @if (recentBusy() && recentProjects().length === 0) {
+          <div class="grid gap-3 md:grid-cols-2" role="status" aria-live="polite">
+            <span class="sr-only">Loading recently active projects</span>
+            @for (i of [0, 1, 2, 3]; track i) {
+              <div class="flex flex-col gap-2 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4" aria-hidden="true">
+                <app-skeleton class="h-5 w-3/5 max-w-full" />
+                <app-skeleton class="h-4 w-2/5 max-w-full" />
+                <app-skeleton class="h-4 w-1/3 max-w-full" />
+              </div>
+            }
+          </div>
+        } @else if (recentProjects().length === 0) {
+          <app-empty-state
+            title="No recent project activity"
+            description="Projects appear here once members track time against them."
+          />
+        } @else {
+          <ul class="grid gap-3 md:grid-cols-2">
+            @for (project of recentProjects(); track project.projectId) {
+              <li class="flex flex-col gap-2 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="truncate text-sm font-medium text-foreground">{{ project.projectName }}</h3>
+                  <time class="shrink-0 text-xs text-muted" [attr.datetime]="project.lastAt">
+                    {{ relative(project.lastAt) }}
+                  </time>
+                </div>
+                <p class="text-xs text-muted">
+                  Last by {{ project.lastMemberName }} · {{ project.lastLabel }}
+                </p>
+                <p class="text-xs text-muted">
+                  {{ project.memberCount }} {{ project.memberCount === 1 ? 'member' : 'members' }} in this window
+                </p>
+              </li>
+            }
+          </ul>
+        }
+      </app-section-card>
+    </div>
   </div>
 </div>

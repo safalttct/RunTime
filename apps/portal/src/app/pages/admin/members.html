@@ -1,0 +1,77 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Team · Members"
+    title="Team members"
+    description="Browse non-admin members and open anyone’s tracked coding and meeting time."
+  />
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  <app-section-card
+    title="Members"
+    [description]="busy() ? 'Loading…' : filtered().length + ' of ' + members().length + ' members'"
+  >
+    <div class="mb-4 max-w-md">
+      <label for="memberFilter" class="mb-2 block text-sm font-medium text-foreground">Search</label>
+      <input
+        id="memberFilter"
+        appField
+        type="search"
+        [value]="filter()"
+        (input)="setFilter($any($event.target).value)"
+        placeholder="Search by name"
+        autocomplete="off"
+      />
+    </div>
+
+    @if (busy() && members().length === 0) {
+      <div class="flex flex-col gap-2" role="status" aria-live="polite">
+        <span class="sr-only">Loading members</span>
+        @for (i of [0, 1, 2, 3, 4]; track i) {
+          <div
+            class="flex items-center justify-between gap-4 rounded-2xl border border-glass-line bg-foreground/[0.03] px-4 py-3"
+            aria-hidden="true"
+          >
+            <div class="flex min-w-0 items-center gap-3">
+              <app-skeleton shape="circle" class="size-8 shrink-0" />
+              <div class="flex min-w-0 flex-col">
+                <app-skeleton class="h-5 w-36 max-w-full" />
+                <app-skeleton class="h-4 w-28 max-w-full" />
+              </div>
+            </div>
+            <app-skeleton class="h-4 w-12 shrink-0" />
+          </div>
+        }
+      </div>
+    } @else if (filtered().length === 0) {
+      <app-empty-state
+        title="No members found"
+        description="Team members (non-admin) will appear here once they join RunTime Team."
+      />
+    } @else {
+      <ul class="flex flex-col gap-2">
+        @for (member of filtered(); track member.userId) {
+          <li>
+            <a
+              [routerLink]="['/admin/members', member.userId]"
+              class="flex items-center justify-between gap-4 rounded-2xl border border-glass-line bg-foreground/[0.03] px-4 py-3 transition-colors hover:border-accent/40 hover:bg-foreground/[0.05] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <div class="flex min-w-0 items-center gap-3">
+                <app-avatar [name]="member.name" size="sm" />
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-foreground">{{ member.name }}</p>
+                  <p class="text-xs text-muted">Last activity: {{ relative(member.lastActivity) }}</p>
+                </div>
+              </div>
+              <span class="shrink-0 text-sm font-medium text-accent-text">View →</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  </app-section-card>
+</div>

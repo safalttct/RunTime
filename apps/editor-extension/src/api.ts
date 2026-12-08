@@ -3,6 +3,8 @@ import type { ActivityEvent } from '@runtime/tracking-core';
 export interface PairCompleteResult {
   deviceToken: string;
   deviceId?: string;
+  sessionExpiresAt?: string;
+  sessionTtlHours?: number;
 }
 
 export interface ProjectAliasRow {
@@ -17,6 +19,24 @@ export interface ProjectRow {
 
 function trimSlash(url: string): string {
   return url.replace(/\/+$/, '');
+}
+
+/** Thrown when the device token is rejected (revoked / invalid). */
+export class DeviceAuthError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'DeviceAuthError';
+    this.status = status;
+  }
+}
+
+export function isDeviceAuthError(err: unknown): err is DeviceAuthError {
+  return err instanceof DeviceAuthError ||
+    (typeof err === 'object' &&
+      err !== null &&
+      (err as DeviceAuthError).name === 'DeviceAuthError' &&
+      typeof (err as DeviceAuthError).status === 'number');
 }
 
 export async function pairComplete(
@@ -38,7 +58,12 @@ export async function pairComplete(
   if (!deviceToken) {
     throw new Error('Pairing response did not include a device token.');
   }
-  return { deviceToken, deviceId: data.deviceId };
+  return {
+    deviceToken,
+    deviceId: data.deviceId,
+    sessionExpiresAt: data.sessionExpiresAt,
+    sessionTtlHours: data.sessionTtlHours,
+  };
 }
 
 export async function ingestEvents(
@@ -56,6 +81,9 @@ export async function ingestEvents(
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
+    if (res.status === 401 || res.status === 403) {
+      throw new DeviceAuthError(res.status, text || 'Device token rejected.');
+    }
     throw new Error(text || `Ingest failed (${res.status})`);
   }
   const data = (await res.json()) as {
@@ -74,6 +102,9 @@ export async function fetchProjectAliases(
   const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/project-aliases`, {
     headers: { Authorization: `Bearer ${deviceToken}` },
   });
+  if (res.status === 401 || res.status === 403) {
+    throw new DeviceAuthError(res.status, 'Device token rejected.');
+  }
   if (res.status === 404 || res.status === 501) {
     return [];
   }
@@ -94,6 +125,9 @@ export async function fetchProjects(
   const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/projects`, {
     headers: { Authorization: `Bearer ${deviceToken}` },
   });
+  if (res.status === 401 || res.status === 403) {
+    throw new DeviceAuthError(res.status, 'Device token rejected.');
+  }
   if (!res.ok) {
     return [];
   }
@@ -110,24 +144,31 @@ export interface TodaySummary {
 }
 
 /** Today's editor coding seconds (Asia/Kolkata day) for this device's user. */
+export type TodaySummaryResult =
+  | { ok: true; summary: TodaySummary }
+  | { ok: false; unauthorized: boolean };
+
 export async function fetchTodaySummary(
   supabaseUrl: string,
   deviceToken: string,
-): Promise<TodaySummary | undefined> {
+): Promise<TodaySummaryResult> {
   try {
     const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/today-summary`, {
       headers: { Authorization: `Bearer ${deviceToken}` },
     });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, unauthorized: true };
+    }
     if (!res.ok) {
-      return undefined;
+      return { ok: false, unauthorized: false };
     }
     const data = (await res.json()) as Partial<TodaySummary>;
     if (typeof data.date !== 'string' || typeof data.codingSeconds !== 'number') {
-      return undefined;
+      return { ok: false, unauthorized: false };
     }
-    return { date: data.date, codingSeconds: data.codingSeconds };
+    return { ok: true, summary: { date: data.date, codingSeconds: data.codingSeconds } };
   } catch {
-    return undefined;
+    return { ok: false, unauthorized: false };
   }
 }
 
@@ -150,6 +191,9 @@ export async function ensureProjectByName(
       },
       body: JSON.stringify({ name: trimmed }),
     });
+    if (res.status === 401 || res.status === 403) {
+      throw new DeviceAuthError(res.status, 'Device token rejected.');
+    }
     if (!res.ok) {
       console.warn(`[Runtime] ensureProjectByName failed (${res.status}) for ${trimmed}`);
       return undefined;
@@ -157,6 +201,9 @@ export async function ensureProjectByName(
     const data = (await res.json()) as { project?: ProjectRow };
     return data.project;
   } catch (err) {
+    if (isDeviceAuthError(err)) {
+      throw err;
+    }
     console.warn('[Runtime] ensureProjectByName error', err);
     return undefined;
   }

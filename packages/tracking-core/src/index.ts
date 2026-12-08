@@ -62,6 +62,9 @@ export interface PairCompleteResponse {
   deviceId: string;
   token: string;
   teamId: string;
+  /** Absolute session end from team settings (device_session_ttl_hours). */
+  sessionExpiresAt?: string;
+  sessionTtlHours?: number;
 }
 
 /** Persisted installation metadata (no secret token). */
