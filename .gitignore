@@ -5,7 +5,7 @@ node_modules/
 dist/
 out/
 *.vsix
-!apps/portal/public/downloads/runtime-editor-0.1.11.vsix
+!apps/portal/public/downloads/runtime-editor-0.1.12.vsix
 .angular/
 apps/portal/public/brand/
 apps/portal/src/styles/tokens.css
@@ -36,3 +36,5 @@ Thumbs.db
 !.vscode/extensions.json
 
 .vercel
+
+!apps/portal/public/downloads/runtime-chrome-extension-0.1.12.zip

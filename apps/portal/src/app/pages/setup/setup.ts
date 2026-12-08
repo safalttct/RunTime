@@ -57,8 +57,8 @@ export class SetupPage {
     this.auth.membership()?.role === 'admin' ? '/admin/devices' : '/app/devices',
   );
 
-  protected readonly chromeDownloadUrl = '/downloads/runtime-chrome-extension-0.1.0.zip';
-  protected readonly ideDownloadUrl = '/downloads/runtime-editor-0.1.11.vsix';
+  protected readonly chromeDownloadUrl = '/downloads/runtime-chrome-extension-0.1.12.zip';
+  protected readonly ideDownloadUrl = '/downloads/runtime-editor-0.1.12.vsix';
 
   protected setPlatform(value: string): void {
     if (value === 'chrome' || value === 'ide') {
