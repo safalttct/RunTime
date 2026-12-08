@@ -5,7 +5,7 @@ node_modules/
 dist/
 out/
 *.vsix
-!apps/portal/public/downloads/runtime-editor-0.1.10.vsix
+!apps/portal/public/downloads/runtime-editor-0.1.11.vsix
 .angular/
 apps/portal/public/brand/
 apps/portal/src/styles/tokens.css

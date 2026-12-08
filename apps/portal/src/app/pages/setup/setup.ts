@@ -58,7 +58,7 @@ export class SetupPage {
   );
 
   protected readonly chromeDownloadUrl = '/downloads/runtime-chrome-extension-0.1.0.zip';
-  protected readonly ideDownloadUrl = '/downloads/runtime-editor-0.1.10.vsix';
+  protected readonly ideDownloadUrl = '/downloads/runtime-editor-0.1.11.vsix';
 
   protected setPlatform(value: string): void {
     if (value === 'chrome' || value === 'ide') {
