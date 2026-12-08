@@ -1,0 +1,268 @@
+import { Injectable, inject } from '@angular/core';
+import { AuthService } from '../auth/auth.service';
+
+export type ActivitySource = 'editor' | 'meet';
+
+export interface ActivityEvent {
+  key: string;
+  ownerUserId: string;
+  source: ActivitySource;
+  type: string;
+  occurredAt: string;
+  language: string | null;
+  projectId: string | null;
+  /** Opaque RunTime session key from activity_events.session_id (not a Meet join code). */
+  sessionId: string | null;
+}
+
+export interface MeetCallRow {
+  meetId: string;
+  ownerUserId: string;
+  projectId: string | null;
+  startedAt: string;
+  endedAt: string;
+  seconds: number;
+}
+
+export interface LanguageShare {
+  language: string;
+  share: number;
+  events: number;
+}
+
+export interface AnalyticsResult<T> {
+  data: T;
+  error: string | null;
+}
+
+interface ActivityRecord {
+  device_id: string;
+  id: string;
+  owner_user_id: string;
+  source: ActivitySource;
+  type: string;
+  occurred_at: string;
+  language: string | null;
+  project_id: string | null;
+  session_id: string | null;
+}
+
+const EVENT_LABELS: Record<string, string> = {
+  heartbeat: 'Active coding',
+  context_start: 'Started a coding session',
+  context_stop: 'Ended a coding session',
+  meet_join: 'Joined a meeting',
+  meet_checkpoint: 'In a meeting',
+  meet_leave: 'Left a meeting',
+};
+
+export function activityLabel(type: string): string {
+  return EVENT_LABELS[type] ?? 'Recorded activity';
+}
+
+/**
+ * Reads raw activity rows through the existing RLS policies: members see their own
+ * events, team admins see team events. Nothing is synthesised when data is missing.
+ */
+@Injectable({ providedIn: 'root' })
+export class ActivityAnalyticsService {
+  private readonly auth = inject(AuthService);
+
+  async recentEvents(options: {
+    ownerUserId?: string;
+    limit: number;
+  }): Promise<AnalyticsResult<ActivityEvent[]>> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { data: [], error: 'Not signed in.' };
+    }
+
+    let query = client
+      .from('activity_events')
+      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
+      .order('occurred_at', { ascending: false })
+      .limit(options.limit);
+
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: [], error: error.message };
+    }
+
+    const rows = (data ?? []) as ActivityRecord[];
+    return {
+      data: rows.map((row) => ({
+        key: `${row.device_id}:${row.id}`,
+        ownerUserId: row.owner_user_id,
+        source: row.source,
+        type: row.type,
+        occurredAt: row.occurred_at,
+        language: row.language,
+        projectId: row.project_id,
+        sessionId: row.session_id,
+      })),
+      error: null,
+    };
+  }
+
+  /**
+   * Meet calls derived from tracked session_id rows (join → leave/checkpoint).
+   * Uses existing activity_events only — no extra tables.
+   */
+  async meetCalls(options: {
+    ownerUserId?: string;
+    sinceIso: string;
+    untilIso?: string;
+    limit?: number;
+  }): Promise<AnalyticsResult<MeetCallRow[]>> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { data: [], error: 'Not signed in.' };
+    }
+
+    let query = client
+      .from('activity_events')
+      .select('owner_user_id, type, occurred_at, project_id, session_id')
+      .eq('source', 'meet')
+      .not('session_id', 'is', null)
+      .gte('occurred_at', options.sinceIso)
+      .order('occurred_at', { ascending: true })
+      .limit(options.limit ?? 2000);
+
+    if (options.untilIso) {
+      query = query.lte('occurred_at', options.untilIso);
+    }
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: [], error: error.message };
+    }
+
+    type MeetEvent = {
+      owner_user_id: string;
+      type: string;
+      occurred_at: string;
+      project_id: string | null;
+      session_id: string;
+    };
+
+    const byKey = new Map<string, MeetEvent[]>();
+    for (const row of (data ?? []) as MeetEvent[]) {
+      if (!row.session_id) {
+        continue;
+      }
+      const key = `${row.owner_user_id}:${row.session_id}`;
+      const list = byKey.get(key) ?? [];
+      list.push(row);
+      byKey.set(key, list);
+    }
+
+    const calls: MeetCallRow[] = [];
+    for (const [, list] of byKey) {
+      list.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+      const first = list[0];
+      const last = list[list.length - 1];
+      const projectId =
+        [...list].reverse().find((row) => row.project_id)?.project_id ??
+        list.find((row) => row.project_id)?.project_id ??
+        null;
+      const startMs = Date.parse(first.occurred_at);
+      const endMs = Date.parse(last.occurred_at);
+      calls.push({
+        meetId: first.session_id,
+        ownerUserId: first.owner_user_id,
+        projectId,
+        startedAt: first.occurred_at,
+        endedAt: last.occurred_at,
+        seconds: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0,
+      });
+    }
+
+    calls.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+    return { data: calls, error: null };
+  }
+
+  /**
+   * Language share by editor events since `sinceIso`. Based on event counts, not
+   * duration, and capped at `limit` rows so very large teams stay responsive.
+   */
+  async languageShares(options: {
+    ownerUserId?: string;
+    sinceIso: string;
+    limit?: number;
+  }): Promise<AnalyticsResult<LanguageShare[]>> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { data: [], error: 'Not signed in.' };
+    }
+
+    let query = client
+      .from('activity_events')
+      .select('language, type')
+      .eq('source', 'editor')
+      .not('language', 'is', null)
+      .neq('type', 'context_stop')
+      .gte('occurred_at', options.sinceIso)
+      .limit(options.limit ?? 2000);
+
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: [], error: error.message };
+    }
+
+    const counts = new Map<string, number>();
+    for (const row of (data ?? []) as { language: string | null }[]) {
+      if (!row.language) {
+        continue;
+      }
+      counts.set(row.language, (counts.get(row.language) ?? 0) + 1);
+    }
+
+    const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+    const shares = [...counts.entries()]
+      .map(([language, events]) => ({ language, events, share: total > 0 ? events / total : 0 }))
+      .sort((a, b) => b.events - a.events)
+      .slice(0, 6);
+
+    return { data: shares, error: null };
+  }
+
+  /** Latest activity timestamp per member, read one row per member under RLS. */
+  async lastActivityByOwner(ownerIds: readonly string[]): Promise<Map<string, string>> {
+    const client = this.auth.getClient();
+    const result = new Map<string, string>();
+    if (!client) {
+      return result;
+    }
+
+    const lookups = await Promise.all(
+      ownerIds.map(async (ownerId) => {
+        const { data } = await client
+          .from('activity_events')
+          .select('occurred_at')
+          .eq('owner_user_id', ownerId)
+          .order('occurred_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return { ownerId, occurredAt: (data?.occurred_at as string | undefined) ?? null };
+      }),
+    );
+
+    for (const { ownerId, occurredAt } of lookups) {
+      if (occurredAt) {
+        result.set(ownerId, occurredAt);
+      }
+    }
+    return result;
+  }
+}

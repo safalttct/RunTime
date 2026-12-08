@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /login
+Allow: /signup
+Disallow: /app/
+Disallow: /admin/
+Disallow: /extension/
+Disallow: /config-error

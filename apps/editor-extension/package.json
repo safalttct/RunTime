@@ -1,0 +1,92 @@
+{
+  "name": "@runtime/editor-extension",
+  "displayName": "Runtime",
+  "description": "Runtime coding activity tracker for Cursor and VS Code",
+  "version": "0.1.9",
+  "private": true,
+  "publisher": "runtime",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "icon": "media/icon.png",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "runtime.signIn",
+        "title": "Runtime: Sign In"
+      },
+      {
+        "command": "runtime.signOut",
+        "title": "Runtime: Sign Out"
+      },
+      {
+        "command": "runtime.pair",
+        "title": "Runtime: Pair Device (fallback)"
+      },
+      {
+        "command": "runtime.flushQueue",
+        "title": "Runtime: Flush Queue"
+      },
+      {
+        "command": "runtime.showStatus",
+        "title": "Runtime: Show Status"
+      },
+      {
+        "command": "runtime.openDashboard",
+        "title": "Runtime: Open Dashboard"
+      }
+    ],
+    "configuration": {
+      "title": "Runtime",
+      "properties": {
+        "runtime.portalUrl": {
+          "type": "string",
+          "default": "https://myruntime.vercel.app",
+          "description": "RunTime portal URL used for Sign In (same flow as the Chrome extension)."
+        },
+        "runtime.supabaseUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Supabase project URL. Filled automatically by Sign In; required only for pairing-code fallback."
+        },
+        "runtime.deviceLabel": {
+          "type": "string",
+          "default": "",
+          "description": "Optional label sent when signing in or pairing this editor installation."
+        },
+        "runtime.projectMappings": {
+          "type": "object",
+          "default": {},
+          "description": "Optional overrides: map workspace/Git paths or repo names to Runtime project UUIDs. By default Runtime uses the git repository name (origin remote) automatically.",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node scripts/test-timer.mjs",
+    "package": "npm run build && node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.7.1",
+    "esbuild": "^0.25.0",
+    "typescript": "~6.0.2"
+  },
+  "dependencies": {
+    "@runtime/tracking-core": "*"
+  }
+}

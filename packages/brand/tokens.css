@@ -1,0 +1,39 @@
+/*
+ * RunTime brand tokens. Source of truth for colour roles shared by the portal
+ * and extension UIs. Burnt Orange is the only accent; blue is retired.
+ */
+:root {
+  --brand-cream: #f3eee3;
+  --brand-ink: #111111;
+  --brand-orange: #d9541e;
+  --background: #f3eee3;
+  --foreground: #111111;
+  --surface: #ffffff;
+  --border: #d8d2c7;
+  --accent: #d9541e;
+  --accent-text: #a53c12;
+  /* Filled controls. Darker than the brand orange so white label text meets WCAG AA (about 5:1). */
+  --accent-strong: #c24713;
+  --muted: #6b6560;
+  --danger: #b42318;
+  --success: #15803d;
+  --warning: #b45309;
+  --runtime-font-heading: 'Space Grotesk', 'Space Grotesk Variable', system-ui, sans-serif;
+  --runtime-font-body: 'Inter', 'Inter Variable', system-ui, sans-serif;
+  --runtime-font-code: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+[data-theme='dark'],
+.dark {
+  --background: #111111;
+  --foreground: #f3eee3;
+  --surface: #1c1c1c;
+  --border: #383838;
+  --accent: #d9541e;
+  --accent-text: #f58a60;
+  --accent-strong: #c24713;
+  --muted: #a39e96;
+  --danger: #ffb4b4;
+  --success: #6ee7a7;
+  --warning: #fbbf24;
+}

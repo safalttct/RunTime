@@ -1,0 +1,90 @@
+/**
+ * Shared activity contracts for editor and Meet collectors.
+ * Keep platform APIs out of this package.
+ */
+
+export type ActivitySource = 'editor' | 'meet';
+
+export type ActivityEventType =
+  | 'heartbeat'
+  | 'context_start'
+  | 'context_stop'
+  | 'meet_join'
+  | 'meet_checkpoint'
+  | 'meet_leave';
+
+export interface ActivityEvent {
+  /** Stable client-generated UUID; reused on retries. */
+  id: string;
+  /** UTC occurrence time as an ISO-8601 string. */
+  occurredAt: string;
+  source: ActivitySource;
+  type: ActivityEventType;
+  projectId?: string;
+  language?: string;
+  /** Opaque session or call key for local deduplication. */
+  sessionId?: string;
+}
+
+/** Outbound batch accepted by the ingest Edge Function. */
+export interface IngestBatchPayload {
+  events: ActivityEvent[];
+}
+
+/** Acknowledgement for successfully stored (or duplicate) event IDs. */
+export interface IngestAckResponse {
+  ackedIds: string[];
+}
+
+/** Durable local queue row before ingest acknowledgement. */
+export interface QueueItem {
+  event: ActivityEvent;
+  enqueuedAt: string;
+  attempts?: number;
+  lastError?: string;
+}
+
+/** Response from POST /functions/v1/pair-start (portal, user JWT). */
+export interface PairStartResponse {
+  code: string;
+  expiresAt: string;
+}
+
+/** Body for POST /functions/v1/pair-complete (collector, no user JWT). */
+export interface PairCompleteRequest {
+  code: string;
+  source: ActivitySource;
+  label: string;
+}
+
+/** One-time enrollment payload returned by pair-complete. */
+export interface PairCompleteResponse {
+  deviceId: string;
+  token: string;
+  teamId: string;
+}
+
+/** Persisted installation metadata (no secret token). */
+export interface EnrolledDevice {
+  id: string;
+  source: ActivitySource;
+  label: string;
+  teamId: string;
+  revokedAt?: string;
+  createdAt: string;
+}
+
+export const INGEST_BATCH_MAX = 100;
+
+/** Human-readable hours/minutes (second-level input; display rounds down). */
+export function formatDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+/** Excel [h]:mm:ss cells use a fraction of a 24h day. */
+export function secondsToExcelDayFraction(totalSeconds: number): number {
+  return totalSeconds / (24 * 60 * 60);
+}

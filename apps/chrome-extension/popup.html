@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Runtime Meet</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #111111;
+        --surface: #1c1c1c;
+        --text: #f3eee3;
+        --muted: #a39e96;
+        --accent: #d9541e;
+        --border: #383838;
+      }
+      body {
+        margin: 0;
+        min-width: 280px;
+        padding: 12px 14px;
+        font: 14px/1.4 Inter, system-ui, sans-serif;
+        color: var(--text);
+        background: var(--bg);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font: 700 16px/1.2 system-ui, sans-serif;
+        color: #fff;
+      }
+      h1 span { color: var(--accent); }
+      p.lead {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      label {
+        display: block;
+        margin: 8px 0 4px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        padding: 8px 10px;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 6px 0;
+      }
+      .row strong { color: #fff; }
+      select {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        padding: 8px 10px;
+        margin-bottom: 4px;
+      }
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 10px;
+        cursor: pointer;
+        font-weight: 600;
+        margin-top: 8px;
+        width: 100%;
+      }
+      .primary { background: var(--accent); color: #fff; }
+      .secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+      .linkish {
+        background: transparent;
+        color: var(--accent);
+        border: 0;
+        padding: 0;
+        margin-top: 10px;
+        width: auto;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: left;
+      }
+      .actions { display: flex; gap: 8px; }
+      .actions button { width: auto; flex: 1; margin-top: 0; }
+      #pair-error, #sign-in-error { color: #ffb4b4; min-height: 1.2em; font-size: 12px; }
+      [hidden] { display: none !important; }
+      details { margin-top: 12px; }
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .version {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+      }
+      #meet-gate-block strong { color: #fff; }
+    </style>
+  </head>
+  <body>
+    <h1><span>Runtime</span> Meet</h1>
+
+    <div id="sign-in-block">
+      <p class="lead">Sign in on RunTime to connect this extension. No pairing code needed.</p>
+      <button type="button" class="primary" id="sign-in-btn">Sign in to RunTime</button>
+      <p id="sign-in-error"></p>
+      <details id="pair-details">
+        <summary>Use a pairing code instead</summary>
+        <div id="pair-block">
+          <label for="supabase-url">Supabase URL</label>
+          <input id="supabase-url" type="url" placeholder="https://xxx.supabase.co" />
+          <label for="pair-code">Pairing code</label>
+          <input id="pair-code" type="text" autocomplete="one-time-code" />
+          <label for="device-label">Device label (optional)</label>
+          <input id="device-label" type="text" placeholder="Chrome — Work laptop" />
+          <p id="pair-error"></p>
+          <button type="button" class="secondary" id="pair-btn">Pair with code</button>
+        </div>
+      </details>
+    </div>
+
+    <div id="meet-gate-block" hidden>
+      <p class="lead">
+        Runtime Meet only works on <strong>meet.google.com</strong>.
+        Open or focus a Google Meet tab, then click the extension again.
+      </p>
+      <button type="button" class="linkish" id="disconnect-btn-gate">Disconnect this browser</button>
+    </div>
+
+    <div id="main-block" hidden>
+      <div class="row"><span>Project</span><strong id="project">Unassigned</strong></div>
+      <div class="row"><span>Elapsed</span><strong id="elapsed">0:00</strong></div>
+      <div class="row"><span>Sync</span><strong id="sync">—</strong></div>
+      <div class="row"><span>Call</span><strong id="meet-code">Meet: —</strong></div>
+      <label for="project-select">Project (mid-call)</label>
+      <select id="project-select">
+        <option value="">Unassigned</option>
+      </select>
+      <div class="actions">
+        <button type="button" class="secondary" id="manual-start">Start</button>
+        <button type="button" class="secondary" id="manual-stop">Stop</button>
+      </div>
+      <button type="button" class="secondary" id="flush">Flush queue</button>
+      <button type="button" class="linkish" id="disconnect-btn">Disconnect this browser</button>
+    </div>
+
+    <p class="version" id="ext-version">v—</p>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

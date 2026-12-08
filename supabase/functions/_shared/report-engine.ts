@@ -1,0 +1,558 @@
+export const REPORT_TIME_ZONE = 'Asia/Kolkata';
+export const CODING_GAP_SECONDS = 5 * 60;
+const SECONDS_PER_DAY = 24 * 60 * 60;
+const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+export function ymdInZone(iso: string, timeZone = REPORT_TIME_ZONE): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(iso));
+}
+
+export function yearInZone(iso: string, timeZone = REPORT_TIME_ZONE): number {
+  return Number(ymdInZone(iso, timeZone).slice(0, 4));
+}
+
+function nextYmd(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** Start of a Kolkata calendar day (ymd) as UTC epoch ms. */
+export function kolkataDayStartMs(ymd: string): number {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) - KOLKATA_OFFSET_MS;
+}
+
+export function rangeBounds(body: Record<string, unknown>): { from: Date; to: Date; year: number } {
+  const year = Number(body.year) || yearInZone(new Date().toISOString());
+  const range = String(body.range ?? 'week');
+  const now = new Date();
+
+  if (range === 'custom' && body.from && body.to) {
+    return { from: new Date(String(body.from)), to: new Date(String(body.to)), year };
+  }
+
+  const local = new Date(now.getTime() + KOLKATA_OFFSET_MS);
+
+  if (range === 'today') {
+    const y = local.getUTCFullYear();
+    const m = local.getUTCMonth();
+    const d = local.getUTCDate();
+    const from = new Date(Date.UTC(y, m, d) - KOLKATA_OFFSET_MS);
+    const to = new Date(Date.UTC(y, m, d + 1) - KOLKATA_OFFSET_MS - 1);
+    return { from, to, year: y };
+  }
+
+  if (range === 'week') {
+    const y = local.getUTCFullYear();
+    const m = local.getUTCMonth();
+    const d = local.getUTCDate();
+    const weekday = new Date(Date.UTC(y, m, d)).getUTCDay();
+    const offsetToMonday = weekday === 0 ? -6 : 1 - weekday;
+    const from = new Date(Date.UTC(y, m, d + offsetToMonday) - KOLKATA_OFFSET_MS);
+    const to = new Date(Date.UTC(y, m, d + offsetToMonday + 7) - KOLKATA_OFFSET_MS - 1);
+    return { from, to, year: y };
+  }
+
+  const from = new Date(Date.UTC(year, 0, 1) - KOLKATA_OFFSET_MS);
+  const to = new Date(Date.UTC(year + 1, 0, 1) - KOLKATA_OFFSET_MS - 1);
+  return { from, to, year };
+}
+
+export type EventRow = {
+  id: string;
+  owner_user_id: string;
+  source: 'editor' | 'meet';
+  type: string;
+  occurred_at: string;
+  project_id: string | null;
+  session_id: string | null;
+};
+
+export type AdjRow = {
+  owner_user_id: string;
+  from_project_id: string | null;
+  to_project_id: string;
+  starts_at: string;
+  ends_at: string;
+};
+
+type TimedInterval = {
+  startMs: number;
+  endMs: number;
+  ownerId: string;
+  projectId: string | null;
+  kind: 'coding' | 'meeting';
+};
+
+export type ReportPayload = {
+  codingSeconds: number;
+  meetingSeconds: number;
+  combinedSeconds: number;
+  projects: {
+    projectId: string | null;
+    projectName: string;
+    codingSeconds: number;
+    meetingSeconds: number;
+    combinedSeconds: number;
+  }[];
+  timeline: {
+    date: string;
+    projectId: string | null;
+    projectName: string;
+    codingSeconds: number;
+    meetingSeconds: number;
+    combinedSeconds: number;
+  }[];
+  contributors: {
+    userId: string;
+    displayName: string;
+    codingSeconds: number;
+    meetingSeconds: number;
+    combinedSeconds: number;
+  }[];
+  unassignedSeconds: number;
+  timeZone: string;
+  from: string;
+  to: string;
+};
+
+function applyAdjustments(
+  projectId: string | null,
+  at: Date,
+  ownerId: string,
+  adjustments: AdjRow[],
+): string | null {
+  for (const adj of adjustments) {
+    if (adj.owner_user_id !== ownerId) continue;
+    const start = new Date(adj.starts_at).getTime();
+    const end = new Date(adj.ends_at).getTime();
+    const t = at.getTime();
+    if (t >= start && t <= end) {
+      const from = adj.from_project_id;
+      if (from === null || from === projectId) {
+        return adj.to_project_id;
+      }
+    }
+  }
+  return projectId;
+}
+
+function pushInterval(out: TimedInterval[], row: Omit<TimedInterval, 'endMs'> & { endMs: number }) {
+  if (row.endMs <= row.startMs) return;
+  out.push({
+    startMs: row.startMs,
+    endMs: row.endMs,
+    ownerId: row.ownerId,
+    projectId: row.projectId,
+    kind: row.kind,
+  });
+}
+
+function buildEditorIntervals(
+  events: EventRow[],
+  adjustments: AdjRow[],
+  projectFilter?: string,
+): TimedInterval[] {
+  const intervals: TimedInterval[] = [];
+  const bySession = new Map<string, EventRow[]>();
+
+  for (const ev of events) {
+    if (ev.source !== 'editor') continue;
+    const sid = `${ev.owner_user_id}:${ev.session_id ?? ev.id}`;
+    const list = bySession.get(sid) ?? [];
+    list.push(ev);
+    bySession.set(sid, list);
+  }
+
+  for (const [, list] of bySession) {
+    list.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    for (let i = 0; i < list.length; i++) {
+      const cur = list[i];
+      if (cur.type === 'context_stop') continue;
+      const next = list[i + 1];
+      if (!next) continue;
+      const startMs = new Date(cur.occurred_at).getTime();
+      const endMs = new Date(next.occurred_at).getTime();
+      const seconds = (endMs - startMs) / 1000;
+      if (seconds <= 0 || seconds > CODING_GAP_SECONDS) continue;
+      const projectId = applyAdjustments(cur.project_id, new Date(startMs), cur.owner_user_id, adjustments);
+      if (projectFilter && projectId !== projectFilter) continue;
+      pushInterval(intervals, {
+        startMs,
+        endMs,
+        ownerId: cur.owner_user_id,
+        projectId,
+        kind: 'coding',
+      });
+    }
+  }
+  return intervals;
+}
+
+function buildMeetIntervals(
+  events: EventRow[],
+  adjustments: AdjRow[],
+  projectFilter?: string,
+): TimedInterval[] {
+  const intervals: TimedInterval[] = [];
+  const bySession = new Map<string, EventRow[]>();
+
+  for (const ev of events) {
+    if (ev.source !== 'meet') continue;
+    const sid = `${ev.owner_user_id}:${ev.session_id ?? ev.id}`;
+    const list = bySession.get(sid) ?? [];
+    list.push(ev);
+    bySession.set(sid, list);
+  }
+
+  for (const [, list] of bySession) {
+    list.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    let open: EventRow | null = null;
+    for (const ev of list) {
+      if (ev.type === 'meet_join' || (ev.type === 'meet_checkpoint' && !open)) {
+        open = ev;
+      }
+      if ((ev.type === 'meet_leave' || ev.type === 'meet_checkpoint') && open) {
+        const startMs = new Date(open.occurred_at).getTime();
+        const endMs = new Date(ev.occurred_at).getTime();
+        const projectId = applyAdjustments(
+          open.project_id ?? ev.project_id,
+          new Date(startMs),
+          open.owner_user_id,
+          adjustments,
+        );
+        if (!(projectFilter && projectId !== projectFilter)) {
+          pushInterval(intervals, {
+            startMs,
+            endMs,
+            ownerId: open.owner_user_id,
+            projectId,
+            kind: 'meeting',
+          });
+        }
+        if (ev.type === 'meet_leave') open = null;
+        else open = ev;
+      }
+    }
+  }
+  return intervals;
+}
+
+function mergeOverlapping(intervals: TimedInterval[]): TimedInterval[] {
+  if (intervals.length === 0) return [];
+  const sorted = [...intervals].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  const merged: TimedInterval[] = [{ ...sorted[0] }];
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    const last = merged[merged.length - 1];
+    if (
+      cur.startMs <= last.endMs &&
+      cur.ownerId === last.ownerId &&
+      cur.kind === last.kind &&
+      cur.projectId === last.projectId
+    ) {
+      last.endMs = Math.max(last.endMs, cur.endMs);
+    } else {
+      merged.push({ ...cur });
+    }
+  }
+  return merged;
+}
+
+/** Union overlapping meeting intervals per person (avoid double-counting parallel calls). */
+function mergeMeetingUnionPerOwner(intervals: TimedInterval[]): TimedInterval[] {
+  const byOwner = new Map<string, TimedInterval[]>();
+  for (const iv of intervals) {
+    const list = byOwner.get(iv.ownerId) ?? [];
+    list.push(iv);
+    byOwner.set(iv.ownerId, list);
+  }
+  const out: TimedInterval[] = [];
+  for (const [, list] of byOwner) {
+    const sorted = [...list].sort((a, b) => a.startMs - b.startMs);
+    let cur: TimedInterval | null = null;
+    for (const iv of sorted) {
+      if (!cur) {
+        cur = { ...iv };
+        continue;
+      }
+      if (iv.startMs <= cur.endMs) {
+        cur.endMs = Math.max(cur.endMs, iv.endMs);
+        if (!cur.projectId && iv.projectId) cur.projectId = iv.projectId;
+      } else {
+        out.push(cur);
+        cur = { ...iv };
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+
+function durationMs(iv: { startMs: number; endMs: number }): number {
+  return Math.max(0, iv.endMs - iv.startMs);
+}
+
+function subtractMeetingOverlap(coding: TimedInterval[], meetings: TimedInterval[]): TimedInterval[] {
+  if (meetings.length === 0) return coding;
+  const out: TimedInterval[] = [];
+  for (const code of coding) {
+    let segments: { startMs: number; endMs: number }[] = [{ startMs: code.startMs, endMs: code.endMs }];
+    for (const meet of meetings) {
+      if (meet.ownerId !== code.ownerId) continue;
+      const nextSegments: { startMs: number; endMs: number }[] = [];
+      for (const seg of segments) {
+        const overlapStart = Math.max(seg.startMs, meet.startMs);
+        const overlapEnd = Math.min(seg.endMs, meet.endMs);
+        if (overlapStart >= overlapEnd) {
+          nextSegments.push(seg);
+          continue;
+        }
+        if (seg.startMs < overlapStart) {
+          nextSegments.push({ startMs: seg.startMs, endMs: overlapStart });
+        }
+        if (overlapEnd < seg.endMs) {
+          nextSegments.push({ startMs: overlapEnd, endMs: seg.endMs });
+        }
+      }
+      segments = nextSegments;
+      if (segments.length === 0) break;
+    }
+    for (const seg of segments) {
+      pushInterval(out, {
+        startMs: seg.startMs,
+        endMs: seg.endMs,
+        ownerId: code.ownerId,
+        projectId: code.projectId,
+        kind: 'coding',
+      });
+    }
+  }
+  return out;
+}
+
+function splitAtKolkataMidnight(iv: TimedInterval): TimedInterval[] {
+  const parts: TimedInterval[] = [];
+  let cursor = iv.startMs;
+  while (cursor < iv.endMs) {
+    const date = ymdInZone(new Date(cursor).toISOString());
+    const dayEnd = kolkataDayStartMs(nextYmd(date));
+    const segEnd = Math.min(iv.endMs, dayEnd);
+    if (segEnd > cursor) {
+      parts.push({
+        startMs: cursor,
+        endMs: segEnd,
+        ownerId: iv.ownerId,
+        projectId: iv.projectId,
+        kind: iv.kind,
+      });
+    }
+    cursor = segEnd;
+  }
+  return parts;
+}
+
+function filterByReportYear(intervals: TimedInterval[], year: number): TimedInterval[] {
+  const out: TimedInterval[] = [];
+  for (const iv of intervals) {
+    for (const part of splitAtKolkataMidnight(iv)) {
+      const partYear = Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4));
+      if (partYear === year) out.push(part);
+    }
+  }
+  return out;
+}
+
+function sumSeconds(intervals: TimedInterval[]): number {
+  return intervals.reduce((sum, iv) => sum + durationMs(iv) / 1000, 0);
+}
+
+export function buildReport(
+  events: EventRow[],
+  adjustments: AdjRow[],
+  year: number,
+  projectFilter: string | undefined,
+  sourceFilter: string,
+  projectName: Map<string, string>,
+  displayName: Map<string, string>,
+  from: Date,
+  to: Date,
+): ReportPayload {
+  let codingRaw = buildEditorIntervals(events, adjustments, projectFilter);
+  let meetingRaw = buildMeetIntervals(events, adjustments, projectFilter);
+
+  if (sourceFilter === 'editor') meetingRaw = [];
+  if (sourceFilter === 'meet') codingRaw = [];
+
+  codingRaw = mergeOverlapping(codingRaw);
+  meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
+
+  const codingYear = filterByReportYear(codingRaw, year);
+  const meetingYear = filterByReportYear(meetingRaw, year);
+
+  const netCodingByOwner = new Map<string, TimedInterval[]>();
+  const owners = new Set([...codingYear, ...meetingYear].map((iv) => iv.ownerId));
+
+  for (const ownerId of owners) {
+    const coding = codingYear.filter((iv) => iv.ownerId === ownerId);
+    const meetings = meetingYear.filter((iv) => iv.ownerId === ownerId);
+    netCodingByOwner.set(ownerId, subtractMeetingOverlap(coding, meetings));
+  }
+
+  const allNetCoding = [...netCodingByOwner.values()].flat();
+
+  const codingSeconds = sumSeconds(codingYear);
+  const meetingSeconds = sumSeconds(meetingYear);
+
+  let combinedSeconds = 0;
+  const contributorMap = new Map<string, { coding: number; meeting: number; combined: number }>();
+
+  for (const ownerId of owners) {
+    const cSec = sumSeconds(codingYear.filter((iv) => iv.ownerId === ownerId));
+    const mSec = sumSeconds(meetingYear.filter((iv) => iv.ownerId === ownerId));
+    const nSec = sumSeconds(netCodingByOwner.get(ownerId) ?? []);
+    const combined = nSec + mSec;
+    combinedSeconds += combined;
+    contributorMap.set(ownerId, { coding: cSec, meeting: mSec, combined });
+  }
+
+  const projectKey = (ownerId: string, projectId: string | null) =>
+    `${ownerId}:${projectId ?? 'unassigned'}`;
+
+  const codingByProj = new Map<string, number>();
+  const meetingByProj = new Map<string, number>();
+  const combinedByProj = new Map<string, number>();
+
+  for (const iv of codingYear) {
+    const key = projectKey(iv.ownerId, iv.projectId);
+    codingByProj.set(key, (codingByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+  }
+  for (const iv of meetingYear) {
+    const key = projectKey(iv.ownerId, iv.projectId);
+    meetingByProj.set(key, (meetingByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+  }
+  for (const iv of allNetCoding) {
+    const key = projectKey(iv.ownerId, iv.projectId);
+    combinedByProj.set(key, (combinedByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+  }
+  for (const iv of meetingYear) {
+    const key = projectKey(iv.ownerId, iv.projectId);
+    combinedByProj.set(key, (combinedByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+  }
+
+  const projectIds = new Set<string | null>();
+  for (const key of new Set([...codingByProj.keys(), ...meetingByProj.keys()])) {
+    const pid = key.split(':').slice(1).join(':');
+    projectIds.add(pid === 'unassigned' ? null : pid);
+  }
+
+  const projects = [...projectIds].map((projectUuid) => {
+    let coding = 0;
+    let meeting = 0;
+    let combined = 0;
+    for (const [key, sec] of codingByProj) {
+      const pid = key.split(':').slice(1).join(':');
+      const id = pid === 'unassigned' ? null : pid;
+      if (id === projectUuid) coding += sec;
+    }
+    for (const [key, sec] of meetingByProj) {
+      const pid = key.split(':').slice(1).join(':');
+      const id = pid === 'unassigned' ? null : pid;
+      if (id === projectUuid) meeting += sec;
+    }
+    for (const [key, sec] of combinedByProj) {
+      const pid = key.split(':').slice(1).join(':');
+      const id = pid === 'unassigned' ? null : pid;
+      if (id === projectUuid) combined += sec;
+    }
+    return {
+      projectId: projectUuid,
+      projectName: projectUuid ? projectName.get(projectUuid) ?? 'Project' : 'Unassigned',
+      codingSeconds: coding,
+      meetingSeconds: meeting,
+      combinedSeconds: combined,
+    };
+  }).sort((a, b) => b.combinedSeconds - a.combinedSeconds);
+
+  const timelineMap = new Map<
+    string,
+    { date: string; projectId: string | null; coding: number; meeting: number; combined: number }
+  >();
+
+  const addTimeline = (iv: TimedInterval, field: 'coding' | 'meeting' | 'combined') => {
+    for (const part of splitAtKolkataMidnight(iv)) {
+      if (Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
+      const date = ymdInZone(new Date(part.startMs).toISOString());
+      const tKey = `${date}:${part.projectId ?? 'unassigned'}`;
+      const row = timelineMap.get(tKey) ?? {
+        date,
+        projectId: part.projectId,
+        coding: 0,
+        meeting: 0,
+        combined: 0,
+      };
+      const sec = durationMs(part) / 1000;
+      row[field] += sec;
+      timelineMap.set(tKey, row);
+    }
+  };
+
+  for (const iv of codingYear) addTimeline(iv, 'coding');
+  for (const iv of meetingYear) addTimeline(iv, 'meeting');
+  for (const iv of allNetCoding) addTimeline(iv, 'combined');
+  for (const iv of meetingYear) addTimeline(iv, 'combined');
+
+  const timeline = [...timelineMap.values()]
+    .map((t) => ({
+      date: t.date,
+      projectId: t.projectId,
+      projectName: t.projectId ? projectName.get(t.projectId) ?? 'Project' : 'Unassigned',
+      codingSeconds: t.coding,
+      meetingSeconds: t.meeting,
+      combinedSeconds: t.combined,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.projectName ?? '').localeCompare(b.projectName ?? ''));
+
+  const contributors = [...contributorMap.entries()].map(([userId, v]) => ({
+    userId,
+    displayName: displayName.get(userId) ?? userId,
+    codingSeconds: v.coding,
+    meetingSeconds: v.meeting,
+    combinedSeconds: v.combined,
+  }));
+
+  const unassignedSeconds = projects
+    .filter((p) => p.projectId === null)
+    .reduce((sum, p) => sum + p.combinedSeconds, 0);
+
+  return {
+    codingSeconds,
+    meetingSeconds,
+    combinedSeconds,
+    projects,
+    timeline,
+    contributors,
+    unassignedSeconds,
+    timeZone: REPORT_TIME_ZONE,
+    from: from.toISOString(),
+    to: to.toISOString(),
+  };
+}
+
+/** Excel stores durations as fraction of a 24-hour day. */
+export function secondsToExcelDayFraction(seconds: number): number {
+  return seconds / SECONDS_PER_DAY;
+}
+
+export function formatDurationLabel(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}

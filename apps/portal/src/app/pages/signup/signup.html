@@ -1,0 +1,174 @@
+<app-auth-layout>
+  <app-glass-card tier="elevated" padding="lg" class="mx-auto w-full max-w-md">
+    <div class="flex justify-center">
+      <app-brand-logo size="lg" />
+    </div>
+
+    <h2 class="mt-7 text-center font-heading text-xl font-medium tracking-tight text-foreground sm:text-2xl">
+      Create your RunTime account
+    </h2>
+    <p class="mt-2 text-center text-sm leading-relaxed text-muted">
+      You will join the team as a Member. An Admin can promote you later.
+    </p>
+
+    <form class="mt-8 flex flex-col gap-5" [formGroup]="form" (ngSubmit)="onSubmit()" novalidate [attr.aria-busy]="submitting()">
+      <div class="flex flex-col gap-2">
+        <label for="displayName" class="text-sm font-medium text-foreground">
+          Display name <span class="font-normal text-muted">(optional)</span>
+        </label>
+        <input
+          id="displayName"
+          appField
+          type="text"
+          name="displayName"
+          formControlName="displayName"
+          autocomplete="name"
+        />
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for="email" class="text-sm font-medium text-foreground">Email address</label>
+        <input
+          id="email"
+          appField
+          type="email"
+          name="email"
+          formControlName="email"
+          autocomplete="email"
+          inputmode="email"
+          placeholder="you@example.com"
+          [attr.aria-invalid]="emailError() ? true : null"
+          [attr.aria-describedby]="emailError() ? 'signup-email-error' : null"
+        />
+        @if (emailError(); as message) {
+          <p id="signup-email-error" role="alert" class="flex items-center gap-2 text-sm text-danger">
+            <svg lucideCircleExclamationPoint [size]="14" class="shrink-0"></svg>
+            {{ message }}
+          </p>
+        }
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for="password" class="text-sm font-medium text-foreground">Password</label>
+        <div class="relative">
+          <input
+            id="password"
+            appField
+            trailing
+            [type]="showPassword() ? 'text' : 'password'"
+            name="password"
+            formControlName="password"
+            autocomplete="new-password"
+            placeholder="At least 6 characters"
+            [attr.aria-invalid]="passwordError() ? true : null"
+            [attr.aria-describedby]="passwordError() ? 'signup-password-error' : 'password-hint'"
+          />
+          <button
+            type="button"
+            class="absolute end-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            (click)="togglePassword()"
+            [attr.aria-pressed]="showPassword()"
+            [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+          >
+            @if (showPassword()) {
+              <svg lucideEyeOff [size]="18"></svg>
+            } @else {
+              <svg lucideEye [size]="18"></svg>
+            }
+          </button>
+        </div>
+        @if (passwordError(); as message) {
+          <p id="signup-password-error" role="alert" class="flex items-center gap-2 text-sm text-danger">
+            <svg lucideCircleExclamationPoint [size]="14" class="shrink-0"></svg>
+            {{ message }}
+          </p>
+        } @else {
+          <p id="password-hint" class="text-xs text-muted">Use at least 6 characters.</p>
+        }
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for="captcha" class="text-sm font-medium text-foreground">{{ captchaPrompt() }}</label>
+        <div class="flex items-stretch gap-3">
+          <input
+            id="captcha"
+            appField
+            class="min-w-0 flex-1"
+            type="text"
+            name="captchaAnswer"
+            formControlName="captchaAnswer"
+            inputmode="numeric"
+            autocomplete="off"
+            [attr.aria-invalid]="captchaError() ? true : null"
+            [attr.aria-describedby]="captchaError() ? 'captcha-error' : null"
+          />
+          <button
+            type="button"
+            appButton
+            variant="secondary"
+            class="w-11 shrink-0 px-0"
+            aria-label="Get a new captcha"
+            (click)="reloadCaptcha()"
+          >
+            <svg lucideRefreshCw [size]="18"></svg>
+          </button>
+        </div>
+        @if (captchaError(); as message) {
+          <p id="captcha-error" role="alert" class="flex items-center gap-2 text-sm text-danger">
+            <svg lucideCircleExclamationPoint [size]="14" class="shrink-0"></svg>
+            {{ message }}
+          </p>
+        }
+      </div>
+
+      @if (formError(); as message) {
+        <p
+          role="alert"
+          class="flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
+        >
+          <svg lucideCircleExclamationPoint [size]="16" class="mt-0.5 shrink-0"></svg>
+          <span>{{ message }}</span>
+        </p>
+      }
+
+      <button appButton type="submit" size="lg" block [disabled]="submitting()" class="mt-1">
+        @if (submitting()) {
+          <svg lucideLoaderCircle [size]="18" class="motion-safe:animate-spin"></svg>
+          <span>Creating account…</span>
+        } @else {
+          <span>Create account</span>
+        }
+      </button>
+    </form>
+
+    @if (oauth().google || oauth().github) {
+      <div class="mt-7 flex items-center gap-3 text-xs uppercase tracking-[0.14em] text-muted">
+        <span class="h-px flex-1 bg-glass-line" aria-hidden="true"></span>
+        <span>or continue with</span>
+        <span class="h-px flex-1 bg-glass-line" aria-hidden="true"></span>
+      </div>
+
+      <div class="mt-5 flex flex-col gap-3">
+        @if (oauth().github) {
+          <button type="button" appButton variant="secondary" block (click)="oauthSignIn('github')">
+            Continue with GitHub
+          </button>
+        }
+        @if (oauth().google) {
+          <button type="button" appButton variant="secondary" block (click)="oauthSignIn('google')">
+            Continue with Google
+          </button>
+        }
+      </div>
+    }
+
+    <p class="mt-8 text-center text-sm text-muted">
+      Already have an account?
+      <a
+        routerLink="/login"
+        class="inline-flex min-h-11 items-center font-medium text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >Sign in</a
+      >
+    </p>
+  </app-glass-card>
+</app-auth-layout>

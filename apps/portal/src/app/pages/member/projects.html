@@ -1,0 +1,109 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Your · Projects"
+    title="Projects"
+    description="Create projects you work on, map folder or repository names, and archive finished work. The Cursor/VS Code extension can also pick up the git repo name automatically."
+  />
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
+    <app-section-card title="New project" description="Tracked time groups under a project as soon as it is created.">
+      <form class="flex flex-col gap-4 sm:flex-row sm:items-end" [formGroup]="createForm" (ngSubmit)="createProject()">
+        <div class="flex min-w-0 flex-1 flex-col gap-2">
+          <label for="projectName" class="text-sm font-medium text-foreground">Project name</label>
+          <input
+            id="projectName"
+            appField
+            type="text"
+            formControlName="name"
+            autocomplete="off"
+            placeholder="Website redesign"
+          />
+        </div>
+        <button appButton type="submit" [disabled]="busy()" class="w-full sm:w-auto">Add project</button>
+      </form>
+    </app-section-card>
+
+    <app-section-card title="Add alias" description="Route time from a folder or repository name to an existing project.">
+      <form class="flex flex-col gap-4" [formGroup]="aliasForm" (ngSubmit)="addAlias()">
+        <div class="grid gap-4 md:grid-cols-2">
+          <div class="flex min-w-0 flex-col gap-2">
+            <label for="aliasProject" class="text-sm font-medium text-foreground">Project</label>
+            <select id="aliasProject" appField formControlName="projectId">
+              <option value="">Select project</option>
+              @for (project of projects(); track project.id) {
+                <option [value]="project.id">{{ project.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <label for="aliasName" class="text-sm font-medium text-foreground">Folder or repo name</label>
+            <input
+              id="aliasName"
+              appField
+              type="text"
+              formControlName="alias"
+              autocomplete="off"
+              placeholder="runtime-web"
+            />
+          </div>
+        </div>
+        <div>
+          <button appButton variant="secondary" type="submit" [disabled]="busy()" class="w-full sm:w-auto">
+            Add alias
+          </button>
+        </div>
+      </form>
+    </app-section-card>
+  </div>
+
+  <app-section-card title="Your team projects" [description]="projects().length + ' in this team'">
+    @if (projects().length === 0) {
+      <app-empty-state
+        title="No projects yet"
+        description="Create a project above, or open a git repo in Cursor/VS Code — Runtime can create one from the repository name."
+      />
+    } @else {
+      <ul class="flex flex-col gap-3">
+        @for (project of projects(); track project.id) {
+          <li
+            class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="truncate text-sm font-medium text-foreground">{{ project.name }}</h3>
+                @if (project.archivedAt) {
+                  <span
+                    class="inline-flex items-center rounded-full border border-glass-line px-2.5 py-0.5 text-xs font-medium text-muted"
+                  >
+                    Archived
+                  </span>
+                }
+              </div>
+              @if (project.aliases.length) {
+                <p class="mt-1 break-words font-mono text-xs text-muted">Aliases: {{ project.aliases.join(', ') }}</p>
+              }
+            </div>
+            @if (!project.archivedAt) {
+              <button
+                appButton
+                variant="ghost"
+                type="button"
+                (click)="archive(project.id)"
+                class="w-full sm:w-auto"
+                [attr.aria-label]="'Archive ' + project.name"
+              >
+                Archive
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </app-section-card>
+</div>

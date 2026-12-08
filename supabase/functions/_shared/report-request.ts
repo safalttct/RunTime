@@ -1,0 +1,125 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import {
+  buildReport,
+  rangeBounds,
+  type AdjRow,
+  type EventRow,
+  type ReportPayload,
+} from './report-engine.ts';
+import { jsonResponse } from './http.ts';
+
+export type ReportBody = Record<string, unknown>;
+
+export async function authorizeReportRequest(
+  req: Request,
+): Promise<
+  | {
+      ok: true;
+      body: ReportBody;
+      membership: { team_id: string; role: string };
+      userId: string;
+      admin: ReturnType<typeof createClient>;
+    }
+  | { ok: false; response: Response }
+> {
+  const authHeader = req.headers.get('Authorization') ?? '';
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+  const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
+  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+  const userClient = createClient(supabaseUrl, anon, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data: userData, error: userError } = await userClient.auth.getUser();
+  if (userError || !userData.user) {
+    return { ok: false, response: jsonResponse(401, { error: 'Unauthorized' }) };
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const admin = createClient(supabaseUrl, service);
+  const { data: membership } = await admin
+    .from('team_memberships')
+    .select('team_id, role')
+    .eq('user_id', userData.user.id)
+    .maybeSingle();
+
+  if (!membership) {
+    return { ok: false, response: jsonResponse(403, { error: 'No team membership' }) };
+  }
+
+  return {
+    ok: true,
+    body: body as ReportBody,
+    membership,
+    userId: userData.user.id,
+    admin,
+  };
+}
+
+export async function loadReportPayload(
+  body: ReportBody,
+  membership: { team_id: string; role: string },
+  userId: string,
+  admin: ReturnType<typeof createClient>,
+): Promise<{ payload?: ReportPayload; response?: Response }> {
+  const { from, to, year } = rangeBounds(body);
+  const scope = String(body.scope ?? 'self');
+  const memberUserId = body.memberUserId ? String(body.memberUserId) : null;
+  const projectId = body.projectId ? String(body.projectId) : undefined;
+  const source = String(body.source ?? 'all');
+
+  let ownerFilter = userId;
+  if (scope === 'team') {
+    if (membership.role !== 'admin') {
+      return { response: jsonResponse(403, { error: 'Admin only' }) };
+    }
+    ownerFilter = memberUserId ?? '';
+  }
+
+  let eventsQuery = admin
+    .from('activity_events')
+    .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
+    .eq('team_id', membership.team_id)
+    .gte('occurred_at', from.toISOString())
+    .lte('occurred_at', to.toISOString());
+
+  if (ownerFilter) {
+    eventsQuery = eventsQuery.eq('owner_user_id', ownerFilter);
+  }
+
+  const { data: events, error: eventsError } = await eventsQuery;
+  if (eventsError) {
+    return { response: jsonResponse(500, { error: eventsError.message }) };
+  }
+
+  const { data: adjustments } = await admin
+    .from('time_adjustments')
+    .select('owner_user_id, from_project_id, to_project_id, starts_at, ends_at')
+    .eq('team_id', membership.team_id);
+
+  const { data: projects } = await admin
+    .from('projects')
+    .select('id, name')
+    .eq('team_id', membership.team_id);
+
+  const { data: profiles } = await admin.from('profiles').select('user_id, display_name');
+
+  const projectName = new Map((projects ?? []).map((p) => [p.id as string, p.name as string]));
+  const displayName = new Map(
+    (profiles ?? []).map((p) => [p.user_id as string, (p.display_name as string) || 'Member']),
+  );
+
+  const payload = buildReport(
+    (events ?? []) as EventRow[],
+    (adjustments ?? []) as AdjRow[],
+    year,
+    projectId,
+    source,
+    projectName,
+    displayName,
+    from,
+    to,
+  );
+
+  return { payload };
+}

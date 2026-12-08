@@ -1,0 +1,9 @@
+.vscode/**
+src/**
+scripts/**
+tsconfig.json
+**/*.map
+package.json.vsce-backup
+**/*.vsix
+dist/**/*.test.cjs
+scripts/.codingTimer.test.cjs

@@ -1,0 +1,28 @@
+{
+  "brand": {
+    "cream": "#F3EEE3",
+    "ink": "#111111",
+    "orange": "#D9541E"
+  },
+  "light": {
+    "background": "#F3EEE3",
+    "foreground": "#111111",
+    "surface": "#FFFFFF",
+    "border": "#D8D2C7",
+    "accent": "#D9541E",
+    "accentText": "#A53C12"
+  },
+  "dark": {
+    "background": "#111111",
+    "foreground": "#F3EEE3",
+    "surface": "#1C1C1C",
+    "border": "#383838",
+    "accent": "#D9541E",
+    "accentText": "#F58A60"
+  },
+  "font": {
+    "ui": "Inter",
+    "heading": "Space Grotesk",
+    "mono": "JetBrains Mono"
+  }
+}

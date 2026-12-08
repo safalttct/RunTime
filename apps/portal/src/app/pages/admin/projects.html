@@ -1,0 +1,82 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Team · Projects"
+    title="Projects in use"
+    description="Read-only view of team projects and who is working on them. Members create and manage projects from their own Projects page."
+  >
+    @if (live()) {
+      <span
+        class="inline-flex items-center gap-2 rounded-full border border-glass-line bg-foreground/[0.04] px-3 py-1 text-xs font-medium text-muted"
+      >
+        <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+        Live
+      </span>
+    }
+    <a appButton variant="secondary" routerLink="/app/projects">Open member projects</a>
+  </app-page-header>
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
+    <app-section-card title="Team projects" [description]="(busy() ? 'Loading…' : projects().length + ' total')">
+      @if (!busy() && projects().length === 0) {
+        <app-empty-state
+          title="No projects yet"
+          description="When members create projects or code in a git repo, they show up here."
+        />
+      } @else {
+        <ul class="flex flex-col gap-3">
+          @for (project of projects(); track project.id) {
+            <li class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="truncate text-sm font-medium text-foreground">{{ project.name }}</h3>
+                @if (project.archivedAt) {
+                  <span
+                    class="inline-flex items-center rounded-full border border-glass-line px-2.5 py-0.5 text-xs font-medium text-muted"
+                  >
+                    Archived
+                  </span>
+                }
+              </div>
+              @if (project.aliases.length) {
+                <p class="mt-1 break-words font-mono text-xs text-muted">Aliases: {{ project.aliases.join(', ') }}</p>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </app-section-card>
+
+    <app-section-card
+      title="Who is working on what"
+      description="Recent project-linked activity across the team."
+    >
+      @if (!busy() && recent().length === 0) {
+        <app-empty-state
+          title="No project activity yet"
+          description="Activity appears here when members track time against a project."
+        />
+      } @else {
+        <ul class="flex flex-col gap-3">
+          @for (row of recent(); track row.occurredAt + row.projectId + row.memberName) {
+            <li class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="text-sm font-medium text-foreground">
+                  {{ row.memberName }} · {{ row.projectName }}
+                </h3>
+                <time class="text-xs text-muted" [attr.datetime]="row.occurredAt">
+                  {{ relative(row.occurredAt) }}
+                </time>
+              </div>
+              <p class="mt-1 text-xs text-muted">{{ row.label }} · {{ row.source }}</p>
+            </li>
+          }
+        </ul>
+      }
+    </app-section-card>
+  </div>
+</div>

@@ -1,0 +1,46 @@
+<app-background-effects variant="auth" />
+
+<main class="relative flex min-h-dvh items-center justify-center px-4 py-12 sm:px-6">
+  <app-glass-card tier="elevated" padding="lg" class="w-full max-w-xl">
+    <section aria-labelledby="config-heading" class="flex flex-col gap-6">
+      <app-brand-logo size="md" />
+      <div class="flex flex-col gap-3">
+        <p class="font-mono text-xs uppercase tracking-[0.16em] text-accent-text">Setup</p>
+        <h1 id="config-heading" class="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Configuration required
+        </h1>
+        <p class="text-sm leading-relaxed text-muted">
+          RunTime needs a Supabase project URL and browser-safe publishable key before sign-in can work.
+        </p>
+      </div>
+
+      <ol class="flex flex-col gap-3 text-sm leading-relaxed text-foreground">
+        <li class="flex gap-3">
+          <span class="font-mono text-xs text-accent-text">01</span>
+          <span>
+            Copy <code class="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs">apps/portal/.env.example</code>
+            to <code class="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs">apps/portal/.env.local</code>.
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <span class="font-mono text-xs text-accent-text">02</span>
+          <span>
+            Set <code class="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs">SUPABASE_URL</code> and
+            <code class="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs">SUPABASE_PUBLISHABLE_KEY</code>.
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <span class="font-mono text-xs text-accent-text">03</span>
+          <span>
+            Restart the portal with <code class="rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs">npm start</code>.
+          </span>
+        </li>
+      </ol>
+
+      <p class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 text-xs leading-relaxed text-muted">
+        Use local values from <code class="font-mono">supabase start</code>, or your hosted project settings. Never
+        commit service-role keys.
+      </p>
+    </section>
+  </app-glass-card>
+</main>

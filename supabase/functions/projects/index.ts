@@ -1,0 +1,117 @@
+import { sha256Hex } from '../_shared/hash.ts';
+import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
+import { createServiceClient } from '../_shared/supabase.ts';
+
+async function resolveDevice(admin: ReturnType<typeof createServiceClient>, token: string) {
+  const tokenHash = await sha256Hex(token);
+  const { data: device, error: deviceError } = await admin
+    .from('devices')
+    .select('id, team_id, revoked_at')
+    .eq('token_hash', tokenHash)
+    .maybeSingle();
+
+  if (deviceError) {
+    console.error(deviceError);
+    return { error: jsonResponse(500, { error: 'Could not load projects.' }) } as const;
+  }
+  if (!device || device.revoked_at) {
+    return { error: jsonResponse(401, { error: 'Invalid or revoked device token.' }) } as const;
+  }
+  return { device } as const;
+}
+
+Deno.serve(async (req) => {
+  const preflight = handleCorsPreflight(req);
+  if (preflight) return preflight;
+
+  const token = bearerToken(req);
+  if (!token) {
+    return jsonResponse(401, { error: 'Unauthorized' });
+  }
+
+  try {
+    const admin = createServiceClient();
+    const resolved = await resolveDevice(admin, token);
+    if ('error' in resolved && resolved.error) {
+      return resolved.error;
+    }
+    const device = resolved.device!;
+
+    if (req.method === 'GET') {
+      const { data: projects, error } = await admin
+        .from('projects')
+        .select('id, name')
+        .eq('team_id', device.team_id)
+        .is('archived_at', null)
+        .order('name');
+
+      if (error) {
+        console.error(error);
+        return jsonResponse(500, { error: 'Could not load projects.' });
+      }
+
+      return jsonResponse(200, { projects: projects ?? [] });
+    }
+
+    if (req.method === 'POST') {
+      let body: { name?: unknown };
+      try {
+        body = await req.json();
+      } catch {
+        return jsonResponse(400, { error: 'Invalid JSON body.' });
+      }
+
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (!name || name.length > 120) {
+        return jsonResponse(400, { error: 'Project name is required.' });
+      }
+
+      const { data: existingRows, error: findError } = await admin
+        .from('projects')
+        .select('id, name')
+        .eq('team_id', device.team_id)
+        .is('archived_at', null);
+
+      if (findError) {
+        console.error(findError);
+        return jsonResponse(500, { error: 'Could not resolve project.' });
+      }
+
+      const existing = (existingRows ?? []).find(
+        (row) => String(row.name).localeCompare(name, undefined, { sensitivity: 'base' }) === 0,
+      );
+      if (existing) {
+        return jsonResponse(200, { project: existing, created: false });
+      }
+
+      const { data: created, error: createError } = await admin
+        .from('projects')
+        .insert({ team_id: device.team_id, name })
+        .select('id, name')
+        .single();
+
+      if (createError) {
+        // Race on unique (team_id, name) — re-read.
+        const { data: racedRows } = await admin
+          .from('projects')
+          .select('id, name')
+          .eq('team_id', device.team_id);
+        const raced = (racedRows ?? []).find(
+          (row) => String(row.name).localeCompare(name, undefined, { sensitivity: 'base' }) === 0,
+        );
+        if (raced) {
+          return jsonResponse(200, { project: raced, created: false });
+        }
+        console.error(createError);
+        return jsonResponse(500, { error: 'Could not create project.' });
+      }
+
+      return jsonResponse(200, { project: created, created: true });
+    }
+
+    return jsonResponse(405, { error: 'Method not allowed' });
+  } catch (err) {
+    console.error(err);
+    return jsonResponse(500, { error: 'Could not load projects.' });
+  }
+});

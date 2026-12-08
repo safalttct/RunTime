@@ -1,0 +1,42 @@
+{
+  "name": "@runtime/portal",
+  "version": "0.1.3",
+  "private": true,
+  "scripts": {
+    "ng": "ng",
+    "prestart": "node scripts/generate-env.mjs && node scripts/sync-brand-assets.mjs",
+    "start": "ng serve --port 4200",
+    "prebuild": "node scripts/generate-env.mjs && node scripts/sync-brand-assets.mjs",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "lint": "node scripts/generate-env.mjs && node scripts/sync-brand-assets.mjs && ng build --configuration development --progress=false",
+    "typecheck": "node scripts/generate-env.mjs && tsc -p tsconfig.app.json --noEmit"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@lucide/angular": "^1.88.0",
+    "@runtime/brand": "*",
+    "@runtime/tracking-core": "*",
+    "@supabase/supabase-js": "^2.120.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "postcss": "^8.5.34",
+    "prettier": "^3.8.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.2"
+  }
+}

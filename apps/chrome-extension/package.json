@@ -1,0 +1,19 @@
+{
+  "name": "@runtime/chrome-extension",
+  "version": "0.1.3",
+  "private": true,
+  "description": "Runtime Google Meet collector for Chrome (Manifest V3)",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@runtime/tracking-core": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "esbuild": "^0.25.0",
+    "typescript": "~6.0.2"
+  }
+}

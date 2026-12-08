@@ -1,0 +1,18 @@
+{
+  "name": "@runtime/brand",
+  "version": "0.1.3",
+  "private": true,
+  "description": "Runtime brand tokens, artwork, and derived icons",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "build": "node scripts/sync-from-assets.mjs",
+    "lint": "node -e \"process.exit(0)\"",
+    "typecheck": "node -e \"process.exit(0)\""
+  },
+  "devDependencies": {
+    "sharp": "^0.34.5"
+  }
+}

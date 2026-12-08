@@ -1,0 +1,163 @@
+import type { ActivityEvent } from '@runtime/tracking-core';
+
+export interface PairCompleteResult {
+  deviceToken: string;
+  deviceId?: string;
+}
+
+export interface ProjectAliasRow {
+  projectId: string;
+  alias: string;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+}
+
+function trimSlash(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+export async function pairComplete(
+  supabaseUrl: string,
+  code: string,
+  label: string,
+): Promise<PairCompleteResult> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/pair-complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: code.trim(), source: 'editor', label }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `Pairing failed (${res.status})`);
+  }
+  const data = (await res.json()) as PairCompleteResult & { token?: string };
+  const deviceToken = data.deviceToken ?? data.token;
+  if (!deviceToken) {
+    throw new Error('Pairing response did not include a device token.');
+  }
+  return { deviceToken, deviceId: data.deviceId };
+}
+
+export async function ingestEvents(
+  supabaseUrl: string,
+  deviceToken: string,
+  events: ActivityEvent[],
+): Promise<string[]> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/ingest`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${deviceToken}`,
+    },
+    body: JSON.stringify({ events }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `Ingest failed (${res.status})`);
+  }
+  const data = (await res.json()) as {
+    ackedIds?: string[];
+    acknowledgedIds?: string[];
+    acknowledged?: string[];
+  };
+  return data.ackedIds ?? data.acknowledgedIds ?? data.acknowledged ?? [];
+}
+
+/** Optional team aliases endpoint; returns empty when unavailable. */
+export async function fetchProjectAliases(
+  supabaseUrl: string,
+  deviceToken: string,
+): Promise<ProjectAliasRow[]> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/project-aliases`, {
+    headers: { Authorization: `Bearer ${deviceToken}` },
+  });
+  if (res.status === 404 || res.status === 501) {
+    return [];
+  }
+  if (!res.ok) {
+    return [];
+  }
+  const data = (await res.json()) as { aliases?: ProjectAliasRow[] } | ProjectAliasRow[];
+  if (Array.isArray(data)) {
+    return data;
+  }
+  return data.aliases ?? [];
+}
+
+export async function fetchProjects(
+  supabaseUrl: string,
+  deviceToken: string,
+): Promise<ProjectRow[]> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/projects`, {
+    headers: { Authorization: `Bearer ${deviceToken}` },
+  });
+  if (!res.ok) {
+    return [];
+  }
+  const data = (await res.json()) as { projects?: ProjectRow[] } | ProjectRow[];
+  if (Array.isArray(data)) {
+    return data;
+  }
+  return data.projects ?? [];
+}
+
+export interface TodaySummary {
+  date: string;
+  codingSeconds: number;
+}
+
+/** Today's editor coding seconds (Asia/Kolkata day) for this device's user. */
+export async function fetchTodaySummary(
+  supabaseUrl: string,
+  deviceToken: string,
+): Promise<TodaySummary | undefined> {
+  try {
+    const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/today-summary`, {
+      headers: { Authorization: `Bearer ${deviceToken}` },
+    });
+    if (!res.ok) {
+      return undefined;
+    }
+    const data = (await res.json()) as Partial<TodaySummary>;
+    if (typeof data.date !== 'string' || typeof data.codingSeconds !== 'number') {
+      return undefined;
+    }
+    return { date: data.date, codingSeconds: data.codingSeconds };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Find or create a team project by git repository name (device token). */
+export async function ensureProjectByName(
+  supabaseUrl: string,
+  deviceToken: string,
+  name: string,
+): Promise<ProjectRow | undefined> {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  try {
+    const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/projects`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${deviceToken}`,
+      },
+      body: JSON.stringify({ name: trimmed }),
+    });
+    if (!res.ok) {
+      console.warn(`[Runtime] ensureProjectByName failed (${res.status}) for ${trimmed}`);
+      return undefined;
+    }
+    const data = (await res.json()) as { project?: ProjectRow };
+    return data.project;
+  } catch (err) {
+    console.warn('[Runtime] ensureProjectByName error', err);
+    return undefined;
+  }
+}

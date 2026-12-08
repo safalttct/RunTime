@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>RunTime — Automatic Time Tracking for Developers</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" id="theme-color" content="#111111" />
+    <meta
+      name="description"
+      content="RunTime automatically tracks coding time in VS Code and Cursor and meeting time in Google Meet by project, with team analytics and reports."
+    />
+    <meta
+      name="keywords"
+      content="RunTime, developer time tracking, automatic time tracker, coding time tracker, VS Code extension, Cursor extension, Google Meet time tracker, engineering productivity, project time tracking, team analytics"
+    />
+    <meta name="author" content="RunTime" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://myruntime.vercel.app/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RunTime" />
+    <meta property="og:url" content="https://myruntime.vercel.app/" />
+    <meta property="og:title" content="RunTime — Automatic Time Tracking for Developers" />
+    <meta
+      property="og:description"
+      content="Know how you code, where you spend time, and improve your focus, automatically."
+    />
+    <meta property="og:image" content="https://myruntime.vercel.app/brand/social/og-dark.png" />
+    <meta property="og:image:alt" content="RunTime — Automatic time tracking for developers" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RunTime — Automatic Time Tracking for Developers" />
+    <meta
+      name="twitter:description"
+      content="Know how you code, where you spend time, and improve your focus, automatically."
+    />
+    <meta name="twitter:image" content="https://myruntime.vercel.app/brand/social/og-dark.png" />
+    <meta name="twitter:image:alt" content="RunTime — Automatic time tracking for developers" />
+
+    <link rel="icon" href="brand/web/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="brand/web/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="brand/web/apple-touch-icon.png" />
+    <link rel="manifest" href="brand/web/site.webmanifest" />
+
+    <script>
+      // Runs before first paint so the saved or system theme never flashes.
+      // Keep in sync with ThemeService.STORAGE_KEY.
+      (function () {
+        var dark = true;
+        try {
+          var stored = localStorage.getItem('runtime-theme');
+          if (stored === 'light') {
+            dark = false;
+          } else if (stored !== 'dark' && window.matchMedia) {
+            dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          }
+        } catch (e) {}
+        var root = document.documentElement;
+        root.setAttribute('data-theme', dark ? 'dark' : 'light');
+        var meta = document.getElementById('theme-color');
+        if (meta) meta.setAttribute('content', dark ? '#111111' : '#F3EEE3');
+      })();
+    </script>
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>

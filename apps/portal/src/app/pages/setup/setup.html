@@ -1,0 +1,534 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Connect · Setup & Downloads"
+    title="Install RunTime extensions"
+    description="Download the Chrome and IDE extensions, load them in a few clicks, and pair your workspace to track coding and Google Meet time automatically."
+  >
+    <a appButton variant="secondary" [routerLink]="devicesPath()">
+      <svg lucideKeyRound [size]="16" class="shrink-0"></svg>
+      Open Devices
+    </a>
+  </app-page-header>
+
+  <!-- Download cards -->
+  <section aria-label="Extension downloads" class="grid gap-4 sm:gap-6 lg:grid-cols-2">
+    <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
+      <div class="flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-3">
+          <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-glass-line bg-accent/15 text-accent-text">
+            <svg lucideGlobe [size]="24"></svg>
+          </span>
+          <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
+            v0.1.0 · Manifest V3
+          </span>
+        </div>
+        <div>
+          <h2 class="font-heading text-lg font-medium text-foreground">Chrome Extension (Google Meet)</h2>
+          <p class="mt-1 text-sm leading-relaxed text-muted">
+            Tracks confirmed Google Meet calls with lobby detection, searchable project assignment, and offline queue recovery.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <a appButton [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.0.zip">
+          <svg lucideDownload [size]="16" class="shrink-0"></svg>
+          Download .zip
+        </a>
+        <button appButton variant="ghost" type="button" (click)="jumpToGuide('chrome')">
+          View setup steps
+          <svg lucideArrowRight [size]="15" class="shrink-0"></svg>
+        </button>
+      </div>
+    </app-glass-card>
+
+    <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
+      <div class="flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-3">
+          <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-glass-line bg-accent/15 text-accent-text">
+            <svg lucideCode [size]="24"></svg>
+          </span>
+          <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
+            v0.1.0 · VSIX
+          </span>
+        </div>
+        <div>
+          <h2 class="font-heading text-lg font-medium text-foreground">IDE Extension (VS Code &amp; Cursor)</h2>
+          <p class="mt-1 text-sm leading-relaxed text-muted">
+            Tracks active coding sessions across VS Code and Cursor workspaces with automatic project and Git repository mapping.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <a appButton [href]="ideDownloadUrl" download="runtime-editor-0.1.9.vsix">
+          <svg lucideDownload [size]="16" class="shrink-0"></svg>
+          Download .vsix
+        </a>
+        <button appButton variant="ghost" type="button" (click)="jumpToGuide('ide')">
+          View setup steps
+          <svg lucideArrowRight [size]="15" class="shrink-0"></svg>
+        </button>
+      </div>
+    </app-glass-card>
+  </section>
+
+  <!-- Step-by-step guide switcher -->
+  <section id="setup-guide" aria-label="Step by step setup guide" class="flex flex-col gap-6 scroll-mt-6">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 class="font-heading text-xl font-medium tracking-tight text-foreground">Step-by-step installation guide</h2>
+        <p class="mt-1 text-sm text-muted">Follow the visual walkthrough for your browser or editor.</p>
+      </div>
+      <app-segmented-control
+        groupLabel="Select extension guide"
+        [options]="platformOptions"
+        [value]="activePlatform()"
+        (valueChange)="setPlatform($event)"
+      />
+    </div>
+
+    @if (activePlatform() === 'chrome') {
+      <div class="flex flex-col gap-5">
+        <!-- Chrome Step 1 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 01
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Download &amp; extract the ZIP</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-chrome-extension-0.1.0.zip</code>
+                and extract it to a permanent folder on your computer, such as
+                <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">Documents/RunTime-Chrome</code>.
+              </p>
+              <p class="text-xs leading-relaxed text-muted">
+                Keep this folder in place — Chrome loads the extension directly from it.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.0.zip">
+                  <svg lucideDownload [size]="15" class="shrink-0"></svg>
+                  Download Chrome .zip
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <!-- Visual mockup: Extracted folder contents -->
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 shadow-glass">
+                <div class="flex items-center gap-2 border-b border-glass-line bg-foreground/[0.04] px-4 py-2.5">
+                  <span class="size-2.5 rounded-full bg-danger/70" aria-hidden="true"></span>
+                  <span class="size-2.5 rounded-full bg-warning/70" aria-hidden="true"></span>
+                  <span class="size-2.5 rounded-full bg-success/70" aria-hidden="true"></span>
+                  <span class="ms-2 flex items-center gap-1.5 font-mono text-xs text-muted">
+                    <svg lucideFolderOpen [size]="13" class="text-accent-text"></svg>
+                    Documents / RunTime-Chrome
+                  </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 p-4 sm:grid-cols-3">
+                  <div class="flex items-center gap-2 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2.5">
+                    <span class="size-2 shrink-0 rounded-full bg-accent"></span>
+                    <span class="truncate font-mono text-xs font-medium text-foreground">manifest.json</span>
+                  </div>
+                  <div class="flex items-center gap-2 rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+                    <span class="size-2 shrink-0 rounded-full bg-muted/50"></span>
+                    <span class="truncate font-mono text-xs text-muted">background.js</span>
+                  </div>
+                  <div class="flex items-center gap-2 rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+                    <span class="size-2 shrink-0 rounded-full bg-muted/50"></span>
+                    <span class="truncate font-mono text-xs text-muted">content.js</span>
+                  </div>
+                  <div class="flex items-center gap-2 rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+                    <span class="size-2 shrink-0 rounded-full bg-muted/50"></span>
+                    <span class="truncate font-mono text-xs text-muted">popup.html</span>
+                  </div>
+                  <div class="flex items-center gap-2 rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+                    <span class="size-2 shrink-0 rounded-full bg-muted/50"></span>
+                    <span class="truncate font-mono text-xs text-muted">popup.js</span>
+                  </div>
+                  <div class="flex items-center gap-2 rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+                    <span class="size-2 shrink-0 rounded-full bg-muted/50"></span>
+                    <span class="truncate font-mono text-xs text-muted">icons/</span>
+                  </div>
+                </div>
+                <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
+                  Verify that <span class="font-mono text-foreground">manifest.json</span> is directly inside the extracted folder.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Chrome Step 2 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 02
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Open chrome://extensions &amp; enable Developer mode</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Open a new Chrome tab, paste the address below into the address bar, and switch on
+                <strong class="font-medium text-foreground">Developer mode</strong> in the top-right corner.
+              </p>
+              <div class="flex items-center gap-2">
+                <code class="flex-1 truncate rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2.5 font-mono text-xs text-foreground">
+                  chrome://extensions
+                </code>
+                <button
+                  appButton
+                  variant="secondary"
+                  type="button"
+                  (click)="copyText('chrome-url', 'chrome://extensions')"
+                  aria-label="Copy chrome://extensions"
+                >
+                  @if (copiedKey() === 'chrome-url') {
+                    <svg lucideCheck [size]="15" class="text-success"></svg>
+                    Copied
+                  } @else {
+                    <svg lucideCopy [size]="15"></svg>
+                    Copy
+                  }
+                </button>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <!-- Annotated screenshot mockup: Chrome Extensions Developer Mode -->
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 shadow-glass">
+                <div class="flex items-center gap-2 border-b border-glass-line bg-foreground/[0.04] px-4 py-2.5">
+                  <span class="size-2.5 rounded-full bg-danger/70" aria-hidden="true"></span>
+                  <span class="size-2.5 rounded-full bg-warning/70" aria-hidden="true"></span>
+                  <span class="size-2.5 rounded-full bg-success/70" aria-hidden="true"></span>
+                  <span class="ms-2 flex-1 truncate rounded-lg border border-glass-line bg-background/70 px-3 py-1 font-mono text-xs text-foreground">
+                    chrome://extensions
+                  </span>
+                </div>
+                <div class="p-4 sm:p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-glass-line pb-4">
+                    <div class="flex items-center gap-2.5">
+                      <span class="flex size-8 items-center justify-center rounded-lg bg-foreground/[0.07] text-foreground">
+                        <svg lucideGlobe [size]="16"></svg>
+                      </span>
+                      <span class="font-heading text-sm font-medium text-foreground">Extensions</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 rounded-xl border-2 border-accent bg-accent/10 px-3 py-1.5 shadow-glass-accent">
+                      <span class="text-xs font-medium text-foreground">Developer mode</span>
+                      <span class="relative inline-flex h-5 w-9 items-center rounded-full bg-accent p-0.5" aria-hidden="true">
+                        <span class="ms-auto size-4 rounded-full bg-white shadow"></span>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <span class="rounded-lg border-2 border-accent bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent-text">
+                      Load unpacked
+                    </span>
+                    <span class="rounded-lg border border-glass-line bg-foreground/[0.03] px-3 py-1.5 text-xs text-muted">
+                      Pack extension
+                    </span>
+                    <span class="rounded-lg border border-glass-line bg-foreground/[0.03] px-3 py-1.5 text-xs text-muted">
+                      Update
+                    </span>
+                  </div>
+                </div>
+                <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
+                  Enabling <strong class="text-foreground">Developer mode</strong> reveals the <strong class="text-foreground">Load unpacked</strong> button on the top-left.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Chrome Step 3 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 03
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Click "Load unpacked" &amp; select the folder</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Click <strong class="font-medium text-foreground">Load unpacked</strong>, browse to the folder you
+                extracted in Step 01, and click <strong class="font-medium text-foreground">Select Folder</strong>.
+              </p>
+              <p class="text-sm leading-relaxed text-muted">
+                The <strong class="font-medium text-foreground">RunTime</strong> extension card will appear immediately in your list.
+              </p>
+            </div>
+
+            <div class="lg:col-span-7">
+              <!-- Annotated screenshot mockup: Loaded extension card -->
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="flex items-start justify-between gap-4 rounded-xl border border-glass-line bg-foreground/[0.03] p-4">
+                  <div class="flex items-start gap-3">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-strong font-heading text-sm font-bold text-white">
+                      RT
+                    </span>
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <p class="text-sm font-medium text-foreground">RunTime</p>
+                        <span class="font-mono text-xs text-muted">0.1.0</span>
+                      </div>
+                      <p class="mt-0.5 text-xs text-muted">
+                        Tracks confirmed Google Meet call duration by project.
+                      </p>
+                    </div>
+                  </div>
+                  <span class="inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-accent p-0.5" aria-hidden="true">
+                    <span class="ms-auto size-4 rounded-full bg-white shadow"></span>
+                  </span>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  Pin RunTime from Chrome's puzzle-piece extensions menu so the popup is always one click away.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Chrome Step 4 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 04
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Sign in from the extension popup</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Click the RunTime icon in your Chrome toolbar and select
+                <strong class="font-medium text-foreground">Sign in to RunTime</strong>. Since you're already signed in
+                here, your browser enrolls automatically.
+              </p>
+              <p class="text-xs leading-relaxed text-muted">
+                You can also pair manually using a one-time code from the Devices page.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [routerLink]="devicesPath()">
+                  Open Devices page
+                  <svg lucideArrowRight [size]="15" class="shrink-0"></svg>
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <!-- Annotated screenshot mockup: Chrome toolbar popup -->
+              <figure class="mx-auto max-w-sm overflow-hidden rounded-2xl border border-glass-line bg-surface/90 shadow-glass">
+                <div class="flex items-center justify-between border-b border-glass-line bg-foreground/[0.04] px-4 py-3">
+                  <span class="font-heading text-sm font-semibold text-foreground">RunTime</span>
+                  <span class="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
+                    <span class="size-1.5 rounded-full bg-success"></span>
+                    Ready
+                  </span>
+                </div>
+                <div class="flex flex-col gap-3 p-4">
+                  <p class="text-xs leading-relaxed text-muted">
+                    Connect this browser to track your Google Meet sessions by project.
+                  </p>
+                  <div class="rounded-xl border-2 border-accent bg-accent-strong px-4 py-2.5 text-center text-xs font-medium text-white shadow-glass-accent">
+                    Sign in to RunTime
+                  </div>
+                  <div class="rounded-xl border border-glass-line bg-foreground/[0.03] px-4 py-2 text-center text-xs text-muted">
+                    Or enter pairing code
+                  </div>
+                </div>
+                <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
+                  Once connected, join any Google Meet and pick a project when prompted.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+      </div>
+    } @else {
+      <div class="flex flex-col gap-5">
+        <!-- IDE Step 1 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 01
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Download the VSIX package</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-editor-0.1.9.vsix</code>.
+                It works identically in both <strong class="font-medium text-foreground">VS Code</strong> and
+                <strong class="font-medium text-foreground">Cursor</strong>.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [href]="ideDownloadUrl" download="runtime-editor-0.1.9.vsix">
+                  <svg lucideDownload [size]="15" class="shrink-0"></svg>
+                  Download IDE .vsix
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="flex items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4">
+                  <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-strong text-white">
+                    <svg lucideCode [size]="20"></svg>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate font-mono text-sm font-medium text-foreground">runtime-editor-0.1.9.vsix</p>
+                    <p class="text-xs text-muted">Compatible with VS Code 1.85+ and Cursor</p>
+                  </div>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  No marketplace account required — install the VSIX directly in your editor.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- IDE Step 2 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 02
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Install from VSIX in VS Code or Cursor</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Open the Extensions view (<kbd class="rounded border border-glass-line bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs text-foreground">Ctrl+Shift+X</kbd> /
+                <kbd class="rounded border border-glass-line bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs text-foreground">Cmd+Shift+X</kbd>),
+                click the <strong class="font-medium text-foreground">•••</strong> menu at the top-right, and choose
+                <strong class="font-medium text-foreground">Install from VSIX...</strong>.
+              </p>
+              <div class="flex flex-col gap-2 pt-1">
+                <p class="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  <svg lucideTerminal [size]="13"></svg>
+                  Or install via terminal:
+                </p>
+                <div class="flex items-center gap-2">
+                  <code class="flex-1 truncate rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2 font-mono text-xs text-foreground">
+                    code --install-extension runtime-editor-0.1.9.vsix
+                  </code>
+                  <button
+                    appButton
+                    variant="secondary"
+                    type="button"
+                    (click)="copyText('cli-code', 'code --install-extension runtime-editor-0.1.9.vsix')"
+                    aria-label="Copy VS Code install command"
+                  >
+                    @if (copiedKey() === 'cli-code') {
+                      <svg lucideCheck [size]="15" class="text-success"></svg>
+                      Copied
+                    } @else {
+                      <svg lucideCopy [size]="15"></svg>
+                      Copy
+                    }
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <!-- Annotated screenshot mockup: VS Code / Cursor Extensions sidebar -->
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 shadow-glass">
+                <div class="flex items-center justify-between border-b border-glass-line bg-foreground/[0.04] px-4 py-2.5">
+                  <span class="font-mono text-xs uppercase tracking-[0.12em] text-muted">Extensions</span>
+                  <span class="rounded-md border border-accent/50 bg-accent/15 px-2 py-0.5 font-mono text-xs font-bold text-accent-text">
+                    •••
+                  </span>
+                </div>
+                <div class="relative p-4 sm:p-5">
+                  <div class="rounded-lg border border-glass-line bg-foreground/[0.03] px-3 py-2 text-xs text-muted">
+                    Search Extensions in Marketplace
+                  </div>
+                  <div class="ms-auto mt-3 w-full max-w-xs rounded-xl border border-glass-line bg-background/95 p-1.5 shadow-glass">
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Check for Extension Updates</div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Show Installed Extensions</div>
+                    <div class="my-1 border-t border-glass-line"></div>
+                    <div class="rounded-lg border-2 border-accent bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent-text">
+                      Install from VSIX...
+                    </div>
+                  </div>
+                </div>
+                <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
+                  Select <span class="font-mono text-foreground">runtime-editor-0.1.9.vsix</span> from your Downloads folder. For Cursor, you can also run <span class="font-mono text-foreground">cursor --install-extension</span>.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- IDE Step 3 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 03
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Sign in from the editor</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                In VS Code or Cursor, open the Command Palette
+                (<kbd class="rounded border border-glass-line bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs text-foreground">Ctrl+Shift+P</kbd>
+                /
+                <kbd class="rounded border border-glass-line bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs text-foreground">Cmd+Shift+P</kbd>),
+                run <strong class="font-medium text-foreground">Runtime: Sign In</strong>, then finish login in the browser —
+                the same portal login used by the Chrome extension.
+              </p>
+              <p class="text-xs leading-relaxed text-muted">
+                Sessions last 12 hours. You can also use a one-time pairing code from Devices as a fallback
+                (<code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">Runtime: Pair Device</code>).
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [routerLink]="devicesPath()">
+                  <svg lucideKeyRound [size]="15" class="shrink-0"></svg>
+                  Open Devices page
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="rounded-xl border border-glass-line bg-background/95 p-2 shadow-glass">
+                  <div class="rounded-lg border border-glass-line bg-foreground/[0.04] px-3 py-2 font-mono text-xs text-foreground">
+                    &gt; Runtime: Sign
+                  </div>
+                  <div class="mt-1.5 flex flex-col gap-1">
+                    <div class="flex items-center justify-between rounded-lg border-2 border-accent bg-accent/15 px-3 py-2 text-xs font-medium text-accent-text">
+                      <span>Runtime: Sign In</span>
+                      <span class="font-mono text-[11px]">Enter ↵</span>
+                    </div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Runtime: Sign Out</div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Runtime: Show Status</div>
+                  </div>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  After browser login, Cursor/VS Code receives the device session automatically and starts syncing coding time.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+      </div>
+    }
+  </section>
+
+  <!-- Quick tips -->
+  <app-section-card title="Troubleshooting &amp; tips" description="Common questions when setting up extensions for the first time.">
+    <div class="grid gap-4 md:grid-cols-3">
+      <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+        <h3 class="text-sm font-medium text-foreground">Keep the Chrome folder</h3>
+        <p class="mt-1.5 text-xs leading-relaxed text-muted">
+          Because the Chrome extension is loaded unpacked, deleting or moving the extracted folder will disable it in Chrome.
+        </p>
+      </div>
+      <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+        <h3 class="text-sm font-medium text-foreground">Expired pairing code?</h3>
+        <p class="mt-1.5 text-xs leading-relaxed text-muted">
+          Pairing codes expire quickly for security. Return to Devices and click Generate pairing code to get a fresh one.
+        </p>
+      </div>
+      <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+        <h3 class="text-sm font-medium text-foreground">Map folders to projects</h3>
+        <p class="mt-1.5 text-xs leading-relaxed text-muted">
+          Create projects on your Projects page, or let the Cursor/VS Code extension assign time from the git repository name automatically.
+        </p>
+      </div>
+    </div>
+  </app-section-card>
+</div>

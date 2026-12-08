@@ -1,0 +1,11 @@
+# Migrations
+
+Versioned SQL for RunTime Postgres. Apply in filename order to hosted Supabase (or `supabase db push`) during an approved rollout — see `docs/rollout.md`.
+
+| Migration | Phase | Contents |
+| --- | --- | --- |
+| `20260321120000_phase1_teams_auth_projects.sql` | 1 | teams, profiles, memberships, projects, aliases, RLS, `handle_new_user` auto-Member |
+| `20260321130000_phase2_devices_ingest.sql` | 2 | devices, pairing codes, activity_events, time_adjustments, RLS |
+| `20260321140000_captcha_nonces_signup.sql` | 1b | one-time captcha nonces for Edge Function signup |
+
+Admin bootstrap (not a migration): `supabase/docs/admin-bootstrap.sql`.

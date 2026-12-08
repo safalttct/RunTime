@@ -1,0 +1,134 @@
+<app-auth-layout>
+  <app-glass-card tier="elevated" padding="lg" class="mx-auto w-full max-w-md">
+    <div class="flex justify-center">
+      <app-brand-logo size="lg" />
+    </div>
+
+    <h2 class="mt-7 text-center font-heading text-xl font-medium tracking-tight text-foreground sm:text-2xl">
+      Sign in to your account
+    </h2>
+    <p class="mt-2 text-center text-sm text-muted">Continue to your RunTime dashboard.</p>
+
+    <form class="mt-8 flex flex-col gap-5" [formGroup]="form" (ngSubmit)="onSubmit()" novalidate [attr.aria-busy]="submitting()">
+      <div class="flex flex-col gap-2">
+        <label for="email" class="text-sm font-medium text-foreground">Email address</label>
+        <div class="relative">
+          <svg lucideMail [size]="18" class="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-muted"></svg>
+          <input
+            id="email"
+            appField
+            leading
+            type="email"
+            name="email"
+            formControlName="email"
+            autocomplete="email"
+            inputmode="email"
+            placeholder="you@example.com"
+            [attr.aria-invalid]="emailError() ? true : null"
+            [attr.aria-describedby]="emailError() ? 'email-error' : null"
+          />
+        </div>
+        @if (emailError(); as message) {
+          <p id="email-error" role="alert" class="flex items-center gap-2 text-sm text-danger">
+            <svg lucideCircleExclamationPoint [size]="14" class="shrink-0"></svg>
+            {{ message }}
+          </p>
+        }
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for="password" class="text-sm font-medium text-foreground">Password</label>
+        <div class="relative">
+          <svg lucideLock [size]="18" class="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-muted"></svg>
+          <input
+            id="password"
+            appField
+            leading
+            trailing
+            [type]="showPassword() ? 'text' : 'password'"
+            name="password"
+            formControlName="password"
+            autocomplete="current-password"
+            placeholder="Enter your password"
+            [attr.aria-invalid]="passwordError() ? true : null"
+            [attr.aria-describedby]="passwordError() ? 'password-error' : null"
+          />
+          <button
+            type="button"
+            class="absolute end-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            (click)="togglePassword()"
+            [attr.aria-pressed]="showPassword()"
+            [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+          >
+            @if (showPassword()) {
+              <svg lucideEyeOff [size]="18"></svg>
+            } @else {
+              <svg lucideEye [size]="18"></svg>
+            }
+          </button>
+        </div>
+        @if (passwordError(); as message) {
+          <p id="password-error" role="alert" class="flex items-center gap-2 text-sm text-danger">
+            <svg lucideCircleExclamationPoint [size]="14" class="shrink-0"></svg>
+            {{ message }}
+          </p>
+        }
+      </div>
+
+      @if (formError(); as message) {
+        <p
+          role="alert"
+          class="flex items-start gap-2 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
+        >
+          <svg lucideCircleExclamationPoint [size]="16" class="mt-0.5 shrink-0"></svg>
+          <span>{{ message }}</span>
+        </p>
+      }
+
+      <button appButton type="submit" size="lg" block [disabled]="submitting()" class="mt-1">
+        @if (submitting()) {
+          <svg lucideLoaderCircle [size]="18" class="motion-safe:animate-spin"></svg>
+          <span>Signing in…</span>
+        } @else {
+          <span>Sign in</span>
+          <span aria-hidden="true">→</span>
+        }
+      </button>
+    </form>
+
+    @if (oauth().google || oauth().github) {
+      <div class="mt-7 flex items-center gap-3 text-xs uppercase tracking-[0.14em] text-muted">
+        <span class="h-px flex-1 bg-glass-line" aria-hidden="true"></span>
+        <span>or continue with</span>
+        <span class="h-px flex-1 bg-glass-line" aria-hidden="true"></span>
+      </div>
+
+      <div class="mt-5 flex flex-col gap-3">
+        @if (oauth().github) {
+          <button type="button" appButton variant="secondary" block (click)="oauthSignIn('github')">
+            <svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              />
+            </svg>
+            Continue with GitHub
+          </button>
+        }
+        @if (oauth().google) {
+          <button type="button" appButton variant="secondary" block (click)="oauthSignIn('google')">
+            Continue with Google
+          </button>
+        }
+      </div>
+    }
+
+    <p class="mt-8 text-center text-sm text-muted">
+      Don't have an account?
+      <a
+        routerLink="/signup"
+        class="inline-flex min-h-11 items-center font-medium text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >Create account</a
+      >
+    </p>
+  </app-glass-card>
+</app-auth-layout>

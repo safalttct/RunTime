@@ -1,0 +1,44 @@
+<app-auth-layout>
+  <app-glass-card tier="elevated" padding="lg" class="mx-auto w-full max-w-md">
+    <div class="mb-6 flex items-center gap-3">
+      <app-brand-logo size="sm" />
+      <div>
+        <p class="text-sm text-muted">{{ eyebrow() }}</p>
+        <h1 class="text-xl font-semibold text-fg">{{ title() }}</h1>
+      </div>
+    </div>
+
+    @if (status() === 'working') {
+      <div class="flex items-start gap-3 text-muted" role="status">
+        <svg lucideLoaderCircle [size]="20" class="mt-0.5 shrink-0 animate-spin text-accent" aria-hidden="true"></svg>
+        <p>{{ message() }}</p>
+      </div>
+    }
+
+    @if (status() === 'connected') {
+      <div class="flex items-start gap-3" role="status">
+        <svg lucideCheck [size]="20" class="mt-0.5 shrink-0 text-accent" aria-hidden="true"></svg>
+        <div class="min-w-0">
+          <p class="font-medium text-fg">Connected</p>
+          <p class="mt-1 text-sm text-muted">{{ message() }}</p>
+          @if (target() === 'editor') {
+            <button type="button" appButton class="mt-4" (click)="openEditorFallback()">
+              Open editor again
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    @if (status() === 'error') {
+      <div class="flex items-start gap-3" role="alert">
+        <svg lucideCircleExclamationPoint [size]="20" class="mt-0.5 shrink-0 text-accent" aria-hidden="true"></svg>
+        <div class="min-w-0">
+          <p class="font-medium text-fg">Could not connect</p>
+          <p class="mt-1 text-sm text-muted">{{ message() }}</p>
+          <button type="button" appButton class="mt-4" (click)="retry()">Try again</button>
+        </div>
+      </div>
+    }
+  </app-glass-card>
+</app-auth-layout>

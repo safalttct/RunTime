@@ -1,0 +1,111 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Connect"
+    title="Devices"
+    description="Pair your editor and Google Meet extensions with this account. Codes expire quickly and work only once."
+  />
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
+    <div class="min-w-0 lg:col-span-5">
+      <app-section-card title="Pair a device" description="Generate a code, then enter it in the editor or Meet extension.">
+        <div class="flex flex-col gap-5">
+          <ol class="flex flex-col gap-3 text-sm leading-relaxed text-muted">
+            <li class="flex gap-3">
+              <span class="font-mono text-xs text-accent-text">01</span>
+              <span>Generate a pairing code below.</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="font-mono text-xs text-accent-text">02</span>
+              <span>Open the RunTime extension and paste the code.</span>
+            </li>
+            <li class="flex gap-3">
+              <span class="font-mono text-xs text-accent-text">03</span>
+              <span>Return here. The device appears in the list once it has connected.</span>
+            </li>
+          </ol>
+
+          <button appButton type="button" (click)="createCode()" [disabled]="busy()" class="w-full sm:w-auto">
+            @if (busy()) {
+              Creating…
+            } @else {
+              Generate pairing code
+            }
+          </button>
+
+          @if (pairingCode(); as code) {
+            <div
+              role="status"
+              class="flex flex-col gap-2 rounded-2xl border border-accent/40 bg-accent/10 p-5 text-center"
+            >
+              <p class="text-xs font-medium uppercase tracking-[0.14em] text-muted">Pairing code</p>
+              <p class="font-mono text-3xl font-semibold tracking-[0.2em] text-foreground tabular-nums">
+                {{ code }}
+              </p>
+              @if (pairingExpires(); as exp) {
+                <p class="text-xs text-muted">Expires {{ exp | date: 'shortTime' }}</p>
+              }
+            </div>
+          }
+        </div>
+      </app-section-card>
+    </div>
+
+    <div class="min-w-0 lg:col-span-7">
+      <app-section-card title="Your devices" [description]="devices().length + ' paired'">
+        @if (devices().length === 0) {
+          <app-empty-state
+            title="No devices paired yet"
+            description="Generate a code and enter it in an extension to link that device to your account."
+          />
+        } @else {
+          <ul class="flex flex-col gap-3">
+            @for (device of devices(); track device.id) {
+              <li
+                class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="truncate text-sm font-medium text-foreground">{{ device.label || device.source }}</h3>
+                    <span
+                      class="inline-flex items-center rounded-full border border-glass-line px-2.5 py-0.5 text-xs font-medium text-muted"
+                    >
+                      {{ device.source === 'meet' ? 'Google Meet' : 'Editor' }}
+                    </span>
+                    @if (device.revokedAt) {
+                      <span
+                        class="inline-flex items-center rounded-full border border-danger/40 px-2.5 py-0.5 text-xs font-medium text-danger"
+                      >
+                        Revoked
+                      </span>
+                    }
+                  </div>
+                  <p class="mt-1 text-xs text-muted">
+                    Paired <time [attr.datetime]="device.createdAt">{{ device.createdAt | date: 'medium' }}</time>
+                  </p>
+                </div>
+                @if (!device.revokedAt) {
+                  <button
+                    appButton
+                    variant="danger"
+                    type="button"
+                    (click)="revoke(device.id)"
+                    class="w-full sm:w-auto"
+                    [attr.aria-label]="'Revoke ' + (device.label || device.source)"
+                  >
+                    Revoke
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </app-section-card>
+    </div>
+  </div>
+</div>

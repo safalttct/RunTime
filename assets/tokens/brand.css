@@ -1,0 +1,2 @@
+:root { --brand-cream:#F3EEE3; --brand-ink:#111111; --brand-orange:#D9541E; --background:#F3EEE3; --foreground:#111111; --surface:#FFFFFF; --border:#D8D2C7; --accent:#D9541E; --accent-text:#A53C12; }
+[data-theme="dark"], .dark { --background:#111111; --foreground:#F3EEE3; --surface:#1C1C1C; --border:#383838; --accent-text:#F58A60; }

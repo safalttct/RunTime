@@ -1,0 +1,42 @@
+# Local / CLI defaults for Edge Functions.
+# Production: deploy with the same verify_jwt settings.
+
+[functions.captcha]
+verify_jwt = false
+
+[functions.signup]
+verify_jwt = false
+
+[functions.pair-start]
+verify_jwt = true
+
+
+[functions.pair-complete]
+verify_jwt = false
+
+[functions.ingest]
+# Device bearer is validated inside the function.
+verify_jwt = false
+
+[functions.projects]
+# Device bearer is validated inside the function.
+verify_jwt = false
+
+[functions.project-aliases]
+# Device bearer is validated inside the function.
+verify_jwt = false
+
+[functions.today-summary]
+# Device bearer is validated inside the function.
+verify_jwt = false
+
+[functions.enroll-device]
+# User JWT required; creates a device token for the Chrome / editor client.
+verify_jwt = true
+
+[functions.report]
+verify_jwt = true
+
+[functions.report-export]
+verify_jwt = true
+

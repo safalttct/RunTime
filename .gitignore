@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+out/
+*.vsix
+!apps/portal/public/downloads/runtime-editor-0.1.9.vsix
+.angular/
+apps/portal/public/brand/
+apps/portal/src/styles/tokens.css
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+!apps/portal/.env.example
+apps/portal/src/environments/environment.generated.ts
+
+# Supabase
+supabase/.temp/
+supabase/.branches/
+
+# Logs and caches
+*.log
+npm-debug.log*
+.eslintcache
+.turbo/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+.vercel

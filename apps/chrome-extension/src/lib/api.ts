@@ -1,0 +1,86 @@
+import type { ActivityEvent } from '@runtime/tracking-core';
+
+export interface PairCompleteResult {
+  deviceToken: string;
+  deviceId?: string;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+}
+
+function trimSlash(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+export async function pairComplete(
+  supabaseUrl: string,
+  code: string,
+  label: string,
+): Promise<PairCompleteResult> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/pair-complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: code.trim(), source: 'meet', label }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    let message = text || `Pairing failed (${res.status})`;
+    try {
+      const parsed = JSON.parse(text) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      /* keep raw text */
+    }
+    throw new Error(message);
+  }
+  const data = (await res.json()) as PairCompleteResult & { token?: string };
+  const deviceToken = data.deviceToken ?? data.token;
+  if (!deviceToken) {
+    throw new Error('Pairing response did not include a device token.');
+  }
+  return { deviceToken, deviceId: data.deviceId };
+}
+
+export async function ingestEvents(
+  supabaseUrl: string,
+  deviceToken: string,
+  events: ActivityEvent[],
+): Promise<string[]> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/ingest`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${deviceToken}`,
+    },
+    body: JSON.stringify({ events }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `Ingest failed (${res.status})`);
+  }
+  const data = (await res.json()) as {
+    ackedIds?: string[];
+    acknowledgedIds?: string[];
+    acknowledged?: string[];
+  };
+  return data.ackedIds ?? data.acknowledgedIds ?? data.acknowledged ?? [];
+}
+
+export async function fetchProjects(
+  supabaseUrl: string,
+  deviceToken: string,
+): Promise<ProjectRow[]> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/projects`, {
+    headers: { Authorization: `Bearer ${deviceToken}` },
+  });
+  if (!res.ok) {
+    return [];
+  }
+  const data = (await res.json()) as { projects?: ProjectRow[] } | ProjectRow[];
+  if (Array.isArray(data)) {
+    return data;
+  }
+  return data.projects ?? [];
+}
