@@ -75,7 +75,11 @@ async function showProjectPicker(): Promise<void> {
     return;
   }
 
-  const state = await sendMessage<{ projects: ProjectRow[] }>({ type: 'GET_STATE' });
+  // Refresh from server so deleted projects (cached at Sign in) are not shown.
+  const state = await sendMessage<{ projects: ProjectRow[] }>({
+    type: 'GET_STATE',
+    refreshProjects: true,
+  });
   const projects = state.projects ?? [];
 
   const host = document.createElement('div');

@@ -102,20 +102,42 @@ export async function fetchProjects(
   supabaseUrl: string,
   deviceToken: string,
 ): Promise<ProjectRow[]> {
-  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/projects`, {
-    headers: { Authorization: `Bearer ${deviceToken}` },
-  });
-  if (res.status === 401 || res.status === 403) {
-    throw new DeviceAuthError(res.status, 'Device token rejected.');
+  const base = `${trimSlash(supabaseUrl)}/functions/v1/projects`;
+  const out: ProjectRow[] = [];
+  let cursor: string | null = null;
+
+  // Walk pages so deleted/stale rows are fully replaced, not merged with a partial cache.
+  for (let page = 0; page < 20; page += 1) {
+    const url = new URL(base);
+    url.searchParams.set('limit', '100');
+    if (cursor) {
+      url.searchParams.set('cursor', cursor);
+    }
+    const res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${deviceToken}` },
+    });
+    if (res.status === 401 || res.status === 403) {
+      throw new DeviceAuthError(res.status, 'Device token rejected.');
+    }
+    if (!res.ok) {
+      return out;
+    }
+    const data = (await res.json()) as {
+      projects?: ProjectRow[];
+      nextCursor?: string | null;
+    } | ProjectRow[];
+    if (Array.isArray(data)) {
+      out.push(...data);
+      break;
+    }
+    out.push(...(data.projects ?? []));
+    cursor = data.nextCursor ?? null;
+    if (!cursor) {
+      break;
+    }
   }
-  if (!res.ok) {
-    return [];
-  }
-  const data = (await res.json()) as { projects?: ProjectRow[] } | ProjectRow[];
-  if (Array.isArray(data)) {
-    return data;
-  }
-  return data.projects ?? [];
+
+  return out;
 }
 
 /** Find or create a team project by name (device token). */

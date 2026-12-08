@@ -2,7 +2,7 @@ import type { ProjectRow } from './api';
 import type { CallSessionState } from './storage';
 
 export type BackgroundMessage =
-  | { type: 'GET_STATE' }
+  | { type: 'GET_STATE'; refreshProjects?: boolean }
   | { type: 'PAIR'; supabaseUrl: string; code: string; label: string }
   | { type: 'DISCONNECT' }
   | { type: 'MEET_STATE'; sessionId: string; inCall: boolean }

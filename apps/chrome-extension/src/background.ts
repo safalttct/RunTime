@@ -183,8 +183,15 @@ function liveElapsedSeconds(session: CallSessionState): number {
   return Math.max(0, Math.floor((Date.now() - joined) / 1000));
 }
 
-async function getStateForTab(tabId?: number): Promise<BackgroundStateResponse> {
-  const { storage, expired } = await clearExpiredDeviceSession();
+async function getStateForTab(
+  tabId?: number,
+  opts?: { refreshProjects?: boolean },
+): Promise<BackgroundStateResponse> {
+  let { storage, expired } = await clearExpiredDeviceSession();
+  if (opts?.refreshProjects && storage.deviceToken && storage.supabaseUrl && !expired) {
+    await refreshProjectsCache();
+    ({ storage, expired } = await clearExpiredDeviceSession());
+  }
   const sync = await getSyncState();
   const projects = storage.projects ?? [];
   const sessions = storage.sessions ?? {};
@@ -330,10 +337,9 @@ async function refreshProjectsCache(): Promise<void> {
     return;
   }
   try {
+    // Always replace — otherwise deleted projects (e.g. Alpha/Beta) linger in storage.local.
     const projects = await fetchProjects(storage.supabaseUrl, storage.deviceToken);
-    if (projects.length > 0) {
-      await patchStorage({ projects });
-    }
+    await patchStorage({ projects });
   } catch (err) {
     if (isDeviceAuthError(err)) {
       await clearDeviceSession();
@@ -385,24 +391,24 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
   void (async () => {
     switch (message.type) {
       case 'GET_STATE': {
-        sendResponse(await getStateForTab(tabId));
+        sendResponse(
+          await getStateForTab(tabId, { refreshProjects: Boolean(message.refreshProjects) }),
+        );
         break;
       }
       case 'PAIR': {
         const result = await pairComplete(message.supabaseUrl, message.code, message.label);
+        const projects = await fetchProjects(message.supabaseUrl, result.deviceToken);
         await patchStorage({
           supabaseUrl: message.supabaseUrl,
           deviceToken: result.deviceToken,
+          projects,
           ...deviceSessionTimestamps(Date.now(), {
             sessionExpiresAt: result.sessionExpiresAt,
             sessionTtlHours: result.sessionTtlHours,
           }),
           syncError: undefined,
         });
-        const projects = await fetchProjects(message.supabaseUrl, result.deviceToken);
-        if (projects.length > 0) {
-          await patchStorage({ projects });
-        }
         scheduleFlush(0);
         sendResponse({ ok: true });
         break;
@@ -615,10 +621,16 @@ chrome.runtime.onMessageExternal.addListener((message, _sender, sendResponse) =>
 
   void (async () => {
     try {
+      let projects = enroll.projects ?? [];
+      try {
+        projects = await fetchProjects(enroll.supabaseUrl, enroll.deviceToken);
+      } catch {
+        // Fall back to the portal-provided list if the projects API is briefly unavailable.
+      }
       await patchStorage({
         supabaseUrl: enroll.supabaseUrl,
         deviceToken: enroll.deviceToken,
-        projects: enroll.projects ?? [],
+        projects,
         ...deviceSessionTimestamps(Date.now(), {
           sessionExpiresAt: enroll.sessionExpiresAt,
           sessionTtlHours: enroll.sessionTtlHours,
