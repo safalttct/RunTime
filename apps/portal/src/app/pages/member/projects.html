@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Your · Projects"
     title="Projects"
-    description="Create projects you work on, map folder or repository names, and archive finished work. The Cursor/VS Code extension can also pick up the git repo name automatically."
+    description="These projects are yours only — other members cannot see them. Admins can review everyone’s projects. Map folder or repository names, or let the Cursor/VS Code extension pick up the git repo name."
   />
 
   @if (error(); as message) {
@@ -183,16 +183,16 @@
   </app-section-card>
 
   <app-section-card
-    title="Your team projects"
+    title="Your projects"
     [description]="
       projectList.hasMore()
         ? 'Showing ' + projectList.items().length
-        : projectList.items().length + ' in this team'
+        : projectList.items().length + ' of yours'
     "
   >
     @if (projectList.loading() && projectList.items().length === 0) {
       <div class="flex flex-col gap-3" role="status" aria-live="polite">
-        <span class="sr-only">Loading your team projects</span>
+        <span class="sr-only">Loading your projects</span>
         @for (i of [0, 1, 2, 3]; track i) {
           <div
             class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"

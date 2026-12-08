@@ -75,6 +75,7 @@ Deno.serve(async (req) => {
       .from('projects')
       .select('id, name')
       .eq('team_id', membership.team_id)
+      .eq('owner_user_id', userId)
       .is('archived_at', null)
       .order('name');
 

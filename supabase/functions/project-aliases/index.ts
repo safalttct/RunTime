@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
     const { data: device, error: deviceError } = await admin
       .from('devices')
-      .select('id, team_id, revoked_at')
+      .select('id, team_id, owner_user_id, revoked_at')
       .eq('token_hash', tokenHash)
       .maybeSingle();
 
@@ -40,11 +40,12 @@ Deno.serve(async (req) => {
     }
     const { pageSize, after } = params.value;
 
-    // Keyset on the alias row id (uuid primary key). The inner join filters out archived projects.
+    // Keyset on the alias row id. Only this device owner's projects (not the whole team).
     let query = admin
       .from('project_aliases')
-      .select('id, alias, project_id, projects!inner(team_id, archived_at)')
+      .select('id, alias, project_id, projects!inner(team_id, owner_user_id, archived_at)')
       .eq('projects.team_id', device.team_id)
+      .eq('projects.owner_user_id', device.owner_user_id)
       .is('projects.archived_at', null)
       .order('id')
       .limit(pageSize + 1);

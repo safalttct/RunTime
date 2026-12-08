@@ -7,7 +7,7 @@ async function resolveDevice(admin: ReturnType<typeof createServiceClient>, toke
   const tokenHash = await sha256Hex(token);
   const { data: device, error: deviceError } = await admin
     .from('devices')
-    .select('id, team_id, revoked_at')
+    .select('id, team_id, owner_user_id, revoked_at')
     .eq('token_hash', tokenHash)
     .maybeSingle();
 
@@ -49,6 +49,7 @@ Deno.serve(async (req) => {
         .from('projects')
         .select('id, name')
         .eq('team_id', device.team_id)
+        .eq('owner_user_id', device.owner_user_id)
         .is('archived_at', null)
         .order('name')
         .limit(pageSize + 1);
@@ -84,6 +85,7 @@ Deno.serve(async (req) => {
         .from('projects')
         .select('id, name')
         .eq('team_id', device.team_id)
+        .eq('owner_user_id', device.owner_user_id)
         .is('archived_at', null);
 
       if (findError) {
@@ -100,16 +102,21 @@ Deno.serve(async (req) => {
 
       const { data: created, error: createError } = await admin
         .from('projects')
-        .insert({ team_id: device.team_id, name })
+        .insert({
+          team_id: device.team_id,
+          owner_user_id: device.owner_user_id,
+          name,
+        })
         .select('id, name')
         .single();
 
       if (createError) {
-        // Race on unique (team_id, name) — re-read.
+        // Race on unique (team_id, owner_user_id, name) — re-read.
         const { data: racedRows } = await admin
           .from('projects')
           .select('id, name')
-          .eq('team_id', device.team_id);
+          .eq('team_id', device.team_id)
+          .eq('owner_user_id', device.owner_user_id);
         const raced = (racedRows ?? []).find(
           (row) => String(row.name).localeCompare(name, undefined, { sensitivity: 'base' }) === 0,
         );

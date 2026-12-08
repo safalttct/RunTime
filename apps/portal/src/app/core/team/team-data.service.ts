@@ -128,11 +128,15 @@ export class TeamDataService {
 
   async listProjects(): Promise<ProjectRow[]> {
     const membership = this.auth.membership();
-    if (!this.auth.getClient() || !membership) {
+    const userId = this.auth.user()?.id;
+    if (!this.auth.getClient() || !membership || !userId) {
       return [];
     }
+    // Cache key includes role + user so admin "all projects" never bleeds into a member view.
     return this.projectsCache
-      .get(membership.teamId, () => this.fetchProjects(membership.teamId))
+      .get(`${membership.teamId}:${membership.role}:${userId}`, () =>
+        this.fetchProjects(membership.teamId),
+      )
       .catch((error: unknown) => {
         console.error('listProjects failed', error);
         return [];
@@ -345,9 +349,18 @@ export class TeamDataService {
       return { error: 'Not signed in.' };
     }
 
+    const userId = this.auth.user()?.id;
+    if (!userId) {
+      return { error: 'Not signed in.' };
+    }
+
     const { data, error } = await client
       .from('projects')
-      .insert({ team_id: membership.teamId, name: name.trim() })
+      .insert({
+        team_id: membership.teamId,
+        name: name.trim(),
+        owner_user_id: userId,
+      })
       .select('id')
       .single();
 
