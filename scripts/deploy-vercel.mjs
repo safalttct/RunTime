@@ -61,8 +61,28 @@ const packagePaths = [
   'packages/brand/package.json',
 ];
 
-const rootPkg = readJson('package.json');
-const nextVersion = bumpPatch(rootPkg.version);
+function versionParts(version) {
+  return String(version).split('.').map((n) => Number(n));
+}
+
+function maxVersion(versions) {
+  return versions.reduce((best, current) => {
+    const a = versionParts(best);
+    const b = versionParts(current);
+    for (let i = 0; i < 3; i += 1) {
+      const left = a[i] ?? 0;
+      const right = b[i] ?? 0;
+      if (right > left) return current;
+      if (right < left) return best;
+    }
+    return best;
+  });
+}
+
+// Bump from the highest workspace version so a ahead editor/portal build is never downgraded.
+const currentVersions = packagePaths.map((rel) => readJson(rel).version);
+const baselineVersion = maxVersion(currentVersions);
+const nextVersion = bumpPatch(baselineVersion);
 
 for (const rel of packagePaths) {
   const pkg = readJson(rel);

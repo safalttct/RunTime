@@ -2,7 +2,7 @@
   "name": "@runtime/editor-extension",
   "displayName": "Runtime",
   "description": "Runtime coding activity tracker for Cursor and VS Code",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "publisher": "runtime",
   "engines": {
@@ -68,6 +68,13 @@
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "runtime.idleTimeoutMinutes": {
+          "type": "number",
+          "default": 15,
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Minutes without editor activity before coding time stops (WakaTime-compatible keystroke timeout; default 15)."
         }
       }
     }

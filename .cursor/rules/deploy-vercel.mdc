@@ -1,0 +1,19 @@
+---
+description: When the user says deploy, commit, push, bump versions, and deploy the portal to Vercel
+alwaysApply: true
+---
+
+# Vercel deploy
+
+When the user explicitly says **deploy** (or "deploy to vercel" / "deploy portal"):
+
+1. **Commit and push first** (authorized by this deploy request — do not ask again):
+   - Stage relevant project files (exclude secrets: `.env*`, `environment.generated.ts`, credentials).
+   - Create a commit for the pending work (follow the repo commit-message style; include the deploy intent).
+   - Push the current branch to `origin` with upstream if needed (`git push -u origin HEAD` when first push).
+   - Do **not** use `--force` / `--no-verify` unless the user explicitly asks.
+2. Run `npm run deploy` from the repo root (bumps patch versions, rebuilds, deploys to Vercel production).
+3. If the deploy script changes version files, **commit and push those bumps** as a follow-up commit after a successful deploy.
+4. Do **not** treat Angular "build" / "take a build" as deploy — that is the separate Angular release-build rule.
+5. Do **not** deploy Supabase Edge Functions or production Supabase Auth/migrations unless the user also approves those explicitly.
+6. Report the commit SHA(s), branch, new version, and the Vercel deployment URL when finished.

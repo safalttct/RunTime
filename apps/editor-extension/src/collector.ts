@@ -5,17 +5,42 @@ import type { EventQueue } from './queue';
 import type { ProjectResolver, ResolvedProject } from './projectResolver';
 import { randomId } from './uuid';
 
-/** No qualifying activity for this long → stop the live project timer. */
-export const IDLE_MS = 5 * 60_000;
+/** Default WakaTime-compatible keystroke timeout (15 min). */
+export const DEFAULT_IDLE_MS = 15 * 60_000;
 const HEARTBEAT_MS = 2 * 60_000;
 
+/** @deprecated use DEFAULT_IDLE_MS / getIdleMs() */
+export const IDLE_MS = DEFAULT_IDLE_MS;
+
+function getIdleMs(): number {
+  const minutes = vscode.workspace.getConfiguration('runtime').get<number>('idleTimeoutMinutes', 15);
+  if (!Number.isFinite(minutes) || minutes < 1) {
+    return DEFAULT_IDLE_MS;
+  }
+  return Math.min(120, Math.max(1, Math.floor(minutes))) * 60_000;
+}
+
+type ActivityOpts = {
+  forceHeartbeat?: boolean;
+  /** File switch / project switch — prefer a heartbeat so intervals attribute correctly. */
+  contextChange?: boolean;
+};
+
+/**
+ * Collects editor activity similar to WakaTime:
+ * - Blur does not stop tracking; idle timeout does
+ * - Typing, save, selection, scroll, terminal, debug, and tasks all count
+ * - Multi-project: same coding session continues; heartbeats carry the active file's project
+ */
 export class ActivityCollector {
+  private readonly disposables: vscode.Disposable[] = [];
   private contextActive = false;
   private sessionId: string | undefined;
   private lastActivityAt = 0;
   private lastHeartbeatAt = 0;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private focused = true;
+  private isDebugging = false;
   private currentProject: ResolvedProject = {
     projectId: undefined,
     label: 'Unassigned',
@@ -47,32 +72,106 @@ export class ActivityCollector {
   }
 
   start(): void {
-    vscode.workspace.onDidChangeTextDocument((e) => {
-      if (e.document.uri.scheme === 'file') {
-        void this.recordQualifyingActivity(e.document);
-      }
-    });
-    vscode.workspace.onDidSaveTextDocument((doc) => {
-      void this.recordQualifyingActivity(doc, { forceHeartbeat: true });
-    });
-    vscode.window.onDidChangeActiveTextEditor((editor) => {
-      void this.handleActiveEditorChange(editor);
-    });
-    vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      void this.refreshProjectAssignment();
-    });
-    vscode.window.onDidChangeWindowState((state) => {
-      if (!state.focused) {
-        this.focused = false;
-        void this.stopContext('focus_loss');
-      } else {
-        this.focused = true;
-        void this.handleActiveEditorChange(vscode.window.activeTextEditor);
-      }
-    });
+    this.disposables.push(
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        if (this.isTrackableUri(e.document.uri)) {
+          void this.recordQualifyingActivity(e.document, {
+            forceHeartbeat: this.looksLikeBulkInsert(e),
+          });
+        } else if (this.isAiChatUri(e.document.uri)) {
+          void this.recordWorkspaceActivity({ forceHeartbeat: true });
+        }
+      }),
+      vscode.workspace.onDidSaveTextDocument((doc) => {
+        if (this.isTrackableUri(doc.uri)) {
+          void this.recordQualifyingActivity(doc, { forceHeartbeat: true });
+        }
+      }),
+      vscode.window.onDidChangeActiveTextEditor((editor) => {
+        void this.handleActiveEditorChange(editor);
+      }),
+      vscode.window.onDidChangeTextEditorSelection((e) => {
+        // Match Waka: ignore programmatic/command selections.
+        if (e.kind === vscode.TextEditorSelectionChangeKind.Command) {
+          return;
+        }
+        if (this.isTrackableUri(e.textEditor.document.uri)) {
+          void this.recordQualifyingActivity(e.textEditor.document);
+        }
+      }),
+      vscode.window.onDidChangeTextEditorVisibleRanges((e) => {
+        if (this.isTrackableUri(e.textEditor.document.uri)) {
+          void this.recordQualifyingActivity(e.textEditor.document);
+        }
+      }),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        void this.refreshProjectAssignment();
+      }),
+      vscode.window.onDidChangeWindowState((state) => {
+        // WakaTime: blur does not stop durations; only re-focus is observed.
+        this.focused = state.focused;
+        if (state.focused) {
+          void this.handleActiveEditorChange(vscode.window.activeTextEditor);
+        }
+      }),
+      vscode.window.onDidChangeActiveTerminal(() => {
+        void this.recordWorkspaceActivity();
+      }),
+      vscode.window.onDidOpenTerminal(() => {
+        void this.recordWorkspaceActivity();
+      }),
+      vscode.debug.onDidStartDebugSession(() => {
+        this.isDebugging = true;
+        void this.recordWorkspaceActivity({ forceHeartbeat: true });
+      }),
+      vscode.debug.onDidTerminateDebugSession(() => {
+        this.isDebugging = false;
+        void this.recordWorkspaceActivity({ forceHeartbeat: true });
+      }),
+      vscode.debug.onDidChangeActiveDebugSession(() => {
+        if (vscode.debug.activeDebugSession) {
+          this.isDebugging = true;
+        }
+        void this.recordWorkspaceActivity();
+      }),
+      vscode.tasks.onDidStartTask((e) => {
+        // Waka skips long-running watch tasks.
+        if (e.execution.task.detail?.toLowerCase().includes('watch')) {
+          return;
+        }
+        void this.recordWorkspaceActivity({ forceHeartbeat: true });
+      }),
+      vscode.tasks.onDidEndTask(() => {
+        void this.recordWorkspaceActivity();
+      }),
+    );
 
     void this.refreshProjectAssignment();
     void this.handleActiveEditorChange(vscode.window.activeTextEditor);
+  }
+
+  private isTrackableUri(uri: vscode.Uri): boolean {
+    return uri.scheme === 'file' || uri.scheme === 'vscode-notebook-cell';
+  }
+
+  private isAiChatUri(uri: vscode.Uri): boolean {
+    const s = uri.scheme.toLowerCase();
+    const path = uri.path.toLowerCase();
+    return (
+      s.includes('chat') ||
+      s.includes('copilot') ||
+      s.includes('claude') ||
+      s.includes('cursor') ||
+      path.includes('chat') ||
+      path.includes('composer')
+    );
+  }
+
+  private looksLikeBulkInsert(e: vscode.TextDocumentChangeEvent): boolean {
+    return e.contentChanges.some((change) => {
+      const lines = change.text.split('\n').length;
+      return lines > 3 || change.text.length > 120;
+    });
   }
 
   private async handleActiveEditorChange(editor: vscode.TextEditor | undefined): Promise<void> {
@@ -80,38 +179,57 @@ export class ActivityCollector {
       return;
     }
     const doc = editor?.document;
-    if (!doc || doc.uri.scheme !== 'file') {
-      if (this.contextActive) {
-        await this.stopContext('no_editor');
-      }
-      // Keep project label from workspace root even without an active file.
+    if (!doc || !this.isTrackableUri(doc.uri)) {
+      // Keep session alive (terminal / settings / empty); idle timeout owns stop.
       void this.refreshProjectAssignment();
       return;
     }
     await this.recordQualifyingActivity(doc, { contextChange: true });
   }
 
-  private async recordQualifyingActivity(
-    doc: vscode.TextDocument,
-    opts?: { contextChange?: boolean; forceHeartbeat?: boolean },
-  ): Promise<void> {
+  /** Activity without a file (terminal, debug, tasks) — attribute to current workspace project. */
+  private async recordWorkspaceActivity(opts?: ActivityOpts): Promise<void> {
+    if (!this.focused) {
+      return;
+    }
+    const doc = vscode.window.activeTextEditor?.document;
+    if (doc && this.isTrackableUri(doc.uri)) {
+      await this.recordQualifyingActivity(doc, opts);
+      return;
+    }
+
+    let resolved = this.resolver.resolveBest();
+    resolved = await this.resolver.assignProject(resolved);
+    await this.applyResolvedActivity(resolved, undefined, opts);
+  }
+
+  private async recordQualifyingActivity(doc: vscode.TextDocument, opts?: ActivityOpts): Promise<void> {
     if (!this.focused) {
       return;
     }
 
     let resolved = this.resolver.resolveBest(doc);
     resolved = await this.resolver.assignProject(resolved);
-    const language = doc.languageId;
+    await this.applyResolvedActivity(resolved, doc.languageId, opts);
+  }
+
+  /**
+   * Core path: never tear down the session on project switch so multi-root /
+   * multi-repo work is tracked in parallel (interleaved heartbeats per project).
+   */
+  private async applyResolvedActivity(
+    resolved: ResolvedProject,
+    language: string | undefined,
+    opts?: ActivityOpts,
+  ): Promise<void> {
     const projectChanged =
       resolved.projectId !== this.currentProject.projectId ||
       resolved.label !== this.currentProject.label;
 
-    if (projectChanged && this.contextActive) {
-      await this.stopContext('project_switch');
-    }
-
     this.currentProject = resolved;
-    this.currentLanguage = language;
+    if (language) {
+      this.currentLanguage = language;
+    }
     this.onProjectChange(resolved);
 
     const now = Date.now();
@@ -120,14 +238,14 @@ export class ActivityCollector {
 
     if (!this.contextActive) {
       await this.startContext();
-    } else if (opts?.contextChange && !projectChanged) {
-      // Same project: keep the live timer running; only refresh language/heartbeat.
-      this.timer.startSession();
+      return;
     }
 
+    this.timer.startSession();
+
     const heartbeatDue = now - this.lastHeartbeatAt >= HEARTBEAT_MS;
-    if (opts?.forceHeartbeat || heartbeatDue) {
-      await this.emitHeartbeat();
+    if (opts?.forceHeartbeat || opts?.contextChange || projectChanged || heartbeatDue) {
+      await this.emitHeartbeat(Boolean(opts?.forceHeartbeat || projectChanged || opts?.contextChange));
     }
   }
 
@@ -175,7 +293,7 @@ export class ActivityCollector {
       source: 'editor',
       type,
       sessionId: this.sessionId,
-      language: this.currentLanguage,
+      language: this.currentLanguage ?? (this.isDebugging ? 'debugging' : undefined),
     };
     if (this.currentProject.projectId) {
       event.projectId = this.currentProject.projectId;
@@ -187,15 +305,20 @@ export class ActivityCollector {
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);
     }
+    const idleMs = getIdleMs();
     this.idleTimer = setTimeout(() => {
       const idleFor = Date.now() - this.lastActivityAt;
-      if (idleFor >= IDLE_MS) {
+      if (idleFor >= idleMs) {
         void this.stopContext('idle');
       }
-    }, IDLE_MS + 50);
+    }, idleMs + 50);
   }
 
   async dispose(): Promise<void> {
     await this.stopContext('deactivate');
+    for (const d of this.disposables) {
+      d.dispose();
+    }
+    this.disposables.length = 0;
   }
 }

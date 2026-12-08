@@ -1,5 +1,6 @@
 export const REPORT_TIME_ZONE = 'Asia/Kolkata';
-export const CODING_GAP_SECONDS = 5 * 60;
+/** Align with WakaTime default keystroke timeout and editor IDLE_MS (15 minutes). */
+export const CODING_GAP_SECONDS = 15 * 60;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
