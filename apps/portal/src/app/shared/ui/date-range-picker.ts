@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideCalendar } from '@lucide/angular';
 import {
@@ -12,9 +12,13 @@ import { FieldDirective } from './field.directive';
 
 export type DatePreset =
   | 'today'
-  | 'week'
+  | 'yesterday'
   | 'last7'
+  | 'last7FromYesterday'
+  | 'last14'
   | 'last30'
+  | 'week'
+  | 'lastWeek'
   | 'thisMonth'
   | 'lastMonth'
   | 'custom';
@@ -26,17 +30,24 @@ export interface DateRangeSelection {
   from?: string;
   to?: string;
   label: string;
+  shortLabel: string;
 }
 
-const PRESETS: readonly { value: DatePreset; label: string }[] = [
+const ALL_PRESETS: readonly { value: DatePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
   { value: 'week', label: 'This week' },
   { value: 'last7', label: 'Last 7 days' },
+  { value: 'last14', label: 'Last 14 days' },
   { value: 'last30', label: 'Last 30 days' },
   { value: 'thisMonth', label: 'This month' },
   { value: 'lastMonth', label: 'Last month' },
   { value: 'custom', label: 'Custom' },
 ];
+
+const COMPACT_PRESETS: readonly { value: DatePreset; label: string }[] = ALL_PRESETS.filter(
+  (p) => p.value !== 'last30' && p.value !== 'lastMonth',
+);
 
 export function buildDateRangeSelection(
   preset: DatePreset,
@@ -44,20 +55,29 @@ export function buildDateRangeSelection(
   customToYmd?: string,
 ): DateRangeSelection {
   const today = ymdInReportZone(new Date());
+  const yesterday = shiftYmd(today, -1);
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
 
   if (preset === 'today') {
-    return { preset, range: 'today', year, label: `Today, ${formatYmd(today)}.` };
-  }
-
-  if (preset === 'week') {
-    const monday = shiftYmd(today, -mondayIndex(today));
     return {
       preset,
-      range: 'week',
+      range: 'today',
       year,
-      label: `This week, ${formatYmd(monday)} to ${formatYmd(shiftYmd(monday, 6))}.`,
+      label: `Today, ${formatYmd(today)}.`,
+      shortLabel: 'Today',
+    };
+  }
+
+  if (preset === 'yesterday') {
+    return {
+      preset,
+      range: 'custom',
+      year: Number(yesterday.slice(0, 4)),
+      from: `${yesterday}T00:00:00+05:30`,
+      to: `${yesterday}T23:59:59+05:30`,
+      label: `Yesterday, ${formatYmd(yesterday)}.`,
+      shortLabel: 'Yesterday',
     };
   }
 
@@ -69,7 +89,34 @@ export function buildDateRangeSelection(
       year: Number(start.slice(0, 4)),
       from: `${start}T00:00:00+05:30`,
       to: `${today}T23:59:59+05:30`,
-      label: `Last 7 days, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      label: `Last 7 Days, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      shortLabel: 'Last 7 Days',
+    };
+  }
+
+  if (preset === 'last7FromYesterday') {
+    const start = shiftYmd(yesterday, -6);
+    return {
+      preset,
+      range: 'custom',
+      year: Number(start.slice(0, 4)),
+      from: `${start}T00:00:00+05:30`,
+      to: `${yesterday}T23:59:59+05:30`,
+      label: `Last 7 Days from Yesterday, ${formatYmd(start)} to ${formatYmd(yesterday)}.`,
+      shortLabel: 'Last 7 Days from Yesterday',
+    };
+  }
+
+  if (preset === 'last14') {
+    const start = shiftYmd(today, -13);
+    return {
+      preset,
+      range: 'custom',
+      year: Number(start.slice(0, 4)),
+      from: `${start}T00:00:00+05:30`,
+      to: `${today}T23:59:59+05:30`,
+      label: `Last 14 Days, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      shortLabel: 'Last 14 Days',
     };
   }
 
@@ -81,7 +128,34 @@ export function buildDateRangeSelection(
       year: Number(start.slice(0, 4)),
       from: `${start}T00:00:00+05:30`,
       to: `${today}T23:59:59+05:30`,
-      label: `Last 30 days, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      label: `Last 30 Days, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      shortLabel: 'Last 30 Days',
+    };
+  }
+
+  if (preset === 'week') {
+    const monday = shiftYmd(today, -mondayIndex(today));
+    return {
+      preset,
+      range: 'week',
+      year,
+      label: `This Week, ${formatYmd(monday)} to ${formatYmd(shiftYmd(monday, 6))}.`,
+      shortLabel: 'This Week',
+    };
+  }
+
+  if (preset === 'lastWeek') {
+    const thisMonday = shiftYmd(today, -mondayIndex(today));
+    const start = shiftYmd(thisMonday, -7);
+    const end = shiftYmd(thisMonday, -1);
+    return {
+      preset,
+      range: 'custom',
+      year: Number(start.slice(0, 4)),
+      from: `${start}T00:00:00+05:30`,
+      to: `${end}T23:59:59+05:30`,
+      label: `Last Week, ${formatYmd(start)} to ${formatYmd(end)}.`,
+      shortLabel: 'Last Week',
     };
   }
 
@@ -93,7 +167,8 @@ export function buildDateRangeSelection(
       year,
       from: `${start}T00:00:00+05:30`,
       to: `${today}T23:59:59+05:30`,
-      label: `This month, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      label: `This Month, ${formatYmd(start)} to ${formatYmd(today)}.`,
+      shortLabel: 'This Month',
     };
   }
 
@@ -109,7 +184,8 @@ export function buildDateRangeSelection(
       year: prevYear,
       from: `${start}T00:00:00+05:30`,
       to: `${end}T23:59:59+05:30`,
-      label: `Last month, ${formatYmd(start)} to ${formatYmd(end)}.`,
+      label: `Last Month, ${formatYmd(start)} to ${formatYmd(end)}.`,
+      shortLabel: 'Last Month',
     };
   }
 
@@ -121,14 +197,20 @@ export function buildDateRangeSelection(
     year: Number(start.slice(0, 4)),
     from: `${start}T00:00:00+05:30`,
     to: `${end}T23:59:59+05:30`,
-    label: `Custom range, ${formatYmd(start)} to ${formatYmd(end)}.`,
+    label: `Custom Range, ${formatYmd(start)} to ${formatYmd(end)}.`,
+    shortLabel: `${formatYmd(start)} – ${formatYmd(end)}`,
   };
 }
 
-/** Preset + custom From/To calendar date range picker aligned to Asia/Kolkata. */
+/** Inline pill-bar date range picker with presets and custom From/To calendar inputs. */
 @Component({
   selector: 'app-date-range-picker',
-  host: { class: 'block' },
+  host: {
+    class: 'block',
+    '[class.w-full]': 'fullWidth()',
+    '[class.w-fit]': '!fullWidth()',
+    '[class.max-w-full]': '!fullWidth()',
+  },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, ButtonDirective, FieldDirective, LucideCalendar],
   template: `
@@ -138,7 +220,7 @@ export function buildDateRangeSelection(
         aria-label="Date range presets"
         class="flex flex-wrap items-center gap-1 rounded-2xl border border-glass-line bg-glass-strong p-1 shadow-glass backdrop-blur-md"
       >
-        @for (item of presets; track item.value) {
+        @for (item of visiblePresets(); track item.value) {
           <button
             type="button"
             [attr.aria-pressed]="preset() === item.value"
@@ -195,9 +277,14 @@ export function buildDateRangeSelection(
 })
 export class DateRangePicker {
   readonly preset = input<DatePreset>('today');
+  readonly align = input<'start' | 'end'>('start');
+  readonly fullWidth = input(true);
+  readonly compact = input(false);
   readonly rangeChange = output<DateRangeSelection>();
 
-  protected readonly presets = PRESETS;
+  protected readonly visiblePresets = computed(() =>
+    this.compact() ? COMPACT_PRESETS : ALL_PRESETS,
+  );
   protected readonly fromYmd = signal(shiftYmd(ymdInReportZone(new Date()), -6));
   protected readonly toYmd = signal(ymdInReportZone(new Date()));
 

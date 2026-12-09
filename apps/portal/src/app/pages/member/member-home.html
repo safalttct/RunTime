@@ -5,10 +5,60 @@
 
   <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
 
+  <app-activity-overview-hero
+    [loading]="periodBusy() && !period()"
+    [totalValue]="heroStats().totalValue"
+    [rangeLabel]="dateSelection().shortLabel"
+    [currentDayValue]="heroStats().currentDayValue"
+    [dailyAverageValue]="heroStats().dailyAverageValue"
+    [activeDaysHint]="heroStats().activeDaysHint"
+    [mostActiveValue]="heroStats().mostActiveValue"
+    [stats]="overviewStats()"
+  />
+
   @if (error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
       {{ message }}
     </p>
+  }
+
+  @if (extensionUpdates.hasUpdates()) {
+    <app-glass-card
+      tier="accent"
+      padding="md"
+      role="status"
+      aria-live="polite"
+      class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div class="flex items-start gap-4">
+        <span class="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-accent/15 text-accent-text">
+          <svg lucideDownload [size]="22"></svg>
+        </span>
+        <div>
+          <h2 class="font-heading text-base font-medium text-foreground">Extension update available</h2>
+          <p class="mt-1 max-w-xl text-sm leading-relaxed text-muted">
+            A newer version was included in the latest release. Download and install the updated package to stay on the
+            latest tracking improvements.
+          </p>
+          <div class="mt-2.5 flex flex-wrap gap-2">
+            @for (item of extensionUpdates.updates(); track item.kind) {
+              <span
+                class="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text"
+              >
+                {{ item.name }} v{{ item.version }}
+              </span>
+            }
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
+        <a appButton [routerLink]="setupPath">Update now</a>
+        <button appButton variant="ghost" type="button" (click)="extensionUpdates.markAsRead()">
+          <svg lucideCheck [size]="16" class="shrink-0"></svg>
+          Mark as read
+        </button>
+      </div>
+    </app-glass-card>
   }
 
   @if (!loadingAny() && !hasAnyActivity()) {
@@ -28,41 +78,6 @@
       <a appButton [routerLink]="devicesPath" class="shrink-0">Pair a device</a>
     </app-glass-card>
   }
-
-  <section aria-label="Key figures" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-    <app-metric-card
-      label="Coding time"
-      [value]="codingValue()"
-      hint="Editor activity in this period"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideTimer [size]="20"></svg>
-    </app-metric-card>
-    <app-metric-card
-      label="Meeting time"
-      [value]="meetingValue()"
-      hint="Google Meet time in this period"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideVideo [size]="20"></svg>
-    </app-metric-card>
-    <app-metric-card
-      label="Combined time"
-      [value]="combinedValue()"
-      hint="Coding and meetings, overlap removed"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideLayers [size]="20"></svg>
-    </app-metric-card>
-    <app-metric-card
-      label="Active projects"
-      [value]="activeProjectCount().toString()"
-      [hint]="unassignedHint()"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideFolderKanban [size]="20"></svg>
-    </app-metric-card>
-  </section>
 
   <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
     <div class="min-w-0 lg:col-span-7">

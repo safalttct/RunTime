@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideFolderKanban, LucideLayers, LucideMonitorSmartphone, LucideTimer, LucideVideo } from '@lucide/angular';
+import { LucideCheck, LucideDownload, LucideFolderKanban, LucideLayers, LucideMonitorSmartphone, LucideTimer, LucideVideo } from '@lucide/angular';
 import { formatDuration } from '@runtime/tracking-core';
 import { ActivityAnalyticsService, ActivityEvent, LanguageShare, activityLabel } from '../../core/analytics/activity-analytics.service';
 import {
@@ -19,6 +19,7 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import { ReportPayload, ReportService } from '../../core/reports/report.service';
+import { ExtensionUpdateAlertService } from '../../core/updates/extension-update-alert.service';
 import { ActivityFeed, FeedItem } from '../../shared/widgets/activity-feed';
 import { ActivityHeatmap, HeatDay } from '../../shared/widgets/activity-heatmap';
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
@@ -31,6 +32,7 @@ import {
   SkeletonHeatmap,
   SkeletonShareList,
 } from '../../shared/ui/skeleton-patterns';
+import { ActivityOverviewHero, formatShortOrdinalDate } from '../../shared/ui/activity-overview-hero';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -52,10 +54,13 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     RouterLink,
+    ActivityOverviewHero,
     ButtonDirective,
     DateRangePicker,
     EmptyState,
     GlassCard,
+    LucideCheck,
+    LucideDownload,
     LucideFolderKanban,
     LucideLayers,
     LucideMonitorSmartphone,
@@ -83,9 +88,11 @@ export class MemberHomePage implements OnInit {
   private readonly team = inject(TeamDataService);
   private readonly activity = inject(ActivityAnalyticsService);
   private readonly auth = inject(AuthService);
+  protected readonly extensionUpdates = inject(ExtensionUpdateAlertService);
 
   protected readonly projectsPath = '/app/projects';
   protected readonly devicesPath = '/app/devices';
+  protected readonly setupPath = '/app/setup';
   protected readonly reportsPath = '/app/reports';
 
   protected readonly rangeOptions: readonly SegmentOption[] = [
@@ -98,7 +105,49 @@ export class MemberHomePage implements OnInit {
     { value: 'combined', label: 'Combined' },
   ];
 
-  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('today'));
+  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('last7'));
+
+  protected readonly overviewStats = computed(() => [
+    { label: 'Coding time', value: this.codingValue(), hint: 'Editor activity' },
+    { label: 'Meeting time', value: this.meetingValue(), hint: 'Google Meet' },
+    {
+      label: 'Active projects',
+      value: this.activeProjectCount().toString(),
+      hint: this.unassignedHint(),
+    },
+  ]);
+
+  protected readonly heroStats = computed(() => {
+    const p = this.period();
+    const w = this.week();
+    const totalSeconds = p?.combinedSeconds ?? 0;
+    const todayYmd = ymdInReportZone(new Date());
+    const weekByDate = totalsByDate(w?.timeline ?? []);
+    const todaySeconds = weekByDate.get(todayYmd)?.combined ?? 0;
+
+    const periodByDate = totalsByDate(p?.timeline ?? []);
+    let activeDays = 0;
+    let bestYmd: string | null = null;
+    let bestSeconds = 0;
+    for (const [ymd, totals] of periodByDate) {
+      if (totals.combined > 0) {
+        activeDays += 1;
+        if (totals.combined > bestSeconds) {
+          bestSeconds = totals.combined;
+          bestYmd = ymd;
+        }
+      }
+    }
+    const avgSeconds = activeDays > 0 ? Math.round(totalSeconds / activeDays) : 0;
+
+    return {
+      totalValue: formatDuration(totalSeconds),
+      currentDayValue: formatDuration(todaySeconds),
+      dailyAverageValue: formatDuration(avgSeconds),
+      activeDaysHint: activeDays > 0 ? `over ${activeDays} ${activeDays === 1 ? 'day' : 'days'}` : 'no active days',
+      mostActiveValue: bestYmd ? formatShortOrdinalDate(bestYmd) : '—',
+    };
+  });
   protected readonly metric = signal<ChartMetric>('coding');
   protected readonly periodBusy = signal(true);
   protected readonly supplementaryBusy = signal(true);

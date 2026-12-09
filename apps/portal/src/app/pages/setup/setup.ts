@@ -17,6 +17,10 @@ import { GlassCard } from '../../shared/ui/glass-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
+import {
+  CHROME_EXTENSION_VERSION,
+  EDITOR_EXTENSION_VERSION,
+} from './extension-versions';
 
 type PlatformTab = 'chrome' | 'ide';
 
@@ -57,8 +61,13 @@ export class SetupPage {
     this.auth.membership()?.role === 'admin' ? '/admin/devices' : '/app/devices',
   );
 
-  protected readonly chromeDownloadUrl = '/downloads/runtime-chrome-extension-0.1.15.zip';
-  protected readonly ideDownloadUrl = '/downloads/runtime-editor-0.1.15.vsix';
+  protected readonly chromeVersion = CHROME_EXTENSION_VERSION;
+  protected readonly ideVersion = EDITOR_EXTENSION_VERSION;
+  protected readonly chromeZipName = `runtime-chrome-extension-${CHROME_EXTENSION_VERSION}.zip`;
+  protected readonly ideVsixName = `runtime-editor-${EDITOR_EXTENSION_VERSION}.vsix`;
+  protected readonly chromeDownloadUrl = `/downloads/${this.chromeZipName}`;
+  protected readonly ideDownloadUrl = `/downloads/${this.ideVsixName}`;
+  protected readonly ideInstallCommand = `code --install-extension ${this.ideVsixName}`;
 
   protected setPlatform(value: string): void {
     if (value === 'chrome' || value === 'ide') {

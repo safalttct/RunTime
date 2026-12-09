@@ -108,6 +108,57 @@ export class ActivityAnalyticsService {
     };
   }
 
+  /** All activity events for a single Asia/Kolkata calendar day (YYYY-MM-DD), ordered oldest-first. */
+  async dayEvents(options: {
+    ymd: string;
+    ownerUserId?: string;
+    source?: 'all' | 'editor' | 'meet';
+    projectId?: string;
+  }): Promise<AnalyticsResult<ActivityEvent[]>> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { data: [], error: 'Not signed in.' };
+    }
+
+    let query = client
+      .from('activity_events')
+      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
+      .gte('occurred_at', `${options.ymd}T00:00:00+05:30`)
+      .lte('occurred_at', `${options.ymd}T23:59:59+05:30`)
+      .order('occurred_at', { ascending: true })
+      .limit(5000);
+
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+    if (options.source && options.source !== 'all') {
+      query = query.eq('source', options.source);
+    }
+    if (options.projectId) {
+      query = query.eq('project_id', options.projectId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: [], error: error.message };
+    }
+
+    const rows = (data ?? []) as ActivityRecord[];
+    return {
+      data: rows.map((row) => ({
+        key: `${row.device_id}:${row.id}`,
+        ownerUserId: row.owner_user_id,
+        source: row.source,
+        type: row.type,
+        occurredAt: row.occurred_at,
+        language: row.language,
+        projectId: row.project_id,
+        sessionId: row.session_id,
+      })),
+      error: null,
+    };
+  }
+
   /**
    * Meet calls derived from tracked session_id rows (join → leave/checkpoint).
    * Uses existing activity_events only — no extra tables.

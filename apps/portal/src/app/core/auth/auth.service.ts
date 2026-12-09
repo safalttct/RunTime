@@ -1,4 +1,5 @@
 import { Injectable, Injector, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import {
   AuthError,
   Session,
@@ -35,11 +36,13 @@ const GITHUB_OAUTH_SCOPES = 'read:user user:email repo';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly injector = inject(Injector);
+  private readonly router = inject(Router);
   private readonly client: SupabaseClient | null;
   private readonly readyPromise: Promise<void>;
   private oauthProbe: Promise<OAuthAvailability> | null = null;
   private membershipLoad: { userId: string; promise: Promise<Membership | null> } | null = null;
   private membershipLoadedFor: string | null = null;
+  private unauthorizedPromise: Promise<void> | null = null;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS;
   private readonly onUserActivity = (): void => {
@@ -266,6 +269,25 @@ export class AuthService {
     this.stopIdleWatch();
     await this.client.auth.signOut();
     await this.applySession(null);
+  }
+
+  /**
+   * Signs the user out and redirects to /login when an API call returns 401 Unauthorized.
+   * Coalesced so multiple concurrent 401s only trigger one logout + navigation.
+   */
+  handleUnauthorized(): Promise<void> {
+    if (this.unauthorizedPromise) {
+      return this.unauthorizedPromise;
+    }
+    this.unauthorizedPromise = (async () => {
+      try {
+        await this.signOut();
+      } finally {
+        this.unauthorizedPromise = null;
+        void this.router.navigateByUrl('/login');
+      }
+    })();
+    return this.unauthorizedPromise;
   }
 
   /**

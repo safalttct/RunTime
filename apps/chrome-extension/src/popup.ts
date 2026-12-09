@@ -1,4 +1,5 @@
 import type { BackgroundMessage, BackgroundStateResponse } from './lib/messages';
+import { PENDING_ENROLL_STATE_KEY } from './lib/messages';
 
 /** Hosted portal (latest). Override via chrome.storage.local portalUrl for local staging. */
 const DEFAULT_PORTAL_URL = 'https://myruntime.vercel.app';
@@ -149,11 +150,15 @@ document.getElementById('sign-in-btn')?.addEventListener('click', () => {
     err.textContent = '';
     try {
       const portal = await portalBaseUrl();
+      // Single-use sign-in nonce: the background accepts only the enrollment that echoes it back.
+      const state = crypto.randomUUID();
+      await chrome.storage.local.set({ [PENDING_ENROLL_STATE_KEY]: state });
       const url =
         `${portal}/extension/connect` +
         `?ext=${encodeURIComponent(chrome.runtime.id)}` +
         `&source=meet` +
-        `&label=${encodeURIComponent('Chrome Meet')}`;
+        `&label=${encodeURIComponent('Chrome Meet')}` +
+        `&state=${encodeURIComponent(state)}`;
       window.open(url, '_blank');
     } catch (e) {
       err.textContent = e instanceof Error ? e.message : 'Could not open RunTime.';

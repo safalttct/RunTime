@@ -70,6 +70,14 @@ export class CodingTimer {
     return this.sessionStartedAt !== null;
   }
 
+  /** Seconds in the open live session only (0 when idle). */
+  liveElapsedSeconds(now = Date.now()): number {
+    if (this.sessionStartedAt === null) {
+      return 0;
+    }
+    return Math.max(0, Math.floor((now - this.sessionStartedAt) / 1000));
+  }
+
   get dayKey(): string | undefined {
     return this.loadedDay;
   }

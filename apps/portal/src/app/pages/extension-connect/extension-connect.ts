@@ -180,6 +180,8 @@ export class ExtensionConnectPage implements OnInit {
     const label =
       this.route.snapshot.queryParamMap.get('label')?.trim() ||
       (source === 'meet' ? 'Chrome Meet' : 'Editor');
+    // Echoed back so the extension accepts only the sign-in it started (single-use).
+    const enrollState = this.route.snapshot.queryParamMap.get('state')?.trim() ?? '';
 
     if (!extensionId || !isChromeExtensionId(extensionId)) {
       this.status.set('error');
@@ -208,6 +210,7 @@ export class ExtensionConnectPage implements OnInit {
           extensionId,
           {
             type: 'RUNTIME_ENROLL',
+            state: enrollState,
             supabaseUrl: config.supabaseUrl,
             deviceToken: enrolled.token,
             projects: enrolled.projects,

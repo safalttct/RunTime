@@ -1,3 +1,4 @@
+import { isTrustedPortalUrl, isTrustedSupabaseUrl } from '@runtime/tracking-core';
 import * as vscode from 'vscode';
 import { randomId } from './uuid';
 
@@ -16,11 +17,15 @@ const DEFAULT_PORTAL_URL = 'https://myruntime.vercel.app';
 
 export function getPortalUrl(): string {
   const configured = vscode.workspace.getConfiguration('runtime').get<string>('portalUrl', '').trim();
-  return (configured || DEFAULT_PORTAL_URL).replace(/\/+$/, '');
+  const candidate = (configured || DEFAULT_PORTAL_URL).replace(/\/+$/, '');
+  // A workspace setting must not redirect sign-in to an arbitrary host.
+  return isTrustedPortalUrl(candidate) ? candidate : DEFAULT_PORTAL_URL;
 }
 
+/** Empty string when unset or untrusted — the device token is never sent to other hosts. */
 export function getSupabaseUrl(): string {
-  return vscode.workspace.getConfiguration('runtime').get<string>('supabaseUrl', '').trim();
+  const configured = vscode.workspace.getConfiguration('runtime').get<string>('supabaseUrl', '').trim();
+  return isTrustedSupabaseUrl(configured) ? configured : '';
 }
 
 export function deviceLabel(): string {
@@ -135,6 +140,9 @@ export function parseEnrollUri(uri: vscode.Uri): EnrollPayload | { error: string
   const token = (params.get('token') ?? params.get('deviceToken') ?? '').trim();
   const supabaseUrl = (params.get('supabaseUrl') ?? '').trim();
   const state = (params.get('state') ?? '').trim() || undefined;
+  if (!state) {
+    return { error: 'Sign-in callback was missing the sign-in state. Click Sign In again.' };
+  }
   const sessionExpiresAt = (params.get('sessionExpiresAt') ?? '').trim() || undefined;
   const ttlRaw = (params.get('sessionTtlHours') ?? '').trim();
   const sessionTtlHours = ttlRaw ? Number(ttlRaw) : undefined;
@@ -144,6 +152,9 @@ export function parseEnrollUri(uri: vscode.Uri): EnrollPayload | { error: string
   }
   if (!supabaseUrl) {
     return { error: 'Sign-in callback was missing the Supabase URL.' };
+  }
+  if (!isTrustedSupabaseUrl(supabaseUrl)) {
+    return { error: 'Sign-in callback pointed to an untrusted Supabase host. Sign-in was refused.' };
   }
 
   return {
@@ -205,10 +216,6 @@ export async function shouldForceResignIn(
     return false;
   }
 
-  const currentPath = context.extensionUri.fsPath;
-  const storedPath = context.globalState.get<string>(EXTENSION_PATH_KEY);
-  const pathChanged = Boolean(storedPath && storedPath !== currentPath);
-
   let markerMissing = false;
   const markerUri = vscode.Uri.joinPath(context.globalStorageUri, INSTALL_MARKER_FILE);
   try {
@@ -219,7 +226,9 @@ export async function shouldForceResignIn(
 
   await rememberInstall(context);
 
-  return pathChanged || markerMissing;
+  // Only force Sign In when globalStorage was wiped (uninstall + reinstall).
+  // Updating the VSIX changes extensionUri.fsPath (versioned folder) while keeping globalStorage.
+  return markerMissing;
 }
 
 async function rememberInstall(context: vscode.ExtensionContext): Promise<void> {

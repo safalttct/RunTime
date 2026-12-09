@@ -1,20 +1,22 @@
-import type { ActivityEvent } from '@runtime/tracking-core';
+import { isTrustedSupabaseUrl, type ActivityEvent } from '@runtime/tracking-core';
 import {
   ensureProjectByName,
   fetchProjects,
   isDeviceAuthError,
   pairComplete,
 } from './lib/api';
-import type {
-  BackgroundMessage,
-  BackgroundStateResponse,
-  ExternalEnrollMessage,
+import {
+  PENDING_ENROLL_STATE_KEY,
+  type BackgroundMessage,
+  type BackgroundStateResponse,
+  type ExternalEnrollMessage,
 } from './lib/messages';
 import { enqueueEvents, flushQueue, getQueueDepth, getSyncState, scheduleFlush } from './lib/queue';
 import {
   clearDeviceSession,
   clearExpiredDeviceSession,
   deviceSessionTimestamps,
+  pauseDeviceSession,
   patchStorage,
   readStorage,
   updateSessions,
@@ -342,7 +344,7 @@ async function refreshProjectsCache(): Promise<void> {
     await patchStorage({ projects });
   } catch (err) {
     if (isDeviceAuthError(err)) {
-      await clearDeviceSession();
+      await pauseDeviceSession();
       return;
     }
     // Keep cached list if refresh fails for other reasons.
@@ -481,7 +483,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
           created = await ensureProjectByName(storage.supabaseUrl, storage.deviceToken, name);
         } catch (err) {
           if (isDeviceAuthError(err)) {
-            await clearDeviceSession();
+            await pauseDeviceSession();
             sendResponse({ ok: false, error: 'Session expired. Sign in again.' });
             break;
           }
@@ -618,9 +620,24 @@ chrome.runtime.onMessageExternal.addListener((message, _sender, sendResponse) =>
     sendResponse({ ok: false, error: 'Missing enroll payload.' });
     return false;
   }
+  if (!isTrustedSupabaseUrl(enroll.supabaseUrl)) {
+    sendResponse({ ok: false, error: 'Refused: untrusted Supabase host.' });
+    return false;
+  }
 
   void (async () => {
     try {
+      // Single-use: accept only the sign-in this extension started, and consume it.
+      const { [PENDING_ENROLL_STATE_KEY]: pending } = await chrome.storage.local.get(PENDING_ENROLL_STATE_KEY);
+      if (!pending || !enroll.state || enroll.state !== pending) {
+        sendResponse({
+          ok: false,
+          error: 'Sign-in was not started from this browser. Click Sign in on the Meet popup again.',
+        });
+        return;
+      }
+      await chrome.storage.local.remove(PENDING_ENROLL_STATE_KEY);
+
       let projects = enroll.projects ?? [];
       try {
         projects = await fetchProjects(enroll.supabaseUrl, enroll.deviceToken);

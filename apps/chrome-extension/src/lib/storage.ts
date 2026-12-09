@@ -123,44 +123,27 @@ export async function updateSessions<T>(
   return run;
 }
 
-/** Clears device auth when the absolute session TTL has elapsed. */
+/** Device sessions do not expire on a client timer; only sign-out, uninstall, or server 401 clears them. */
 export async function clearExpiredDeviceSession(
   storage?: RuntimeStorage,
 ): Promise<{ storage: RuntimeStorage; expired: boolean }> {
   const current = storage ?? (await readStorage());
-  if (!current.deviceToken) {
-    return { storage: current, expired: false };
-  }
-
-  const expiresAt = current.sessionExpiresAt
-    ? Date.parse(current.sessionExpiresAt)
-    : current.enrolledAt
-      ? Date.parse(current.enrolledAt) + DEVICE_SESSION_TTL_MS
-      : NaN;
-
-  if (!Number.isFinite(expiresAt)) {
-    // Match editor: missing timestamps require Sign In again (no silent TTL grant).
-    const next = await patchStorage({
-      deviceToken: undefined,
-      enrolledAt: undefined,
-      sessionExpiresAt: undefined,
-      projects: [],
-      sessions: {},
-      eventQueue: [],
-      syncError: undefined,
-    });
-    return { storage: next, expired: true };
-  }
-
-  if (Date.now() < expiresAt) {
-    return { storage: current, expired: false };
-  }
-
-  const next = await clearDeviceSession();
-  return { storage: next, expired: true };
+  return { storage: current, expired: false };
 }
 
-/** Clears local device auth (used on disconnect, install, and revoked-token 401). */
+/**
+ * Drops the device token but keeps the offline queue, so queued activity survives a revoked
+ * token and uploads resume after the same account signs in again.
+ */
+export async function pauseDeviceSession(): Promise<RuntimeStorage> {
+  return patchStorage({
+    deviceToken: undefined,
+    enrolledAt: undefined,
+    sessionExpiresAt: undefined,
+  });
+}
+
+/** Clears local device auth and the queue (used on disconnect and fresh install). */
 export async function clearDeviceSession(): Promise<RuntimeStorage> {
   return patchStorage({
     deviceToken: undefined,

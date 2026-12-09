@@ -41,193 +41,293 @@
 <ng-template #aboutContent>
   <app-page-header
     eyebrow="About RunTime"
-    title="Time tracking that stays out of your way"
-    description="Built for personal use, then opened up for colleagues — passive coding and meeting visibility without manual timers."
+    title="Time tracking without timers"
+    description="Built for personal use, then opened up for colleagues — passive coding and meeting visibility in one portal."
   >
     @if (auth.user()) {
       <a [routerLink]="setupPath()" appButton variant="secondary" class="w-full sm:w-auto">
-        Setup &amp; Downloads
+        Plugins
         <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
       </a>
     }
   </app-page-header>
 
-  <!-- Origin story hero -->
+  <!-- Live running diagram -->
   <app-glass-card tier="elevated" padding="lg">
-    <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
-      <div class="flex flex-col gap-4 lg:col-span-8">
-        <span
-          class="inline-flex w-fit items-center gap-2 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-xs font-medium text-accent-text"
-        >
-          <svg lucideSparkles [size]="14" class="shrink-0"></svg>
-          The idea behind RunTime
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-4">
+      <div>
+        <h2 class="font-heading text-lg font-medium text-foreground">How it works</h2>
+        <p class="text-sm text-muted">Extensions stream lightweight heartbeats straight into your workspace.</p>
+      </div>
+      <span
+        class="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-xs font-medium text-accent-text"
+      >
+        <span class="relative flex size-2">
+          <span class="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-75"></span>
+          <span class="relative inline-flex size-2 rounded-full bg-accent"></span>
         </span>
-        <h2 class="font-heading text-2xl font-medium tracking-tight text-foreground sm:text-3xl">
-          Started as a personal tool to answer one question: where did my week go?
-        </h2>
-        <p class="text-sm leading-relaxed text-muted sm:text-base">
-          Most time trackers ask you to remember to start and stop a clock every time you switch tasks.
-          RunTime takes the opposite approach: it quietly listens to your editor and Google Meet sessions,
-          groups activity by project automatically, and turns it into clean daily, weekly, and monthly reports.
-        </p>
-        <p class="text-sm leading-relaxed text-muted sm:text-base">
-          It began as a lightweight utility built for personal use — and once colleagues saw how effortless
-          it was to review their own coding and meeting balance, it was opened up into a shared workspace
-          for the team.
-        </p>
-      </div>
+        Live flow
+      </span>
+    </div>
 
-      <div class="grid grid-cols-2 gap-3 lg:col-span-4 lg:grid-cols-1">
-        <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
-          <div class="flex items-center gap-2 text-accent-text">
-            <svg lucideTimer [size]="18" class="shrink-0"></svg>
-            <span class="text-xs font-medium uppercase tracking-[0.12em]">Zero timers</span>
-          </div>
-          <p class="mt-2 text-sm text-foreground">
-            Automatic heartbeats from your IDE and browser — nothing to punch in or out.
-          </p>
-        </div>
-        <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
-          <div class="flex items-center gap-2 text-accent-text">
-            <svg lucideUsersRound [size]="18" class="shrink-0"></svg>
-            <span class="text-xs font-medium uppercase tracking-[0.12em]">Solo to team</span>
-          </div>
-          <p class="mt-2 text-sm text-foreground">
-            Works for individual focus tracking and scales cleanly to shared team dashboards.
-          </p>
-        </div>
-      </div>
+    <div class="overflow-x-auto">
+      <svg
+        viewBox="0 0 880 280"
+        class="h-auto w-full min-w-[640px]"
+        role="img"
+        aria-label="Animated diagram showing IDE and Chrome extensions streaming activity heartbeats through RunTime Sync into the RunTime Portal"
+      >
+        <defs>
+          <linearGradient id="rt-flow-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.25" />
+            <stop offset="50%" stop-color="var(--accent, #ea580c)" stop-opacity="0.95" />
+            <stop offset="100%" stop-color="var(--accent, #ea580c)" stop-opacity="0.55" />
+          </linearGradient>
+          <filter id="rt-glow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <path id="path-ide-sync" d="M 236 80 C 308 80, 312 140, 384 140" />
+          <path id="path-chrome-sync" d="M 236 200 C 308 200, 312 140, 384 140" />
+          <path id="path-sync-portal" d="M 520 140 L 636 140" />
+        </defs>
+
+        <!-- Static base rails -->
+        <g fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="2.5" stroke-linecap="round">
+          <use href="#path-ide-sync" />
+          <use href="#path-chrome-sync" />
+          <use href="#path-sync-portal" />
+        </g>
+
+        <!-- Animated dashed flow lines -->
+        <g
+          fill="none"
+          stroke="url(#rt-flow-grad)"
+          stroke-width="2.5"
+          stroke-dasharray="7 9"
+          stroke-linecap="round"
+        >
+          <use href="#path-ide-sync">
+            <animate attributeName="stroke-dashoffset" from="32" to="0" dur="1.4s" repeatCount="indefinite" />
+          </use>
+          <use href="#path-chrome-sync">
+            <animate attributeName="stroke-dashoffset" from="32" to="0" dur="1.6s" repeatCount="indefinite" />
+          </use>
+          <use href="#path-sync-portal">
+            <animate attributeName="stroke-dashoffset" from="32" to="0" dur="1.1s" repeatCount="indefinite" />
+          </use>
+        </g>
+
+        <!-- Moving heartbeat packets -->
+        <g filter="url(#rt-glow)">
+          <circle r="4.5" fill="var(--accent, #ea580c)">
+            <animateMotion dur="2.2s" repeatCount="indefinite">
+              <mpath href="#path-ide-sync" />
+            </animateMotion>
+          </circle>
+          <circle r="3.5" fill="var(--accent, #ea580c)" opacity="0.75">
+            <animateMotion dur="2.2s" begin="1.1s" repeatCount="indefinite">
+              <mpath href="#path-ide-sync" />
+            </animateMotion>
+          </circle>
+
+          <circle r="4.5" fill="var(--accent, #ea580c)">
+            <animateMotion dur="2.6s" begin="0.4s" repeatCount="indefinite">
+              <mpath href="#path-chrome-sync" />
+            </animateMotion>
+          </circle>
+          <circle r="3.5" fill="var(--accent, #ea580c)" opacity="0.75">
+            <animateMotion dur="2.6s" begin="1.7s" repeatCount="indefinite">
+              <mpath href="#path-chrome-sync" />
+            </animateMotion>
+          </circle>
+
+          <circle r="5" fill="var(--accent, #ea580c)">
+            <animateMotion dur="1.5s" repeatCount="indefinite">
+              <mpath href="#path-sync-portal" />
+            </animateMotion>
+          </circle>
+          <circle r="3.5" fill="var(--accent, #ea580c)" opacity="0.75">
+            <animateMotion dur="1.5s" begin="0.75s" repeatCount="indefinite">
+              <mpath href="#path-sync-portal" />
+            </animateMotion>
+          </circle>
+        </g>
+
+        <!-- Flow labels -->
+        <g class="fill-muted text-[10px] font-medium" text-anchor="middle">
+          <text x="308" y="68">coding heartbeats</text>
+          <text x="308" y="218">meet sessions</text>
+          <text x="578" y="126">live metrics</text>
+        </g>
+
+        <!-- Node 1: IDE Extension -->
+        <g transform="translate(16, 36)">
+          <rect
+            width="220"
+            height="88"
+            rx="18"
+            class="fill-foreground/[0.04] stroke-glass-line"
+            stroke-width="1.2"
+          />
+          <rect x="14" y="22" width="34" height="34" rx="10" class="fill-foreground/[0.06]" />
+          <image href="/images/vscode-logo.png" x="20" y="28" width="22" height="22" />
+          <rect x="54" y="22" width="34" height="34" rx="10" class="fill-foreground/[0.06]" />
+          <image href="/images/cursor-logo.png" x="60" y="28" width="22" height="22" />
+          <text x="100" y="38" class="fill-foreground text-[13px] font-medium">IDE Extension</text>
+          <text x="100" y="55" class="fill-muted text-[11px]">VS Code &amp; Cursor</text>
+          <text x="16" y="74" class="fill-muted text-[10px]">Active files · Git repo · Language</text>
+        </g>
+
+        <!-- Node 2: Chrome Extension -->
+        <g transform="translate(16, 156)">
+          <rect
+            width="220"
+            height="88"
+            rx="18"
+            class="fill-foreground/[0.04] stroke-glass-line"
+            stroke-width="1.2"
+          />
+          <rect x="14" y="22" width="38" height="38" rx="10" class="fill-foreground/[0.06]" />
+          <image href="/images/chrome-logo.png" x="21" y="29" width="24" height="24" />
+          <text x="64" y="39" class="fill-foreground text-[13px] font-medium">Chrome Extension</text>
+          <text x="64" y="56" class="fill-muted text-[11px]">Google Meet</text>
+          <text x="16" y="74" class="fill-muted text-[10px]">Auto-detects active meetings</text>
+        </g>
+
+        <!-- Node 3: RunTime Sync Hub -->
+        <g transform="translate(384, 88)">
+          <rect
+            width="136"
+            height="104"
+            rx="22"
+            fill="var(--accent, #ea580c)"
+            fill-opacity="0.12"
+            stroke="var(--accent, #ea580c)"
+            stroke-opacity="0.45"
+            stroke-width="1.5"
+          />
+          <circle cx="68" cy="34" r="14" fill="var(--accent, #ea580c)" fill-opacity="0.22">
+            <animate attributeName="r" values="12;16;12" dur="2.4s" repeatCount="indefinite" />
+            <animate attributeName="fill-opacity" values="0.28;0.1;0.28" dur="2.4s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="68" cy="34" r="6" fill="var(--accent, #ea580c)" />
+          <text x="68" y="68" text-anchor="middle" class="fill-foreground text-[13px] font-semibold">
+            RunTime Sync
+          </text>
+          <text x="68" y="85" text-anchor="middle" class="fill-muted text-[10.5px]">
+            Paired token · Project map
+          </text>
+        </g>
+
+        <!-- Node 4: RunTime Portal -->
+        <g transform="translate(636, 56)">
+          <rect
+            width="228"
+            height="168"
+            rx="20"
+            class="fill-foreground/[0.04] stroke-glass-line"
+            stroke-width="1.2"
+          />
+          <text x="20" y="34" class="fill-foreground text-[14px] font-semibold">RunTime Portal</text>
+          <text x="20" y="51" class="fill-muted text-[11px]">Real-time workspace</text>
+
+          <!-- Mini animated bars -->
+          <rect x="20" y="72" width="188" height="22" rx="7" class="fill-foreground/[0.04]" />
+          <rect x="26" y="78" width="96" height="10" rx="5" fill="var(--accent, #ea580c)" fill-opacity="0.85">
+            <animate attributeName="width" values="84;122;84" dur="3.6s" repeatCount="indefinite" />
+          </rect>
+          <text x="198" y="87" text-anchor="end" class="fill-muted text-[10px]">Timeline</text>
+
+          <rect x="20" y="102" width="188" height="22" rx="7" class="fill-foreground/[0.04]" />
+          <rect x="26" y="108" width="118" height="10" rx="5" fill="var(--accent, #ea580c)" fill-opacity="0.55">
+            <animate attributeName="width" values="112;76;112" dur="4.2s" repeatCount="indefinite" />
+          </rect>
+          <text x="198" y="117" text-anchor="end" class="fill-muted text-[10px]">Projects</text>
+
+          <rect x="20" y="132" width="188" height="22" rx="7" class="fill-foreground/[0.04]" />
+          <rect x="26" y="138" width="68" height="10" rx="5" fill="var(--accent, #ea580c)" fill-opacity="0.35">
+            <animate attributeName="width" values="64;104;64" dur="3.9s" repeatCount="indefinite" />
+          </rect>
+          <text x="198" y="147" text-anchor="end" class="fill-muted text-[10px]">Reports</text>
+        </g>
+      </svg>
     </div>
   </app-glass-card>
 
-  <!-- How it works -->
-  <section class="grid gap-4 md:grid-cols-3" aria-label="How RunTime works">
-    <app-glass-card padding="md" class="block h-full">
-      <div class="flex h-full flex-col gap-3">
-        <span
-          class="flex size-10 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent-text"
-        >
-          <svg lucideCode [size]="20" class="shrink-0"></svg>
-        </span>
-        <h3 class="font-heading text-lg font-medium text-foreground">IDE extension</h3>
-        <p class="text-sm leading-relaxed text-muted">
-          Runs quietly inside VS Code and Cursor, detecting active coding time, languages, and Git
-          repositories so your work maps straight to the right project.
-        </p>
-      </div>
-    </app-glass-card>
-
-    <app-glass-card padding="md" class="block h-full">
-      <div class="flex h-full flex-col gap-3">
-        <span
-          class="flex size-10 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent-text"
-        >
-          <svg lucideVideo [size]="20" class="shrink-0"></svg>
-        </span>
-        <h3 class="font-heading text-lg font-medium text-foreground">Meeting awareness</h3>
-        <p class="text-sm leading-relaxed text-muted">
-          The Chrome extension captures Google Meet sessions automatically, keeping collaboration time
-          visible alongside deep coding hours.
-        </p>
-      </div>
-    </app-glass-card>
-
-    <app-glass-card padding="md" class="block h-full">
-      <div class="flex h-full flex-col gap-3">
-        <span
-          class="flex size-10 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent-text"
-        >
-          <svg lucideChartColumn [size]="20" class="shrink-0"></svg>
-        </span>
-        <h3 class="font-heading text-lg font-medium text-foreground">Actionable reports</h3>
-        <p class="text-sm leading-relaxed text-muted">
-          Filter by day, week, month, year, or custom date range, triage unassigned time, and export
-          clean Excel or PDF summaries in one click.
-        </p>
-      </div>
-    </app-glass-card>
-  </section>
-
-  <!-- Principles + Creator -->
+  <!-- Short summary + Creator -->
   <div class="grid gap-6 lg:grid-cols-12">
-    <app-section-card
-      class="lg:col-span-7"
-      title="Design principles"
-      description="What guides every feature in RunTime."
-    >
-      <ul class="flex flex-col gap-4">
-        <li class="flex items-start gap-3">
-          <span
-            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-glass-line bg-foreground/[0.04] text-accent-text"
-          >
-            <svg lucideShieldCheck [size]="16" class="shrink-0"></svg>
-          </span>
-          <div>
-            <p class="text-sm font-medium text-foreground">Clarity over surveillance</p>
-            <p class="mt-0.5 text-sm text-muted">
-              No screenshots, no webcam checks, no keystroke logging — just project-level durations and
-              activity summaries.
-            </p>
-          </div>
-        </li>
-        <li class="flex items-start gap-3">
-          <span
-            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-glass-line bg-foreground/[0.04] text-accent-text"
-          >
-            <svg lucideHeartHandshake [size]="16" class="shrink-0"></svg>
-          </span>
-          <div>
-            <p class="text-sm font-medium text-foreground">Built for real workflows</p>
-            <p class="mt-0.5 text-sm text-muted">
-              Shaped by day-to-day engineering work: repo aliases, paired devices you can revoke anytime,
-              and fast keyboard-friendly views.
-            </p>
-          </div>
-        </li>
-      </ul>
-    </app-section-card>
+    <app-glass-card padding="lg" class="block h-full lg:col-span-7">
+      <div class="flex h-full flex-col justify-between gap-5">
+        <div class="flex flex-col gap-3">
+          <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">The idea</p>
+          <h2 class="font-heading text-xl font-medium text-foreground">
+            Honest visibility, zero manual timers
+          </h2>
+          <p class="text-sm leading-relaxed text-muted">
+            RunTime started as a small personal utility to see where coding and meeting hours actually
+            went each week — then grew into a shared workspace for colleagues.
+          </p>
+        </div>
 
-    <!-- Creator spotlight -->
+        <div class="flex flex-wrap gap-2 border-t border-glass-line pt-4">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full border border-glass-line bg-foreground/[0.03] px-3 py-1 text-xs text-muted"
+          >
+            <svg lucideShieldCheck [size]="13" class="text-accent-text"></svg>
+            No screenshots or keystrokes
+          </span>
+          <span
+            class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.03] px-3 py-1 text-xs text-muted"
+          >
+            Automatic project mapping
+          </span>
+          <span
+            class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.03] px-3 py-1 text-xs text-muted"
+          >
+            Excel &amp; PDF exports
+          </span>
+        </div>
+      </div>
+    </app-glass-card>
+
     <app-glass-card tier="elevated" padding="lg" class="block h-full lg:col-span-5">
-      <div class="flex h-full flex-col justify-between gap-6">
-        <div class="flex flex-col gap-4">
+      <div class="flex h-full flex-col justify-between gap-5">
+        <div class="flex flex-col gap-3">
           <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Creator</p>
-          <div class="flex items-center gap-4">
+          <div class="flex items-center gap-3.5">
             <div
-              class="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-accent/35 bg-accent-strong font-heading text-lg font-semibold text-white shadow-glass-accent"
+              class="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-accent/35 bg-accent-strong font-heading text-base font-semibold text-white shadow-glass-accent"
               aria-hidden="true"
             >
               SN
             </div>
             <div class="min-w-0">
-              <h3 class="truncate font-heading text-xl font-medium text-foreground">Safal Naushad</h3>
-              <p class="text-sm text-muted">Creator &amp; Maintainer</p>
+              <h3 class="truncate font-heading text-lg font-medium text-foreground">Safal Naushad</h3>
+              <p class="text-xs text-muted">Creator &amp; Maintainer</p>
             </div>
           </div>
-          <p class="text-sm leading-relaxed text-muted">
-            Built RunTime for personal use to keep an honest, effortless log of coding and meeting hours,
-            then opened it up for colleagues to use together.
-          </p>
         </div>
 
-        <div class="flex flex-col gap-3 border-t border-glass-line pt-4">
-          <a
-            href="https://github.com/SafalNaushad"
-            target="_blank"
-            rel="noopener noreferrer"
-            appButton
-            variant="primary"
-            class="w-full justify-center"
-          >
-            <svg viewBox="0 0 24 24" fill="currentColor" class="size-4 shrink-0" aria-hidden="true">
-              <path
-                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
-              />
-            </svg>
-            github.com/SafalNaushad
-            <svg lucideExternalLink [size]="15" class="shrink-0"></svg>
-          </a>
-        </div>
+        <a
+          href="https://github.com/SafalNaushad"
+          target="_blank"
+          rel="noopener noreferrer"
+          appButton
+          variant="primary"
+          class="w-full justify-center"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" class="size-4 shrink-0" aria-hidden="true">
+            <path
+              d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+            />
+          </svg>
+          github.com/SafalNaushad
+          <svg lucideExternalLink [size]="15" class="shrink-0"></svg>
+        </a>
       </div>
     </app-glass-card>
   </div>

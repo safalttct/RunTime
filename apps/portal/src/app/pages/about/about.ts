@@ -3,22 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
-  LucideChartColumn,
-  LucideCode,
   LucideExternalLink,
-  LucideHeartHandshake,
   LucideShieldCheck,
-  LucideSparkles,
-  LucideTimer,
-  LucideUsersRound,
-  LucideVideo,
 } from '@lucide/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { BrandLogo } from '../../shared/ui/brand-logo';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { GlassCard } from '../../shared/ui/glass-card';
 import { PageHeader } from '../../shared/ui/page-header';
-import { SectionCard } from '../../shared/ui/section-card';
 import { ThemeToggle } from '../../shared/ui/theme-toggle';
 
 @Component({
@@ -31,18 +23,10 @@ import { ThemeToggle } from '../../shared/ui/theme-toggle';
     ButtonDirective,
     GlassCard,
     PageHeader,
-    SectionCard,
     ThemeToggle,
     LucideArrowRight,
-    LucideChartColumn,
-    LucideCode,
     LucideExternalLink,
-    LucideHeartHandshake,
     LucideShieldCheck,
-    LucideSparkles,
-    LucideTimer,
-    LucideUsersRound,
-    LucideVideo,
   ],
   templateUrl: './about.html',
 })

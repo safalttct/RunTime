@@ -45,6 +45,7 @@ import {
   SkeletonDonut,
   SkeletonShareList,
 } from '../../shared/ui/skeleton-patterns';
+import { ActivityOverviewHero, formatShortOrdinalDate } from '../../shared/ui/activity-overview-hero';
 import { Avatar } from '../../shared/ui/avatar';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
@@ -77,6 +78,7 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
   imports: [
     NgTemplateOutlet,
     RouterLink,
+    ActivityOverviewHero,
     Avatar,
     ButtonDirective,
     DateRangePicker,
@@ -122,7 +124,46 @@ export class AdminHomePage implements OnInit, OnDestroy {
     { value: 'combined', label: 'Combined' },
   ];
 
-  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('week'));
+  protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('last7'));
+
+  protected readonly overviewStats = computed(() => [
+    { label: 'Team coding', value: this.codingValue(), hint: 'Editor activity' },
+    { label: 'Active members', value: this.activeMembersValue(), hint: 'with tracked time' },
+    { label: 'Active projects', value: this.activeProjectCount().toString(), hint: 'in this period' },
+    { label: 'Average / member', value: this.averageValue(), hint: 'combined' },
+  ]);
+
+  protected readonly heroStats = computed(() => {
+    const p = this.period();
+    const w = this.week();
+    const totalSeconds = p?.combinedSeconds ?? 0;
+    const todayYmd = ymdInReportZone(new Date());
+    const weekByDate = totalsByDate(w?.timeline ?? []);
+    const todaySeconds = weekByDate.get(todayYmd)?.combined ?? 0;
+
+    const periodByDate = totalsByDate(p?.timeline ?? []);
+    let activeDays = 0;
+    let bestYmd: string | null = null;
+    let bestSeconds = 0;
+    for (const [ymd, totals] of periodByDate) {
+      if (totals.combined > 0) {
+        activeDays += 1;
+        if (totals.combined > bestSeconds) {
+          bestSeconds = totals.combined;
+          bestYmd = ymd;
+        }
+      }
+    }
+    const avgSeconds = activeDays > 0 ? Math.round(totalSeconds / activeDays) : 0;
+
+    return {
+      totalValue: formatDuration(totalSeconds),
+      currentDayValue: formatDuration(todaySeconds),
+      dailyAverageValue: formatDuration(avgSeconds),
+      activeDaysHint: activeDays > 0 ? `over ${activeDays} ${activeDays === 1 ? 'day' : 'days'}` : 'no active days',
+      mostActiveValue: bestYmd ? formatShortOrdinalDate(bestYmd) : '—',
+    };
+  });
   protected readonly metric = signal<ChartMetric>('combined');
   protected readonly periodBusy = signal(true);
   protected readonly supplementaryBusy = signal(true);
@@ -219,6 +260,7 @@ export class AdminHomePage implements OnInit, OnDestroy {
     const contributors = new Map((this.period()?.contributors ?? []).map((c) => [c.userId, c]));
     return this.memberList
       .items()
+      .filter((member) => member.role !== 'admin')
       .map((member) => {
         const contributor = contributors.get(member.userId);
         return {

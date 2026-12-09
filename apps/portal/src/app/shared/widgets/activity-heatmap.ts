@@ -23,34 +23,37 @@ const LEVEL_CLASS: Record<HeatCell['level'], string> = {
 
 const ROW_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 
-/** Contribution-style grid: one column per week, rows Monday to Sunday. */
+/**
+ * Contribution-style grid: one column per week, rows Monday to Sunday.
+ * Fills the height and width of its parent so it lines up with sibling cards.
+ */
 @Component({
   selector: 'app-activity-heatmap',
-  host: { class: 'block' },
+  host: { class: 'block h-full' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (days().length > 0) {
-      <div class="flex flex-col gap-4">
-        <div class="flex items-start gap-2 overflow-x-auto pb-1">
-          <div class="grid grid-rows-7 gap-1 pt-px text-[11px] leading-none text-muted" aria-hidden="true">
+      <div class="flex h-full min-h-0 flex-col gap-4">
+        <div class="flex min-h-[9rem] flex-1 items-stretch gap-3">
+          <div class="grid grid-rows-7 gap-1.5 text-[11px] leading-none text-muted" aria-hidden="true">
             @for (label of rowLabels; track $index) {
-              <span class="flex h-3.5 items-center sm:h-4">{{ label }}</span>
+              <span class="flex items-center">{{ label }}</span>
             }
           </div>
           <div
             role="img"
             [attr.aria-label]="summary()"
-            class="grid grid-flow-col grid-rows-7 gap-1"
+            class="grid min-w-0 flex-1 grid-flow-col auto-cols-fr grid-rows-7 gap-1.5"
           >
             @for (cell of cells(); track $index) {
               @if (cell) {
                 <span
-                  class="size-3.5 rounded-[5px] sm:size-4"
+                  class="h-full min-h-3 w-full rounded-[6px]"
                   [class]="levelClass(cell.level)"
                   [attr.title]="cell.title"
                 ></span>
               } @else {
-                <span class="size-3.5 sm:size-4" aria-hidden="true"></span>
+                <span class="h-full min-h-3 w-full" aria-hidden="true"></span>
               }
             }
           </div>

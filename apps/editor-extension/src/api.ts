@@ -31,6 +31,27 @@ export class DeviceAuthError extends Error {
   }
 }
 
+/** Non-auth HTTP failure from ingest. 4xx validation errors are permanent for that event. */
+export class IngestHttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'IngestHttpError';
+    this.status = status;
+  }
+}
+
+/** Client-side validation (4xx except auth and rate limits) — retrying the same payload cannot succeed. */
+export function isPermanentIngestRejection(err: unknown): boolean {
+  if (isDeviceAuthError(err)) {
+    return false;
+  }
+  if (!(err instanceof IngestHttpError)) {
+    return false;
+  }
+  return err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429;
+}
+
 export function isDeviceAuthError(err: unknown): err is DeviceAuthError {
   return err instanceof DeviceAuthError ||
     (typeof err === 'object' &&
@@ -84,7 +105,7 @@ export async function ingestEvents(
     if (res.status === 401 || res.status === 403) {
       throw new DeviceAuthError(res.status, text || 'Device token rejected.');
     }
-    throw new Error(text || `Ingest failed (${res.status})`);
+    throw new IngestHttpError(res.status, text || `Ingest failed (${res.status})`);
   }
   const data = (await res.json()) as {
     ackedIds?: string[];
@@ -138,9 +159,15 @@ export async function fetchProjects(
   return data.projects ?? [];
 }
 
+export interface TodaySummaryProject {
+  projectId: string | null;
+  codingSeconds: number;
+}
+
 export interface TodaySummary {
   date: string;
   codingSeconds: number;
+  projects?: TodaySummaryProject[];
 }
 
 /** Today's editor coding seconds (Asia/Kolkata day) for this device's user. */
@@ -166,7 +193,23 @@ export async function fetchTodaySummary(
     if (typeof data.date !== 'string' || typeof data.codingSeconds !== 'number') {
       return { ok: false, unauthorized: false };
     }
-    return { ok: true, summary: { date: data.date, codingSeconds: data.codingSeconds } };
+    const projects = Array.isArray(data.projects)
+      ? data.projects
+          .filter(
+            (row): row is TodaySummaryProject =>
+              row !== null &&
+              typeof row === 'object' &&
+              typeof (row as TodaySummaryProject).codingSeconds === 'number',
+          )
+          .map((row) => ({
+            projectId: typeof row.projectId === 'string' ? row.projectId : null,
+            codingSeconds: Math.max(0, Math.floor(row.codingSeconds)),
+          }))
+      : undefined;
+    return {
+      ok: true,
+      summary: { date: data.date, codingSeconds: data.codingSeconds, projects },
+    };
   } catch {
     return { ok: false, unauthorized: false };
   }

@@ -26,6 +26,24 @@ export class DeviceAuthError extends Error {
   }
 }
 
+/** Non-auth HTTP failure from ingest. 4xx validation errors are permanent for that event. */
+export class IngestHttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'IngestHttpError';
+    this.status = status;
+  }
+}
+
+/** Client-side validation (4xx except auth, timeout, and rate limit) — retrying the same payload cannot succeed. */
+export function isPermanentIngestRejection(err: unknown): boolean {
+  if (isDeviceAuthError(err) || !(err instanceof IngestHttpError)) {
+    return false;
+  }
+  return err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429;
+}
+
 export function isDeviceAuthError(err: unknown): err is DeviceAuthError {
   return (
     err instanceof DeviceAuthError ||
@@ -88,7 +106,7 @@ export async function ingestEvents(
     if (res.status === 401 || res.status === 403) {
       throw new DeviceAuthError(res.status, text || 'Device token rejected.');
     }
-    throw new Error(text || `Ingest failed (${res.status})`);
+    throw new IngestHttpError(res.status, text || `Ingest failed (${res.status})`);
   }
   const data = (await res.json()) as {
     ackedIds?: string[];

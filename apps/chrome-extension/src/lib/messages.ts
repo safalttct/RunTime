@@ -13,8 +13,13 @@ export type BackgroundMessage =
   | { type: 'MANUAL_STOP'; sessionId?: string }
   | { type: 'FLUSH' };
 
+/** chrome.storage.local key holding the one-time sign-in nonce for the open portal tab. */
+export const PENDING_ENROLL_STATE_KEY = 'pendingEnrollState';
+
 export type ExternalEnrollMessage = {
   type: 'RUNTIME_ENROLL';
+  /** Must equal the nonce the popup stored when sign-in started. */
+  state?: string;
   supabaseUrl: string;
   deviceToken: string;
   projects?: { id: string; name: string }[];

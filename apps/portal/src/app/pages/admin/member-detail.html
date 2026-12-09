@@ -12,7 +12,7 @@
     <p class="text-sm text-muted">Last activity: {{ relative(lastActivity()) }}</p>
   </div>
 
-  <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+  <app-date-range-picker align="start" [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
 
   @if (error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">

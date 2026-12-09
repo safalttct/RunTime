@@ -2,15 +2,12 @@ import * as vscode from 'vscode';
 import {
   DEVICE_TOKEN_KEY,
   PENDING_SIGNIN_STATE_KEY,
-  SESSION_ENROLLED_AT_KEY,
-  SESSION_EXPIRES_AT_KEY,
   applyDeviceSession,
   buildSignInUrl,
   clearDeviceSession,
   deviceLabel,
   getPortalUrl,
   getSupabaseUrl,
-  isSessionExpired,
   parseEnrollUri,
   shouldForceResignIn,
 } from './auth';
@@ -54,22 +51,6 @@ async function ensureActiveSession(): Promise<boolean> {
     return false;
   }
 
-  const enrolledAt = globalState.get<string>(SESSION_ENROLLED_AT_KEY);
-  const expiresAt = globalState.get<string>(SESSION_EXPIRES_AT_KEY);
-  if (isSessionExpired(enrolledAt, expiresAt)) {
-    await clearDeviceSession(secrets, globalState);
-    cachedDeviceToken = undefined;
-    statusBar?.setSignedIn(false);
-    void vscode.window
-      .showWarningMessage('Runtime session expired. Sign in again to reconnect.', 'Sign in')
-      .then((choice) => {
-        if (choice === 'Sign in') {
-          void vscode.commands.executeCommand('runtime.signIn');
-        }
-      });
-    return false;
-  }
-
   cachedDeviceToken = token;
   statusBar?.setSignedIn(true);
   return true;
@@ -92,7 +73,14 @@ async function hydrateTodayFromApi(): Promise<void> {
     return;
   }
   codingTimer.applyServerToday(result.summary.codingSeconds, result.summary.date);
-  statusBar?.setTimer(codingTimer.currentSeconds(), codingTimer.active);
+  if (result.summary.projects) {
+    statusBar?.setProjectBreakdown(result.summary.projects);
+  }
+  statusBar?.setTimer(
+    codingTimer.currentSeconds(),
+    codingTimer.active,
+    codingTimer.liveElapsedSeconds(),
+  );
 }
 
 async function handleUnauthorizedDevice(message: string): Promise<void> {
@@ -212,7 +200,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   codingTimer = new CodingTimer(context.globalState);
   statusBar = new StatusBarController(queue);
   codingTimer.setOnChange((seconds, active) => {
-    statusBar?.setTimer(seconds, active);
+    statusBar?.setTimer(seconds, active, codingTimer?.liveElapsedSeconds() ?? 0);
   });
   collector = new ActivityCollector(queue, resolver, codingTimer, (project) => {
     statusBar?.setProject(project);
@@ -220,7 +208,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   await queue.load();
   statusBar.show();
-  statusBar.setTimer(codingTimer.currentSeconds(), codingTimer.active);
+  statusBar.setTimer(
+    codingTimer.currentSeconds(),
+    codingTimer.active,
+    codingTimer.liveElapsedSeconds(),
+  );
   statusBar.setProject(collector.project);
   collector.start();
 
@@ -395,8 +387,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         return;
       }
 
+      // Single-use, bound to the sign-in this editor started. Replays and stale tabs are refused.
       const pending = context.globalState.get<string>(PENDING_SIGNIN_STATE_KEY);
-      if (pending && parsed.state && pending !== parsed.state) {
+      if (!pending) {
+        void vscode.window.showWarningMessage(
+          'Runtime ignored a sign-in callback that was not requested from this editor. Use Runtime: Sign In to start again.',
+        );
+        return;
+      }
+      if (pending !== parsed.state) {
         // Stale tab from an earlier Sign In click — ignore quietly.
         return;
       }

@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-6 lg:gap-8">
+<div class="flex flex-col gap-4 lg:gap-5">
   <app-page-header
     eyebrow="Team · Asia/Kolkata"
     title="Team reports"
@@ -13,49 +13,60 @@
   </app-page-header>
 
   @if (error(); as message) {
-    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-2.5 text-sm text-danger">
       {{ message }}
     </p>
   }
 
   @if (assignSuccess(); as successMsg) {
-    <p role="status" class="rounded-2xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-success">
+    <p role="status" class="rounded-2xl border border-success/40 bg-success/10 px-4 py-2.5 text-sm text-success">
       {{ successMsg }}
     </p>
   }
 
-  <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+  <app-daily-timeline-card
+    [ownerUserId]="filters.memberUserId || undefined"
+    [source]="filters.source"
+    [projectId]="filters.projectId || undefined"
+  />
 
-  <app-section-card title="Filters" description="Changing a filter reloads the report.">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="adminMember" class="text-sm font-medium text-foreground">Member</label>
-        <select id="adminMember" appField [(ngModel)]="filters.memberUserId" (ngModelChange)="load()">
-          <option value="">All members</option>
-          @for (member of members(); track member.userId) {
-            <option [value]="member.userId">{{ member.displayName || 'Unnamed member' }}</option>
-          }
-        </select>
-      </div>
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="adminType" class="text-sm font-medium text-foreground">Type</label>
-        <select id="adminType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
-          <option value="all">All</option>
-          <option value="editor">Coding</option>
-          <option value="meet">Meetings</option>
-        </select>
-      </div>
-      <div class="flex min-w-0 flex-col gap-2">
-        <label for="adminProject" class="text-sm font-medium text-foreground">Project</label>
-        <select id="adminProject" appField [(ngModel)]="filters.projectId" (ngModelChange)="load()">
-          <option [ngValue]="undefined">All projects</option>
-          @for (project of projects(); track project.id) {
-            <option [value]="project.id">{{ project.name }}</option>
-          }
-        </select>
+  <!-- Single compact report filter card: date pills + filters on one row -->
+  <section
+    aria-label="Team report filters"
+    class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
+  >
+    <div class="flex flex-wrap items-center gap-3">
+      <app-date-range-picker [fullWidth]="false" [compact]="true" [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+      <div class="flex w-full flex-wrap items-center gap-3 sm:ms-auto sm:w-auto">
+        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-56">
+          <label for="adminMember" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Member</label>
+          <select id="adminMember" appField [(ngModel)]="filters.memberUserId" (ngModelChange)="load()">
+            <option value="">All members</option>
+            @for (member of members(); track member.userId) {
+              <option [value]="member.userId">{{ member.displayName || 'Unnamed member' }}</option>
+            }
+          </select>
+        </div>
+        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-44">
+          <label for="adminType" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Type</label>
+          <select id="adminType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
+            <option value="all">All</option>
+            <option value="editor">Coding</option>
+            <option value="meet">Meetings</option>
+          </select>
+        </div>
+        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-64">
+          <label for="adminProject" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Project</label>
+          <select id="adminProject" appField [(ngModel)]="filters.projectId" (ngModelChange)="load()">
+            <option [ngValue]="undefined">All projects</option>
+            @for (project of projects(); track project.id) {
+              <option [value]="project.id">{{ project.name }}</option>
+            }
+          </select>
+        </div>
       </div>
     </div>
-  </app-section-card>
+  </section>
 
   @if (busy() && !report()) {
     <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

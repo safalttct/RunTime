@@ -3,13 +3,22 @@ import { formatTimerLabel } from './codingTimer';
 import type { EventQueue } from './queue';
 import type { ResolvedProject } from './projectResolver';
 
+function projectKey(projectId: string | null | undefined): string {
+  return projectId ?? '';
+}
+
 export class StatusBarController {
   private readonly codingItem: vscode.StatusBarItem;
   private readonly projectItem: vscode.StatusBarItem;
   private readonly syncItem: vscode.StatusBarItem;
   private signedIn = false;
-  private todaySeconds = 0;
+  /** All-projects coding total for today (tooltip). */
+  private todayTotalSeconds = 0;
+  /** Settled coding seconds by project id (empty string = Unassigned). */
+  private byProject = new Map<string, number>();
+  private currentProjectKey = '';
   private timerActive = false;
+  private liveElapsed = 0;
   private lastProject: ResolvedProject | undefined;
 
   constructor(private readonly queue: EventQueue) {
@@ -44,15 +53,40 @@ export class StatusBarController {
     this.refresh();
   }
 
-  setTimer(seconds: number, active: boolean): void {
-    this.todaySeconds = Math.max(0, seconds);
+  /**
+   * @param totalSeconds today across all projects (for tooltip)
+   * @param active whether this window has a live coding session
+   * @param liveElapsed live session seconds to add onto the current project only
+   */
+  setTimer(totalSeconds: number, active: boolean, liveElapsed = 0): void {
+    // Fold the finished live slice into this project's settled total until the next API hydrate.
+    if (this.timerActive && !active && this.liveElapsed > 0) {
+      const prev = this.byProject.get(this.currentProjectKey) ?? 0;
+      this.byProject.set(this.currentProjectKey, prev + this.liveElapsed);
+    }
+    this.todayTotalSeconds = Math.max(0, totalSeconds);
     this.timerActive = active;
+    this.liveElapsed = Math.max(0, liveElapsed);
+    this.refresh();
+  }
+
+  /** Replace per-project settled totals from today-summary. */
+  setProjectBreakdown(
+    projects: readonly { projectId: string | null; codingSeconds: number }[],
+  ): void {
+    this.byProject = new Map();
+    for (const row of projects) {
+      const key = projectKey(row.projectId);
+      this.byProject.set(key, Math.max(0, Math.floor(row.codingSeconds)));
+    }
     this.refresh();
   }
 
   setProject(project: ResolvedProject): void {
     this.lastProject = project;
+    this.currentProjectKey = projectKey(project.projectId);
     this.renderProject();
+    this.refresh();
   }
 
   refresh(): void {
@@ -71,11 +105,17 @@ export class StatusBarController {
       return;
     }
 
-    const label = formatTimerLabel(this.todaySeconds, { active: this.timerActive });
+    // Always show THIS window's project today (0 if never coded here), never the all-projects total.
+    const settled = this.byProject.get(this.currentProjectKey) ?? 0;
+    const shown = settled + (this.timerActive ? this.liveElapsed : 0);
+    const label = formatTimerLabel(shown, { active: this.timerActive });
+    const allLabel = formatTimerLabel(this.todayTotalSeconds);
+    const projectName = this.lastProject?.label ?? 'Unassigned';
+
     this.codingItem.text = `$(history) ${label}`;
     this.codingItem.tooltip = this.timerActive
-      ? `Coding today · live · ${label}\nTracks this window’s project; other Cursor windows track in parallel\nClick to open RunTime in your browser`
-      : `Coding today · ${label}\nClick to open RunTime in your browser`;
+      ? `${projectName} today · live · ${label}\nAll projects today · ${allLabel}\nClick to open RunTime`
+      : `${projectName} today · ${label}\nAll projects today · ${allLabel}\nClick to open RunTime`;
     this.codingItem.command = 'runtime.openDashboard';
 
     this.renderProject();

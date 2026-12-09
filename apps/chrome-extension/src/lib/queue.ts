@@ -1,8 +1,8 @@
-import type { ActivityEvent } from '@runtime/tracking-core';
-import { ingestEvents, isDeviceAuthError } from './api';
-import { clearDeviceSession, clearExpiredDeviceSession, patchStorage, readStorage } from './storage';
+import { INGEST_BATCH_MAX, isTrustedSupabaseUrl, sendBatchWithIsolation, type ActivityEvent } from '@runtime/tracking-core';
+import { ingestEvents, isDeviceAuthError, isPermanentIngestRejection } from './api';
+import { clearExpiredDeviceSession, pauseDeviceSession, patchStorage, readStorage } from './storage';
 
-const BATCH_SIZE = 40;
+const BATCH_SIZE = Math.min(40, INGEST_BATCH_MAX);
 const MIN_FLUSH_MS = 5_000;
 
 let backoffMs = MIN_FLUSH_MS;
@@ -10,12 +10,29 @@ let flushing = false;
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'error';
 
+/**
+ * Every eventQueue read-modify-write goes through this chain. Chrome can run enqueue and
+ * flush concurrently inside the service worker, and an unserialized write would drop events.
+ */
+let queueLock: Promise<unknown> = Promise.resolve();
+function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queueLock.catch(() => undefined).then(fn);
+  queueLock = run.catch(() => undefined);
+  return run;
+}
+
+/** Persist first, then schedule upload. Duplicate ids are ignored so retries cannot double-queue. */
 export async function enqueueEvents(events: ActivityEvent[]): Promise<number> {
-  const storage = await readStorage();
-  const queue = [...(storage.eventQueue ?? []), ...events];
-  await patchStorage({ eventQueue: queue });
+  const depth = await withQueueLock(async () => {
+    const storage = await readStorage();
+    const existing = storage.eventQueue ?? [];
+    const seen = new Set(existing.map((event) => event.id));
+    const queue = [...existing, ...events.filter((event) => !seen.has(event.id))];
+    await patchStorage({ eventQueue: queue });
+    return queue.length;
+  });
   void scheduleFlush(0);
-  return queue.length;
+  return depth;
 }
 
 export async function getQueueDepth(): Promise<number> {
@@ -31,7 +48,7 @@ export async function getSyncState(): Promise<{
   const storage = await readStorage();
   const depth = storage.eventQueue?.length ?? 0;
   if (!storage.deviceToken) {
-    return { state: depth > 0 ? 'offline' : 'offline', depth };
+    return { state: 'offline', depth };
   }
   if (storage.syncError) {
     return { state: 'error', error: storage.syncError, depth };
@@ -55,34 +72,65 @@ export async function flushQueue(): Promise<void> {
   if (flushing) {
     return;
   }
-  const { storage, expired } = await clearExpiredDeviceSession();
-  if (expired) {
-    return;
-  }
-  const { supabaseUrl, deviceToken, eventQueue = [] } = storage;
-  if (!supabaseUrl || !deviceToken || eventQueue.length === 0) {
-    return;
-  }
-
   flushing = true;
-  await patchStorage({ syncError: undefined });
-
-  const batch = eventQueue.slice(0, BATCH_SIZE);
   try {
-    const acknowledged = new Set(await ingestEvents(supabaseUrl, deviceToken, batch));
-    if (acknowledged.size === 0) {
-      throw new Error('Ingest returned no acknowledgements.');
+    const { storage } = await clearExpiredDeviceSession();
+    const { supabaseUrl, deviceToken, eventQueue = [] } = storage;
+    if (!deviceToken) {
+      // Signed out or paused after a 401: keep the queue, do not upload.
+      return;
     }
-    const remaining = eventQueue.filter((e) => !acknowledged.has(e.id));
-    await patchStorage({ eventQueue: remaining, syncError: undefined });
+    // Never send the device token anywhere except a trusted backend.
+    if (!isTrustedSupabaseUrl(supabaseUrl) || eventQueue.length === 0) {
+      return;
+    }
+
+    await patchStorage({ syncError: undefined });
+    const batch = eventQueue.slice(0, BATCH_SIZE);
+    const result = await sendBatchWithIsolation(
+      batch,
+      async (events) => {
+        const ids = await ingestEvents(supabaseUrl!, deviceToken, events);
+        if (ids.length === 0) {
+          throw new Error('Ingest returned no acknowledgements.');
+        }
+        return ids;
+      },
+      isPermanentIngestRejection,
+    );
+
+    const finished = new Set<string>([...result.acked, ...result.rejected.map((event) => event.id)]);
+    if (finished.size > 0) {
+      // Re-read under the lock: events enqueued while the request was in flight must survive.
+      await withQueueLock(async () => {
+        const latest = (await readStorage()).eventQueue ?? [];
+        await patchStorage({ eventQueue: latest.filter((event) => !finished.has(event.id)) });
+      });
+    }
+
+    if (result.error !== undefined) {
+      throw result.error;
+    }
+
     backoffMs = MIN_FLUSH_MS;
-    if (remaining.length > 0) {
+    if (result.rejected.length > 0) {
+      await patchStorage({
+        syncError: `${result.rejected.length} event(s) rejected by the server and dropped; other events still sync.`,
+      });
+    }
+
+    const remaining = (await readStorage()).eventQueue?.length ?? 0;
+    if (remaining > 0) {
       scheduleFlush(250);
     }
   } catch (err) {
     if (isDeviceAuthError(err)) {
-      await clearDeviceSession();
+      // Pause uploads but keep the queue: the same account resumes after it signs in again.
+      await pauseDeviceSession();
       backoffMs = MIN_FLUSH_MS;
+      await patchStorage({
+        syncError: 'Device token rejected. Sign in to resume syncing queued activity.',
+      });
       return;
     }
     backoffMs = Math.min(backoffMs * 2, 5 * 60_000);

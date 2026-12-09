@@ -5,41 +5,22 @@
 
   <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
 
+  <app-activity-overview-hero
+    [loading]="periodBusy() && !period()"
+    [totalValue]="heroStats().totalValue"
+    [rangeLabel]="dateSelection().shortLabel"
+    [currentDayValue]="heroStats().currentDayValue"
+    [dailyAverageValue]="heroStats().dailyAverageValue"
+    [activeDaysHint]="heroStats().activeDaysHint"
+    [mostActiveValue]="heroStats().mostActiveValue"
+    [stats]="overviewStats()"
+  />
+
   @if (error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
       {{ message }}
     </p>
   }
-
-  <section aria-label="Team figures" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-    <app-metric-card label="Team coding" [value]="codingValue()" hint="Editor activity across the team" [status]="kpiStatus()">
-      <svg icon lucideTimer [size]="20"></svg>
-    </app-metric-card>
-    <app-metric-card
-      label="Active members"
-      [value]="activeMembersValue()"
-      hint="Members with tracked time in this period"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideUsersRound [size]="20"></svg>
-    </app-metric-card>
-    <app-metric-card
-      label="Active projects"
-      [value]="activeProjectCount().toString()"
-      hint="Projects with tracked time"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideFolderKanban [size]="20"></svg>
-    </app-metric-card>
-    <app-metric-card
-      label="Average per member"
-      [value]="averageValue()"
-      hint="Combined team time divided by members"
-      [status]="kpiStatus()"
-    >
-      <svg icon lucideLayers [size]="20"></svg>
-    </app-metric-card>
-  </section>
 
   <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
     <div class="min-w-0 lg:col-span-7">

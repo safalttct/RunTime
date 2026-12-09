@@ -1,8 +1,8 @@
 <div class="flex flex-col gap-6 lg:gap-8">
   <app-page-header
-    eyebrow="Connect · Setup & Downloads"
-    title="Install RunTime extensions"
-    description="Download the Chrome and IDE extensions, load them in a few clicks, and pair your workspace to track coding and Google Meet time automatically."
+    eyebrow="Plugins · Setup & Downloads"
+    title="Plugins"
+    description="Open source plugins for automatic programming metrics. Download the Chrome and IDE extensions, load them in a few clicks, and pair your workspace."
   >
     <a appButton variant="secondary" [routerLink]="devicesPath()">
       <svg lucideKeyRound [size]="16" class="shrink-0"></svg>
@@ -15,11 +15,11 @@
     <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
       <div class="flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3">
-          <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-glass-line bg-accent/15 text-accent-text">
-            <svg lucideGlobe [size]="24"></svg>
+          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+            <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
           </span>
           <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
-            v0.1.0 · Manifest V3
+            v{{ chromeVersion }} · Manifest V3
           </span>
         </div>
         <div>
@@ -31,7 +31,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <a appButton [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.15.zip">
+        <a appButton [href]="chromeDownloadUrl" [attr.download]="chromeZipName">
           <svg lucideDownload [size]="16" class="shrink-0"></svg>
           Download .zip
         </a>
@@ -45,11 +45,16 @@
     <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
       <div class="flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3">
-          <span class="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-glass-line bg-accent/15 text-accent-text">
-            <svg lucideCode [size]="24"></svg>
-          </span>
+          <div class="flex items-center gap-2">
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/vscode-logo.png" alt="VS Code" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/cursor-logo.png" alt="Cursor" class="size-full object-contain" />
+            </span>
+          </div>
           <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
-            v0.1.0 · VSIX
+            v{{ ideVersion }} · VSIX
           </span>
         </div>
         <div>
@@ -61,7 +66,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
-        <a appButton [href]="ideDownloadUrl" download="runtime-editor-0.1.15.vsix">
+        <a appButton [href]="ideDownloadUrl" [attr.download]="ideVsixName">
           <svg lucideDownload [size]="16" class="shrink-0"></svg>
           Download .vsix
         </a>
@@ -99,7 +104,7 @@
               </span>
               <h3 class="font-heading text-lg font-medium text-foreground">Download &amp; extract the ZIP</h3>
               <p class="text-sm leading-relaxed text-muted">
-                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-chrome-extension-0.1.15.zip</code>
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ chromeZipName }}</code>
                 and extract it to a permanent folder on your computer, such as
                 <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">Documents/RunTime-Chrome</code>.
               </p>
@@ -107,7 +112,7 @@
                 Keep this folder in place — Chrome loads the extension directly from it.
               </p>
               <div class="pt-1">
-                <a appButton variant="secondary" [href]="chromeDownloadUrl" download="runtime-chrome-extension-0.1.15.zip">
+                <a appButton variant="secondary" [href]="chromeDownloadUrl" [attr.download]="chromeZipName">
                   <svg lucideDownload [size]="15" class="shrink-0"></svg>
                   Download Chrome .zip
                 </a>
@@ -268,7 +273,7 @@
                     <div>
                       <div class="flex items-center gap-2">
                         <p class="text-sm font-medium text-foreground">RunTime</p>
-                        <span class="font-mono text-xs text-muted">0.1.0</span>
+                        <span class="font-mono text-xs text-muted">{{ chromeVersion }}</span>
                       </div>
                       <p class="mt-0.5 text-xs text-muted">
                         Tracks confirmed Google Meet call duration by project.
@@ -351,12 +356,12 @@
               </span>
               <h3 class="font-heading text-lg font-medium text-foreground">Download the VSIX package</h3>
               <p class="text-sm leading-relaxed text-muted">
-                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">runtime-editor-0.1.15.vsix</code>.
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ ideVsixName }}</code>.
                 It works identically in both <strong class="font-medium text-foreground">VS Code</strong> and
                 <strong class="font-medium text-foreground">Cursor</strong>.
               </p>
               <div class="pt-1">
-                <a appButton variant="secondary" [href]="ideDownloadUrl" download="runtime-editor-0.1.15.vsix">
+                <a appButton variant="secondary" [href]="ideDownloadUrl" [attr.download]="ideVsixName">
                   <svg lucideDownload [size]="15" class="shrink-0"></svg>
                   Download IDE .vsix
                 </a>
@@ -370,7 +375,7 @@
                     <svg lucideCode [size]="20"></svg>
                   </span>
                   <div class="min-w-0 flex-1">
-                    <p class="truncate font-mono text-sm font-medium text-foreground">runtime-editor-0.1.15.vsix</p>
+                    <p class="truncate font-mono text-sm font-medium text-foreground">{{ ideVsixName }}</p>
                     <p class="text-xs text-muted">Compatible with VS Code 1.85+ and Cursor</p>
                   </div>
                 </div>
@@ -403,13 +408,13 @@
                 </p>
                 <div class="flex items-center gap-2">
                   <code class="flex-1 truncate rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2 font-mono text-xs text-foreground">
-                    code --install-extension runtime-editor-0.1.15.vsix
+                    {{ ideInstallCommand }}
                   </code>
                   <button
                     appButton
                     variant="secondary"
                     type="button"
-                    (click)="copyText('cli-code', 'code --install-extension runtime-editor-0.1.15.vsix')"
+                    (click)="copyText('cli-code', ideInstallCommand)"
                     aria-label="Copy VS Code install command"
                   >
                     @if (copiedKey() === 'cli-code') {
@@ -447,7 +452,7 @@
                   </div>
                 </div>
                 <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
-                  Select <span class="font-mono text-foreground">runtime-editor-0.1.15.vsix</span> from your Downloads folder. For Cursor, you can also run <span class="font-mono text-foreground">cursor --install-extension</span>.
+                  Select <span class="font-mono text-foreground">{{ ideVsixName }}</span> from your Downloads folder. For Cursor, you can also run <span class="font-mono text-foreground">cursor --install-extension</span>.
                 </figcaption>
               </figure>
             </div>

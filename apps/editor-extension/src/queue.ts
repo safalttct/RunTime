@@ -1,35 +1,37 @@
-import type { ActivityEvent } from '@runtime/tracking-core';
+import {
+  INGEST_BATCH_MAX,
+  addTombstones,
+  mergeQueueById,
+  sendBatchWithIsolation,
+  type ActivityEvent,
+} from '@runtime/tracking-core';
 import * as vscode from 'vscode';
-import { ingestEvents, isDeviceAuthError } from './api';
+import { ingestEvents, isDeviceAuthError, isPermanentIngestRejection } from './api';
 
 const QUEUE_KEY = 'runtime.eventQueue';
-const BATCH_SIZE = 40;
+/** Event ids the server acknowledged (or rejected). Prevents stale snapshots from resurrecting them. */
+const ACKED_KEY = 'runtime.ackedEventIds';
+const REJECTED_COUNT_KEY = 'runtime.rejectedEventCount';
+const BATCH_SIZE = Math.min(40, INGEST_BATCH_MAX);
 const MIN_FLUSH_INTERVAL_MS = 5_000;
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'error';
 
-function mergeById(a: ActivityEvent[], b: ActivityEvent[]): ActivityEvent[] {
-  const map = new Map<string, ActivityEvent>();
-  for (const event of a) {
-    map.set(event.id, event);
-  }
-  for (const event of b) {
-    map.set(event.id, event);
-  }
-  return [...map.values()].sort((left, right) =>
-    left.occurredAt.localeCompare(right.occurredAt),
-  );
-}
-
 /**
- * Offline event buffer. Multiple Cursor/VS Code windows share `globalState`, so
- * persist/load always merge by event id to avoid one window wiping the other.
+ * Offline event buffer shared by every Cursor/VS Code window (globalState).
+ *
+ * Invariants:
+ * - An event is written to globalState before any upload attempt.
+ * - Only server-acknowledged (or permanently rejected) ids leave the queue, and they are
+ *   tombstoned first so another window's snapshot cannot put them back.
+ * - A device-auth rejection pauses uploads but keeps the queue for the same account to resume.
  */
 export class EventQueue {
   private queue: ActivityEvent[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
   private lastFlushAttempt = 0;
   private backoffMs = MIN_FLUSH_INTERVAL_MS;
+  private flushing = false;
   private _syncState: SyncState = 'idle';
   private _lastError: string | undefined;
   private persistChain: Promise<void> = Promise.resolve();
@@ -53,9 +55,12 @@ export class EventQueue {
     return this._lastError;
   }
 
+  get rejectedTotal(): number {
+    return this.globalState.get<number>(REJECTED_COUNT_KEY) ?? 0;
+  }
+
   async load(): Promise<void> {
-    const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY) ?? [];
-    this.queue = mergeById(stored, this.queue);
+    this.queue = this.snapshot(this.queue);
     this.onStateChange();
   }
 
@@ -88,14 +93,21 @@ export class EventQueue {
 
   async flush(): Promise<void> {
     this.flushTimer = undefined;
+    if (this.flushing) {
+      return;
+    }
     // Pull sibling-window events before flushing so nothing is stranded.
-    await this.reconcileFromStorage();
+    this.queue = this.snapshot(this.queue);
 
     const { supabaseUrl, deviceToken } = this.getConfig();
-    if (!supabaseUrl || !deviceToken || this.queue.length === 0) {
-      if (!deviceToken && this.queue.length > 0) {
+    if (!deviceToken) {
+      if (this.queue.length > 0) {
         this.setSyncState('offline');
+        this.onStateChange();
       }
+      return;
+    }
+    if (!supabaseUrl || this.queue.length === 0) {
       return;
     }
 
@@ -107,35 +119,53 @@ export class EventQueue {
     this.lastFlushAttempt = now;
 
     const batch = this.queue.slice(0, BATCH_SIZE);
+    this.flushing = true;
     this.setSyncState('syncing');
 
     try {
-      const acknowledged = new Set(await ingestEvents(supabaseUrl, deviceToken, batch));
-      if (acknowledged.size === 0) {
-        // Server accepted but sent no IDs — keep batch for retry.
-        throw new Error('Ingest returned no acknowledgements.');
+      const result = await sendBatchWithIsolation(
+        batch,
+        async (events) => {
+          const ids = await ingestEvents(supabaseUrl, deviceToken, events);
+          if (ids.length === 0) {
+            // Server accepted the request but acknowledged nothing — keep the events for retry.
+            throw new Error('Ingest returned no acknowledgements.');
+          }
+          return ids;
+        },
+        isPermanentIngestRejection,
+      );
+
+      const rejectedIds = result.rejected.map((event) => event.id);
+      if (result.acked.size > 0 || rejectedIds.length > 0) {
+        await this.commitResults(result.acked, rejectedIds);
       }
-      await this.reconcileFromStorage();
-      const remaining = this.queue.filter((e) => !acknowledged.has(e.id));
-      const ackedCount = this.queue.length - remaining.length;
-      if (ackedCount === 0) {
-        throw new Error('Ingest did not acknowledge any queued event IDs.');
+
+      if (rejectedIds.length > 0) {
+        await this.globalState.update(REJECTED_COUNT_KEY, this.rejectedTotal + rejectedIds.length);
       }
-      this.queue = remaining;
-      await this.persist();
+
+      if (result.error !== undefined) {
+        throw result.error;
+      }
+
       this.backoffMs = MIN_FLUSH_INTERVAL_MS;
-      this._lastError = undefined;
-      this.setSyncState('idle');
+      if (rejectedIds.length > 0) {
+        this._lastError = `${rejectedIds.length} event(s) rejected by the server and dropped; other events still sync.`;
+        this.setSyncState('error');
+      } else {
+        this._lastError = undefined;
+        this.setSyncState('idle');
+      }
       this.onStateChange();
       if (this.queue.length > 0) {
         this.scheduleFlush(250);
       }
     } catch (err) {
       if (isDeviceAuthError(err)) {
-        this.queue = [];
-        await this.persist();
+        // Keep the queue. Uploads resume automatically when the same account signs in again.
         this.backoffMs = MIN_FLUSH_INTERVAL_MS;
-        this._lastError = undefined;
+        this._lastError = 'Device token rejected. Sign in to resume syncing queued activity.';
         this.setSyncState('offline');
         this.onStateChange();
         await this.onUnauthorized?.();
@@ -146,6 +176,8 @@ export class EventQueue {
       this.setSyncState('error');
       this.onStateChange();
       this.scheduleFlush(this.backoffMs);
+    } finally {
+      this.flushing = false;
     }
   }
 
@@ -153,20 +185,32 @@ export class EventQueue {
     this._syncState = state;
   }
 
-  /** Merge any events another IDE window wrote into globalState. */
-  private async reconcileFromStorage(): Promise<void> {
+  private tombstones(): Set<string> {
+    return new Set(this.globalState.get<string[]>(ACKED_KEY) ?? []);
+  }
+
+  /** Union of the shared stored queue and this window's in-memory view, minus sent ids. */
+  private snapshot(extra: ActivityEvent[]): ActivityEvent[] {
     const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY) ?? [];
-    this.queue = mergeById(stored, this.queue);
+    return mergeQueueById(stored, extra, this.tombstones());
+  }
+
+  /** Tombstone first, then drop the ids from the stored queue. Order matters. */
+  private async commitResults(acked: Set<string>, rejectedIds: string[]): Promise<void> {
+    const tombstones = addTombstones(this.globalState.get<string[]>(ACKED_KEY) ?? [], [
+      ...acked,
+      ...rejectedIds,
+    ]);
+    await this.globalState.update(ACKED_KEY, tombstones);
+    await this.persist();
   }
 
   private async persist(): Promise<void> {
     this.persistChain = this.persistChain
       .catch(() => undefined)
       .then(async () => {
-        const stored = this.globalState.get<ActivityEvent[]>(QUEUE_KEY) ?? [];
-        const merged = mergeById(stored, this.queue);
-        this.queue = merged;
-        await this.globalState.update(QUEUE_KEY, merged);
+        this.queue = this.snapshot(this.queue);
+        await this.globalState.update(QUEUE_KEY, this.queue);
       });
     await this.persistChain;
   }

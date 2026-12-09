@@ -5,6 +5,7 @@
   "description": "Runtime Google Meet collector for Chrome (Manifest V3)",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "test": "node scripts/test-queue.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

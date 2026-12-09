@@ -72,6 +72,11 @@ Deno.serve(async (req) => {
     return jsonResponse(200, {
       date,
       codingSeconds: Math.max(0, Math.floor(payload.codingSeconds)),
+      // Per-project totals so each IDE window can show its own project time (not the shared day total).
+      projects: (payload.projects ?? []).map((row) => ({
+        projectId: row.projectId ?? null,
+        codingSeconds: Math.max(0, Math.floor(row.codingSeconds ?? 0)),
+      })),
       timeZone: 'Asia/Kolkata',
     });
   } catch (err) {

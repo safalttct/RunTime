@@ -98,6 +98,10 @@ export class ReportService {
       });
       const body = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          await this.auth.handleUnauthorized();
+          return { error: 'Session expired. Please sign in again.' };
+        }
         // Graceful empty payload when report function is not deployed yet
         if (res.status === 404) {
           return { data: emptyReport(filters) };
@@ -130,6 +134,10 @@ export class ReportService {
       });
 
       if (!res.ok) {
+        if (res.status === 401) {
+          await this.auth.handleUnauthorized();
+          return { error: 'Session expired. Please sign in again.' };
+        }
         const body = await res.json().catch(() => ({}));
         return { error: body.error ?? `Export failed (${format}).` };
       }

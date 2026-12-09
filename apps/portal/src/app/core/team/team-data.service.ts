@@ -453,6 +453,10 @@ export class TeamDataService {
       });
       const body = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          await this.auth.handleUnauthorized();
+          return { error: 'Session expired. Please sign in again.' };
+        }
         return { error: body.error ?? 'Could not create pairing code.' };
       }
       return { code: body.code, expiresAt: body.expiresAt };
