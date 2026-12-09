@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel.Design;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -13,11 +14,17 @@ namespace RunTime.VisualStudio
 {
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
     [Guid(PackageGuidString)]
+    [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.NoSolution_string, PackageAutoLoadFlags.BackgroundLoad)]
     [ProvideAutoLoad(VSConstants.UICONTEXT.SolutionExists_string, PackageAutoLoadFlags.BackgroundLoad)]
     public sealed class RunTimePackage : AsyncPackage, IVsSolutionEvents, IVsDebuggerEvents
     {
         public const string PackageGuidString = "7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
+
+        /// <summary>Version reported to the portal on sign-in. Keep in sync with source.extension.vsixmanifest.</summary>
+        public const string ClientVersion = "0.1.1";
+
+        private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(3);
 
         private DpapiSessionStore? _sessionStore;
         private OwnerScopedQueue? _queue;
@@ -27,6 +34,8 @@ namespace RunTime.VisualStudio
         private ProjectResolver _resolver = new ProjectResolver();
         private string? _solutionPath;
         private Timer? _flushTimer;
+        private int _signInInProgress;
+        private IVsInfoBarUIElement? _signInInfoBar;
 
         internal static RunTimePackage? Instance { get; private set; }
 
@@ -65,7 +74,20 @@ namespace RunTime.VisualStudio
                 debugger.AdviseDebuggerEvents(this, out _);
             }
 
+            if (await GetServiceAsync(typeof(IMenuCommandService)) is OleMenuCommandService menu)
+            {
+                menu.AddCommand(new OleMenuCommand((s, e) => _ = JoinableTaskFactory.RunAsync(SignInAsync),
+                    new CommandID(CommandIds.CommandSet, CommandIds.SignIn)));
+                menu.AddCommand(new OleMenuCommand((s, e) => _ = JoinableTaskFactory.RunAsync(SignOutAsync),
+                    new CommandID(CommandIds.CommandSet, CommandIds.SignOut)));
+            }
+
             _flushTimer = new Timer(_ => _ = FlushAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+
+            if (_session == null)
+            {
+                _ = ShowSignInInfoBarLaterAsync();
+            }
         }
 
         internal void OnDocumentActivity(string? filePath, string? language, bool forceHeartbeat = false)
@@ -75,13 +97,55 @@ namespace RunTime.VisualStudio
             _tracker?.RecordActivity(resolved.ProjectId, language, DateTimeOffset.UtcNow, forceHeartbeat);
         }
 
-        public async Task PairWithCodeAsync(string supabaseUrl, string code)
+        /// <summary>
+        /// Opens the portal in the browser, waits for the loopback callback, then stores the device session.
+        /// Runs from Tools &gt; RunTime &gt; Sign In or the sign-in info bar.
+        /// </summary>
+        internal async Task SignInAsync()
         {
-            if (_api == null || _sessionStore == null) return;
-            var label = $"Visual Studio @ {Environment.MachineName}";
-            _session = await _api.PairCompleteAsync(supabaseUrl, code, label, "0.1.0").ConfigureAwait(false);
-            _sessionStore.Save(_session);
-            await FlushAsync().ConfigureAwait(false);
+            if (Interlocked.Exchange(ref _signInInProgress, 1) == 1) return;
+            try
+            {
+                if (_sessionStore == null || _api == null) return;
+                var label = $"Visual Studio @ {Environment.MachineName}";
+                var portal = ProtocolConstants.DefaultPortalUrl;
+
+                var session = await LoopbackSignIn.RunAsync(
+                    portal,
+                    label,
+                    ClientVersion,
+                    LoopbackSignIn.OpenInBrowser,
+                    CancellationToken.None).ConfigureAwait(false);
+
+                _session = session;
+                _sessionStore.Save(session);
+                await FlushAsync().ConfigureAwait(false);
+
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+                CloseSignInInfoBar();
+                ShowMessage("RunTime is connected to Visual Studio. Coding time will sync in the background.", OLEMSGICON.OLEMSGICON_INFO);
+            }
+            catch (TimeoutException ex)
+            {
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+                ShowMessage(ex.Message, OLEMSGICON.OLEMSGICON_WARNING);
+            }
+            catch (Exception ex)
+            {
+                await JoinableTaskFactory.SwitchToMainThreadAsync();
+                ShowMessage($"RunTime sign-in failed: {ex.Message}", OLEMSGICON.OLEMSGICON_CRITICAL);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _signInInProgress, 0);
+            }
+        }
+
+        internal async Task SignOutAsync()
+        {
+            SignOut();
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            ShowMessage("RunTime is signed out. Coding time will not sync until you sign in again.", OLEMSGICON.OLEMSGICON_INFO);
         }
 
         public void SignOut()
@@ -131,6 +195,83 @@ namespace RunTime.VisualStudio
             }
         }
 
+        private async Task ShowSignInInfoBarLaterAsync()
+        {
+            try
+            {
+                // Give the main window time to finish creating its info bar host.
+                await Task.Delay(SignInInfoBarDelay).ConfigureAwait(false);
+                await ShowSignInInfoBarAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // Non-essential UI; sign-in is still available from the Tools menu.
+            }
+        }
+
+        private async Task ShowSignInInfoBarAsync()
+        {
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (_session != null || _signInInfoBar != null) return;
+
+            if (await GetServiceAsync(typeof(SVsShell)) is not IVsShell shell) return;
+            if (ErrorHandler.Failed(shell.GetProperty((int)__VSSPROPID7.VSSPROPID_MainWindowInfoBarHost, out var hostObj))) return;
+            if (hostObj is not IVsInfoBarHost host) return;
+
+            if (await GetServiceAsync(typeof(SVsInfoBarUIFactory)) is not IVsInfoBarUIFactory factory) return;
+
+            var model = new InfoBarModel(
+                new IVsInfoBarTextSpan[]
+                {
+                    new InfoBarTextSpan("RunTime is not signed in, so your coding time is not being tracked yet. "),
+                },
+                new IVsInfoBarActionItem[]
+                {
+                    new InfoBarButton("Sign in"),
+                },
+                isCloseButtonVisible: true);
+
+            var element = factory.CreateInfoBar(model);
+            element.Advise(new SignInInfoBarEvents(this), out _);
+            host.AddInfoBar(element);
+            _signInInfoBar = element;
+        }
+
+        private void CloseSignInInfoBar()
+        {
+            var bar = _signInInfoBar;
+            _signInInfoBar = null;
+            try
+            {
+                bar?.Close();
+            }
+            catch (Exception)
+            {
+                // Info bar may already be closed by the user.
+            }
+        }
+
+        internal void OnSignInInfoBarClosed()
+        {
+            _signInInfoBar = null;
+        }
+
+        internal void OnSignInInfoBarActionClicked()
+        {
+            _ = JoinableTaskFactory.RunAsync(SignInAsync);
+        }
+
+        private void ShowMessage(string text, OLEMSGICON icon)
+        {
+            VsShellUtilities.ShowMessageBox(
+                this,
+                text,
+                "RunTime",
+                icon,
+                OLEMSGBUTTON.OLEMSGBUTTON_OK,
+                OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+        }
+
         public int OnAfterOpenSolution(object pUnkReserved, int fNewSolution) => VSConstants.S_OK;
         public int OnAfterCloseSolution(object pUnkReserved)
         {
@@ -164,6 +305,27 @@ namespace RunTime.VisualStudio
                 _tracker?.StopContext(DateTimeOffset.UtcNow);
             }
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Receives info bar clicks and close events for the sign-in prompt.</summary>
+    internal sealed class SignInInfoBarEvents : IVsInfoBarUIEvents
+    {
+        private readonly RunTimePackage _package;
+
+        public SignInInfoBarEvents(RunTimePackage package)
+        {
+            _package = package;
+        }
+
+        public void OnClosed(IVsInfoBarUIElement infoBarUIElement)
+        {
+            _package.OnSignInInfoBarClosed();
+        }
+
+        public void OnActionItemClicked(IVsInfoBarUIElement infoBarUIElement, IVsInfoBarActionItem actionItem)
+        {
+            _package.OnSignInInfoBarActionClicked();
         }
     }
 }

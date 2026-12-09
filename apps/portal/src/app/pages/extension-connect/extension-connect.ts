@@ -13,7 +13,23 @@ import { ButtonDirective } from '../../shared/ui/button.directive';
 import { GlassCard } from '../../shared/ui/glass-card';
 
 type ConnectStatus = 'working' | 'connected' | 'error';
-type ConnectTarget = 'chrome' | 'editor';
+type ConnectTarget = 'chrome' | 'editor' | 'visual-studio';
+
+/** Keep in sync with apps/visual-studio-extension (ProtocolConstants / VSIX version). */
+const VISUAL_STUDIO_CLIENT_VERSION = '0.1.1';
+
+/**
+ * Visual Studio sign-in calls back to a loopback listener on the user's own machine.
+ * Only the exact 127.0.0.1 shape is accepted so the token can never be sent elsewhere.
+ */
+function parseLoopbackCallback(value: string): string | null {
+  const match = /^http:\/\/127\.0\.0\.1:(\d{4,5})\/runtime-signin\/$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const port = Number(match[1]);
+  return port >= 1024 && port <= 65535 ? value : null;
+}
 
 interface ChromeRuntime {
   sendMessage: (
@@ -65,6 +81,7 @@ export class ExtensionConnectPage implements OnInit {
   protected readonly eyebrow = signal('Extension');
   protected readonly title = signal('Connect Runtime');
   private lastEditorCallback: string | null = null;
+  private loopbackCallback: string | null = null;
   private connectStarted = false;
 
   async ngOnInit(): Promise<void> {
@@ -79,9 +96,11 @@ export class ExtensionConnectPage implements OnInit {
     this.connectStarted = false;
     this.detectTarget();
     this.message.set(
-      this.target() === 'editor'
-        ? 'Connecting your editor…'
-        : 'Connecting your Chrome extension…',
+      this.target() === 'visual-studio'
+        ? 'Connecting Visual Studio…'
+        : this.target() === 'editor'
+          ? 'Connecting your editor…'
+          : 'Connecting your Chrome extension…',
     );
     await this.connect();
   }
@@ -91,6 +110,18 @@ export class ExtensionConnectPage implements OnInit {
     const uriScheme = this.route.snapshot.queryParamMap.get('uriScheme')?.trim() || '';
     const extensionId = this.route.snapshot.queryParamMap.get('extensionId')?.trim() || '';
     const chromeExt = this.route.snapshot.queryParamMap.get('ext')?.trim() || '';
+    const callback = parseLoopbackCallback(
+      this.route.snapshot.queryParamMap.get('callback')?.trim() ?? '',
+    );
+
+    if (source === 'editor' && callback) {
+      this.loopbackCallback = callback;
+      this.target.set('visual-studio');
+      this.eyebrow.set('Visual Studio extension');
+      this.title.set('Connect Runtime to Visual Studio');
+      this.message.set('Connecting Visual Studio…');
+      return;
+    }
 
     if (source === 'editor' || (uriScheme && extensionId)) {
       this.target.set('editor');
@@ -112,6 +143,10 @@ export class ExtensionConnectPage implements OnInit {
       return;
     }
     this.connectStarted = true;
+    if (this.target() === 'visual-studio') {
+      await this.connectVisualStudio();
+      return;
+    }
     if (this.target() === 'editor') {
       await this.connectEditor();
       return;
@@ -122,8 +157,12 @@ export class ExtensionConnectPage implements OnInit {
   private async enrollDevice(
     source: string,
     label: string,
+    extra?: { clientApp?: string; clientVersion?: string },
   ): Promise<{
     token: string;
+    deviceId?: string;
+    teamId?: string;
+    ownerUserId?: string;
     projects: { id: string; name: string }[];
     sessionExpiresAt?: string;
     sessionTtlHours?: number;
@@ -152,11 +191,14 @@ export class ExtensionConnectPage implements OnInit {
         apikey: readAppConfig().supabasePublishableKey,
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ source, label }),
+      body: JSON.stringify({ source, label, ...extra }),
     });
     const body = (await res.json().catch(() => ({}))) as {
       error?: string;
       token?: string;
+      deviceId?: string;
+      teamId?: string;
+      ownerUserId?: string;
       projects?: { id: string; name: string }[];
       sessionExpiresAt?: string;
       sessionTtlHours?: number;
@@ -168,6 +210,9 @@ export class ExtensionConnectPage implements OnInit {
     }
     return {
       token: body.token,
+      deviceId: body.deviceId,
+      teamId: body.teamId,
+      ownerUserId: body.ownerUserId,
       projects: body.projects ?? [],
       sessionExpiresAt: body.sessionExpiresAt,
       sessionTtlHours: body.sessionTtlHours,
@@ -238,6 +283,51 @@ export class ExtensionConnectPage implements OnInit {
 
       this.status.set('connected');
       this.message.set('Chrome extension connected. You can close this tab and return to Meet.');
+    } catch {
+      this.status.set('error');
+      this.message.set('Connection failed. Check your network and try again.');
+    }
+  }
+
+  private async connectVisualStudio(): Promise<void> {
+    const callback = this.loopbackCallback;
+    const state = this.route.snapshot.queryParamMap.get('state')?.trim() ?? '';
+    const label =
+      this.route.snapshot.queryParamMap.get('label')?.trim() || 'Visual Studio @ Runtime';
+
+    if (!callback || !state) {
+      this.status.set('error');
+      this.message.set('Open this page from RunTime: Sign In in Visual Studio so the sign-in is included.');
+      return;
+    }
+
+    try {
+      const enrolled = await this.enrollDevice('editor', label, {
+        clientApp: 'visual_studio',
+        clientVersion: VISUAL_STUDIO_CLIENT_VERSION,
+      });
+      if (!enrolled) {
+        return;
+      }
+
+      const config = readAppConfig();
+      const params = new URLSearchParams({
+        token: enrolled.token,
+        supabaseUrl: config.supabaseUrl,
+        state,
+      });
+      if (enrolled.deviceId) params.set('deviceId', enrolled.deviceId);
+      if (enrolled.teamId) params.set('teamId', enrolled.teamId);
+      if (enrolled.ownerUserId) params.set('ownerUserId', enrolled.ownerUserId);
+      if (enrolled.sessionExpiresAt) params.set('sessionExpiresAt', enrolled.sessionExpiresAt);
+      if (enrolled.sessionTtlHours != null) params.set('sessionTtlHours', String(enrolled.sessionTtlHours));
+
+      this.status.set('connected');
+      this.message.set(
+        'Visual Studio is finishing sign-in. You can close this tab once Visual Studio shows it is connected.',
+      );
+      // Top-level navigation to the local listener that Visual Studio started for this sign-in.
+      window.location.href = `${callback}?${params.toString()}`;
     } catch {
       this.status.set('error');
       this.message.set('Connection failed. Check your network and try again.');

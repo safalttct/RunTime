@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <Extern href="stdidcmd.h"/>
+  <Extern href="vsshlids.h"/>
+
+  <Commands package="guidRunTimePackage">
+    <Groups>
+      <Group guid="guidRunTimeCmdSet" id="RunTimeMenuGroup" priority="0x0600">
+        <Parent guid="guidRunTimeCmdSet" id="RunTimeMenu"/>
+      </Group>
+    </Groups>
+
+    <Menus>
+      <Menu guid="guidRunTimeCmdSet" id="RunTimeMenu" priority="0x0100" type="Menu">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_TOOLS"/>
+        <Strings>
+          <ButtonText>RunTime</ButtonText>
+        </Strings>
+      </Menu>
+    </Menus>
+
+    <Buttons>
+      <Button guid="guidRunTimeCmdSet" id="cmdidSignIn" priority="0x0100" type="Button">
+        <Parent guid="guidRunTimeCmdSet" id="RunTimeMenuGroup"/>
+        <Strings>
+          <ButtonText>Sign In...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidRunTimeCmdSet" id="cmdidSignOut" priority="0x0101" type="Button">
+        <Parent guid="guidRunTimeCmdSet" id="RunTimeMenuGroup"/>
+        <Strings>
+          <ButtonText>Sign Out</ButtonText>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+
+  <Symbols>
+    <GuidSymbol name="guidRunTimePackage" value="{7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c}"/>
+
+    <GuidSymbol name="guidRunTimeCmdSet" value="{3f0c7d1e-9a2b-4c58-8e7f-1b6d4a9c2e53}">
+      <IDSymbol name="RunTimeMenu" value="0x1020"/>
+      <IDSymbol name="RunTimeMenuGroup" value="0x1021"/>
+      <IDSymbol name="cmdidSignIn" value="0x0100"/>
+      <IDSymbol name="cmdidSignOut" value="0x0101"/>
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>
