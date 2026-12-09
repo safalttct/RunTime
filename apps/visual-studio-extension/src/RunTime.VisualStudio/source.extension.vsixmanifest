@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
-    <Identity Id="RunTime.VisualStudio.7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c" Version="0.1.1" Language="en-US" Publisher="RunTime" />
+    <Identity Id="RunTime.VisualStudio.7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c" Version="0.1.2" Language="en-US" Publisher="RunTime" />
     <DisplayName>RunTime for Visual Studio</DisplayName>
     <Description xml:space="preserve">Automatic coding time tracking for Microsoft Visual Studio (.NET backend projects) with offline owner-scoped sync.</Description>
   </Metadata>

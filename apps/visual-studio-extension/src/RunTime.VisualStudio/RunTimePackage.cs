@@ -22,9 +22,11 @@ namespace RunTime.VisualStudio
         public const string PackageGuidString = "7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
 
         /// <summary>Version reported to the portal on sign-in. Keep in sync with source.extension.vsixmanifest.</summary>
-        public const string ClientVersion = "0.1.1";
+        public const string ClientVersion = "0.1.2";
 
         private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan SummaryRefreshInterval = TimeSpan.FromMinutes(1);
 
         private DpapiSessionStore? _sessionStore;
         private OwnerScopedQueue? _queue;
@@ -34,8 +36,12 @@ namespace RunTime.VisualStudio
         private ProjectResolver _resolver = new ProjectResolver();
         private string? _solutionPath;
         private Timer? _flushTimer;
+        private Timer? _statusTimer;
         private int _signInInProgress;
         private IVsInfoBarUIElement? _signInInfoBar;
+        private IVsStatusbar? _statusBar;
+        private int _todaySeconds;
+        private DateTimeOffset _lastSummaryUtc = DateTimeOffset.MinValue;
 
         internal static RunTimePackage? Instance { get; private set; }
 
@@ -82,7 +88,10 @@ namespace RunTime.VisualStudio
                     new CommandID(CommandIds.CommandSet, CommandIds.SignOut)));
             }
 
+            _statusBar = await GetServiceAsync(typeof(SVsStatusbar)) as IVsStatusbar;
+
             _flushTimer = new Timer(_ => _ = FlushAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+            _statusTimer = new Timer(_ => _ = RefreshStatusAsync(), null, TimeSpan.FromSeconds(2), StatusRefreshInterval);
 
             if (_session == null)
             {
@@ -119,7 +128,9 @@ namespace RunTime.VisualStudio
 
                 _session = session;
                 _sessionStore.Save(session);
+                _lastSummaryUtc = DateTimeOffset.MinValue;
                 await FlushAsync().ConfigureAwait(false);
+                await RefreshStatusAsync().ConfigureAwait(false);
 
                 await JoinableTaskFactory.SwitchToMainThreadAsync();
                 CloseSignInInfoBar();
@@ -144,6 +155,7 @@ namespace RunTime.VisualStudio
         internal async Task SignOutAsync()
         {
             SignOut();
+            await RefreshStatusAsync().ConfigureAwait(false);
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             ShowMessage("RunTime is signed out. Coding time will not sync until you sign in again.", OLEMSGICON.OLEMSGICON_INFO);
         }
@@ -152,6 +164,49 @@ namespace RunTime.VisualStudio
         {
             _sessionStore?.Clear();
             _session = null;
+            _todaySeconds = 0;
+            _lastSummaryUtc = DateTimeOffset.MinValue;
+        }
+
+        /// <summary>Refreshes today's total from the portal (throttled) and updates the status bar line.</summary>
+        private async Task RefreshStatusAsync()
+        {
+            try
+            {
+                var session = _session;
+                if (session != null && _api != null &&
+                    DateTimeOffset.UtcNow - _lastSummaryUtc >= SummaryRefreshInterval)
+                {
+                    var summary = await _api.FetchTodaySummaryAsync(session).ConfigureAwait(false);
+                    if (summary != null)
+                    {
+                        _todaySeconds = summary.CodingSeconds;
+                        _lastSummaryUtc = DateTimeOffset.UtcNow;
+                    }
+                }
+            }
+            catch (DeviceAuthException)
+            {
+                // Token revoked or expired: pause sync and show the signed-out line.
+                _sessionStore?.Clear();
+                _session = null;
+                _todaySeconds = 0;
+            }
+            catch
+            {
+                // Offline or transient: keep the last known total.
+            }
+
+            var current = _session;
+            var pending = 0;
+            if (current != null && _queue != null)
+            {
+                pending = _queue.Depth(current.ToOwnerKey());
+            }
+            var text = StatusBarText.Build(current != null, _todaySeconds, pending);
+
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            _statusBar?.SetText(text);
         }
 
         private async Task FlushAsync()
@@ -302,6 +357,7 @@ namespace RunTime.VisualStudio
             if (disposing)
             {
                 _flushTimer?.Dispose();
+                _statusTimer?.Dispose();
                 _tracker?.StopContext(DateTimeOffset.UtcNow);
             }
             base.Dispose(disposing);

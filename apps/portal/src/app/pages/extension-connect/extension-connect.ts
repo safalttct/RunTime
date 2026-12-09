@@ -16,7 +16,7 @@ type ConnectStatus = 'working' | 'connected' | 'error';
 type ConnectTarget = 'chrome' | 'editor' | 'visual-studio';
 
 /** Keep in sync with apps/visual-studio-extension (ProtocolConstants / VSIX version). */
-const VISUAL_STUDIO_CLIENT_VERSION = '0.1.1';
+const VISUAL_STUDIO_CLIENT_VERSION = '0.1.2';
 
 /**
  * Visual Studio sign-in calls back to a loopback listener on the user's own machine.
