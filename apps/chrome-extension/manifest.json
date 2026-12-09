@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Runtime Meet",
   "description": "Tracks Google Meet time for Runtime with offline queue and project assignment.",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "action": {
     "default_title": "Runtime Meet",
     "default_popup": "popup.html",

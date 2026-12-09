@@ -2,7 +2,7 @@
   "name": "@runtime/editor-extension",
   "displayName": "Runtime",
   "description": "Runtime coding activity tracker for Cursor and VS Code",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "publisher": "runtime",
   "engines": {
