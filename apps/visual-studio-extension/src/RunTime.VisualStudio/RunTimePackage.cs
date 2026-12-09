@@ -20,24 +20,28 @@ namespace RunTime.VisualStudio
     public sealed class RunTimePackage : AsyncPackage, IVsSolutionEvents, IVsDebuggerEvents
     {
         public const string PackageGuidString = "7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
+        public const string VsixId = "RunTime.VisualStudio.7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
 
         /// <summary>Version reported to the portal on sign-in. Keep in sync with source.extension.vsixmanifest.</summary>
-        public const string ClientVersion = "0.1.2";
+        public const string ClientVersion = "0.1.3";
 
-        private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan SummaryRefreshInterval = TimeSpan.FromMinutes(1);
 
         private DpapiSessionStore? _sessionStore;
+        private InstallMarkerStore? _installMarker;
         private OwnerScopedQueue? _queue;
         private RuntimeApiClient? _api;
         private ActivityTracker? _tracker;
         private DeviceSession? _session;
         private ProjectResolver _resolver = new ProjectResolver();
+        private IVsSolution? _solutionService;
         private string? _solutionPath;
         private Timer? _flushTimer;
         private Timer? _statusTimer;
         private int _signInInProgress;
+        private bool _fallbackPromptShown;
         private IVsInfoBarUIElement? _signInInfoBar;
         private IVsStatusbar? _statusBar;
         private int _todaySeconds;
@@ -54,9 +58,19 @@ namespace RunTime.VisualStudio
                 "VisualStudio");
 
             _sessionStore = new DpapiSessionStore(appDir);
+            _installMarker = new InstallMarkerStore(appDir);
             _queue = new OwnerScopedQueue(appDir);
             _api = new RuntimeApiClient();
             _session = _sessionStore.Load();
+
+            // Match VS Code / Cursor behavior: uninstall + reinstall forces Sign In,
+            // while an in-place VSIX update (higher version) preserves the active login.
+            var installDir = Path.GetDirectoryName(typeof(RunTimePackage).Assembly.Location) ?? string.Empty;
+            if (_installMarker.ShouldForceResignIn(_session != null, ClientVersion, installDir))
+            {
+                _sessionStore.Clear();
+                _session = null;
+            }
 
             _tracker = new ActivityTracker(ev =>
             {
@@ -70,6 +84,7 @@ namespace RunTime.VisualStudio
 
             if (await GetServiceAsync(typeof(SVsSolution)) is IVsSolution solution)
             {
+                _solutionService = solution;
                 solution.AdviseSolutionEvents(this, out _);
                 solution.GetSolutionInfo(out _, out var slnFile, out _);
                 _solutionPath = slnFile;
@@ -187,10 +202,11 @@ namespace RunTime.VisualStudio
             }
             catch (DeviceAuthException)
             {
-                // Token revoked or expired: pause sync and show the signed-out line.
+                // Token revoked or expired: pause sync, show the signed-out line, and prompt Sign In.
                 _sessionStore?.Clear();
                 _session = null;
                 _todaySeconds = 0;
+                _ = ShowSignInInfoBarAsync();
             }
             catch
             {
@@ -237,12 +253,14 @@ namespace RunTime.VisualStudio
                     // Pause sync, clear active token, keep owner-scoped queue for re-pair recovery.
                     _sessionStore?.Clear();
                     _session = null;
+                    _ = ShowSignInInfoBarAsync();
                 }
             }
             catch (DeviceAuthException)
             {
                 _sessionStore?.Clear();
                 _session = null;
+                _ = ShowSignInInfoBarAsync();
             }
             catch
             {
@@ -254,9 +272,17 @@ namespace RunTime.VisualStudio
         {
             try
             {
-                // Give the main window time to finish creating its info bar host.
-                await Task.Delay(SignInInfoBarDelay).ConfigureAwait(false);
-                await ShowSignInInfoBarAsync().ConfigureAwait(false);
+                // Retry a couple of times so the banner still attaches if VS opens to the Start Window first.
+                int[] delaysMs = { (int)SignInInfoBarDelay.TotalMilliseconds, 4000, 6000 };
+                foreach (var delayMs in delaysMs)
+                {
+                    await Task.Delay(delayMs).ConfigureAwait(false);
+                    if (_session != null || _signInInfoBar != null) return;
+                    if (await ShowSignInInfoBarAsync().ConfigureAwait(false)) return;
+                }
+
+                // Fallback if the InfoBar host never became available.
+                await PromptFallbackSignInDialogAsync().ConfigureAwait(false);
             }
             catch
             {
@@ -264,16 +290,16 @@ namespace RunTime.VisualStudio
             }
         }
 
-        private async Task ShowSignInInfoBarAsync()
+        private async Task<bool> ShowSignInInfoBarAsync()
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
-            if (_session != null || _signInInfoBar != null) return;
+            if (_session != null || _signInInfoBar != null) return true;
 
-            if (await GetServiceAsync(typeof(SVsShell)) is not IVsShell shell) return;
-            if (ErrorHandler.Failed(shell.GetProperty((int)__VSSPROPID7.VSSPROPID_MainWindowInfoBarHost, out var hostObj))) return;
-            if (hostObj is not IVsInfoBarHost host) return;
+            if (await GetServiceAsync(typeof(SVsShell)) is not IVsShell shell) return false;
+            if (ErrorHandler.Failed(shell.GetProperty((int)__VSSPROPID7.VSSPROPID_MainWindowInfoBarHost, out var hostObj))) return false;
+            if (hostObj is not IVsInfoBarHost host) return false;
 
-            if (await GetServiceAsync(typeof(SVsInfoBarUIFactory)) is not IVsInfoBarUIFactory factory) return;
+            if (await GetServiceAsync(typeof(SVsInfoBarUIFactory)) is not IVsInfoBarUIFactory factory) return false;
 
             var model = new InfoBarModel(
                 new IVsInfoBarTextSpan[]
@@ -290,6 +316,27 @@ namespace RunTime.VisualStudio
             element.Advise(new SignInInfoBarEvents(this), out _);
             host.AddInfoBar(element);
             _signInInfoBar = element;
+            return true;
+        }
+
+        private async Task PromptFallbackSignInDialogAsync()
+        {
+            await JoinableTaskFactory.SwitchToMainThreadAsync();
+            if (_session != null || _signInInfoBar != null || _fallbackPromptShown) return;
+            _fallbackPromptShown = true;
+
+            var result = VsShellUtilities.ShowMessageBox(
+                this,
+                "RunTime needs Sign In to start tracking coding time in Visual Studio. Open your browser to sign in now?",
+                "RunTime",
+                OLEMSGICON.OLEMSGICON_INFO,
+                OLEMSGBUTTON.OLEMSGBUTTON_YESNO,
+                OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
+
+            if (result == (int)VSConstants.MessageBoxResult.IDYES)
+            {
+                _ = JoinableTaskFactory.RunAsync(SignInAsync);
+            }
         }
 
         private void CloseSignInInfoBar()
@@ -327,7 +374,20 @@ namespace RunTime.VisualStudio
                 OLEMSGDEFBUTTON.OLEMSGDEFBUTTON_FIRST);
         }
 
-        public int OnAfterOpenSolution(object pUnkReserved, int fNewSolution) => VSConstants.S_OK;
+        public int OnAfterOpenSolution(object pUnkReserved, int fNewSolution)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (_solutionService != null)
+            {
+                _solutionService.GetSolutionInfo(out _, out var slnFile, out _);
+                _solutionPath = slnFile;
+            }
+            if (_session == null && _signInInfoBar == null)
+            {
+                _ = ShowSignInInfoBarAsync();
+            }
+            return VSConstants.S_OK;
+        }
         public int OnAfterCloseSolution(object pUnkReserved)
         {
             _solutionPath = null;
@@ -359,8 +419,36 @@ namespace RunTime.VisualStudio
                 _flushTimer?.Dispose();
                 _statusTimer?.Dispose();
                 _tracker?.StopContext(DateTimeOffset.UtcNow);
+                TryClearSessionIfPendingUninstall();
             }
             base.Dispose(disposing);
+        }
+
+        private void TryClearSessionIfPendingUninstall()
+        {
+            try
+            {
+                // If the user clicked Uninstall in Extension Manager, VS marks this install folder
+                // or schedules VSIX removal before closing. Clear session + marker so the next install prompts Sign In.
+                var installDir = Path.GetDirectoryName(typeof(RunTimePackage).Assembly.Location);
+                if (!string.IsNullOrEmpty(installDir))
+                {
+                    var parent = Path.GetDirectoryName(installDir);
+                    if (!string.IsNullOrEmpty(parent))
+                    {
+                        var deleteme = installDir + ".deleteme";
+                        if (File.Exists(deleteme) || File.Exists(Path.Combine(installDir, "extension.vsixmanifest.deleteme")))
+                        {
+                            _sessionStore?.Clear();
+                            _installMarker?.Clear();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup on shutdown.
+            }
         }
     }
 
