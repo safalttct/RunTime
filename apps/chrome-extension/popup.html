@@ -103,10 +103,27 @@
         letter-spacing: 0.02em;
       }
       #meet-gate-block strong { color: #fff; }
+      #update-banner {
+        margin: 0 0 12px;
+        padding: 10px;
+        border-radius: 10px;
+        border: 1px solid rgba(217, 84, 30, 0.45);
+        background: rgba(217, 84, 30, 0.14);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      #update-banner strong { color: #fff; display: block; margin-bottom: 2px; }
+      #update-banner button { margin-top: 8px; padding: 6px 10px; font-size: 12px; }
     </style>
   </head>
   <body>
     <h1><span>Runtime</span> Meet</h1>
+
+    <div id="update-banner" hidden>
+      <strong id="update-title">Update available</strong>
+      <span id="update-text">Update to the latest version to get new features.</span>
+      <button type="button" class="primary" id="update-btn">Update now</button>
+    </div>
 
     <div id="sign-in-block">
       <p class="lead">Sign in on RunTime to connect this extension. No pairing code needed.</p>

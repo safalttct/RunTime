@@ -424,6 +424,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   });
 
+  void checkForExtensionUpdate(context);
+  const updateCheckInterval = setInterval(() => {
+    void checkForExtensionUpdate(context);
+  }, 6 * 60 * 60 * 1000);
+
   context.subscriptions.push(
     signInCmd,
     signOutCmd,
@@ -437,7 +442,52 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     { dispose: () => clearInterval(catalogInterval) },
     { dispose: () => clearInterval(todayInterval) },
     { dispose: () => clearInterval(sessionInterval) },
+    { dispose: () => clearInterval(updateCheckInterval) },
   );
+}
+
+const DISMISSED_UPDATE_VERSION_KEY = 'runtime.dismissedUpdateVersion';
+
+function isNewerVersion(latest: string, current: string): boolean {
+  const a = latest.split('.').map(Number);
+  const b = current.split('.').map(Number);
+  if (a.length !== 3 || b.length !== 3 || a.some(Number.isNaN) || b.some(Number.isNaN)) {
+    return false;
+  }
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return false;
+}
+
+async function checkForExtensionUpdate(context: vscode.ExtensionContext): Promise<void> {
+  try {
+    const currentVersion = String((context.extension.packageJSON as { version?: string }).version ?? '');
+    if (!currentVersion) return;
+    const portal = getPortalUrl().replace(/\/$/, '');
+    const res = await fetch(`${portal}/downloads/versions.json`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = (await res.json()) as { editor?: string };
+    if (typeof data.editor !== 'string' || !isNewerVersion(data.editor, currentVersion)) {
+      return;
+    }
+    const dismissed = context.globalState.get<string>(DISMISSED_UPDATE_VERSION_KEY);
+    if (dismissed === data.editor) {
+      return;
+    }
+    const choice = await vscode.window.showInformationMessage(
+      `Runtime v${data.editor} is available. Update to get new features.`,
+      'Update now',
+      'Dismiss',
+    );
+    if (choice === 'Update now') {
+      await vscode.env.openExternal(vscode.Uri.parse(`${portal}/app/setup`));
+    } else if (choice === 'Dismiss') {
+      await context.globalState.update(DISMISSED_UPDATE_VERSION_KEY, data.editor);
+    }
+  } catch {
+    // Ignore offline or unreachable portal errors.
+  }
 }
 
 export async function deactivate(): Promise<void> {

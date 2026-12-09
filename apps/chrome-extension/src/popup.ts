@@ -247,10 +247,50 @@ document.getElementById('flush')?.addEventListener('click', () => {
 });
 
 const versionEl = document.getElementById('ext-version');
+const currentVersion = chrome.runtime.getManifest().version;
 if (versionEl) {
-  versionEl.textContent = `v${chrome.runtime.getManifest().version}`;
+  versionEl.textContent = `v${currentVersion}`;
 }
 
+function isNewerVersion(latest: string, current: string): boolean {
+  const a = latest.split('.').map(Number);
+  const b = current.split('.').map(Number);
+  if (a.length !== 3 || b.length !== 3 || a.some(Number.isNaN) || b.some(Number.isNaN)) {
+    return false;
+  }
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return false;
+}
+
+async function checkForUpdate(): Promise<void> {
+  try {
+    const base = await portalBaseUrl();
+    const res = await fetch(`${base}/downloads/versions.json`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = (await res.json()) as { chrome?: string };
+    if (typeof data.chrome !== 'string' || !isNewerVersion(data.chrome, currentVersion)) {
+      return;
+    }
+    const banner = document.getElementById('update-banner');
+    const title = document.getElementById('update-title');
+    const btn = document.getElementById('update-btn');
+    if (title) {
+      title.textContent = `New version v${data.chrome} available`;
+    }
+    if (banner) {
+      banner.hidden = false;
+    }
+    btn?.addEventListener('click', () => {
+      void chrome.tabs.create({ url: `${base}/app/setup` });
+    });
+  } catch {
+    // Ignore offline or unreachable portal errors.
+  }
+}
+
+void checkForUpdate();
 void refresh();
 setInterval(() => {
   void refresh();
