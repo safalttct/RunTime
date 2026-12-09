@@ -5,6 +5,19 @@ using System.Text.RegularExpressions;
 
 namespace RunTime.VisualStudio.Core
 {
+    /// <summary>A team project as returned by the portal (id + display name).</summary>
+    public sealed class ProjectRef
+    {
+        public ProjectRef(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public string Id { get; }
+        public string Name { get; }
+    }
+
     public sealed class ResolvedProject
     {
         public string? ProjectId { get; set; }

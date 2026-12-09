@@ -7,9 +7,12 @@ import app.myruntime.core.FlutterProjectResolver
 import app.myruntime.core.IngestHttpException
 import app.myruntime.core.InstallMarkerStore
 import app.myruntime.core.OwnerScopedQueue
+import app.myruntime.core.ProjectRef
 import app.myruntime.core.ProtocolConstants
+import app.myruntime.core.ResolvedFlutterProject
 import app.myruntime.core.RuntimeApiClient
 import app.myruntime.core.StatusBarText
+import app.myruntime.core.TodaySummaryProject
 import com.google.gson.Gson
 import com.intellij.credentialStore.CredentialAttributes
 import com.intellij.credentialStore.Credentials
@@ -55,6 +58,7 @@ import java.net.InetAddress
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -64,10 +68,30 @@ class RunTimeAppService : Disposable {
     private val runtimeDir = Path.of(PathManager.getSystemPath(), "runtime")
     private val queue = OwnerScopedQueue(runtimeDir.resolve("queues"))
     private val installMarker = InstallMarkerStore(runtimeDir)
-    private val resolver = FlutterProjectResolver()
     private val api = RuntimeApiClient()
     private val gson = Gson()
     private val sessionAttr = CredentialAttributes(generateServiceName("RunTime", "DeviceSession"))
+
+    // Repo name -> team project (found or created via POST /projects, same as the VS Code extension).
+    private val projectsByRepo = ConcurrentHashMap<String, ProjectRef>()
+
+    // Last attempt per repo name, so a failing or offline portal is not hit on every keystroke.
+    private val ensureAttempts = ConcurrentHashMap<String, Instant>()
+
+    @Volatile
+    private var resolver = FlutterProjectResolver()
+
+    @Volatile
+    private var lastFilePath: String? = null
+
+    @Volatile
+    private var currentProjectId: String? = null
+
+    @Volatile
+    private var currentProjectLabel: String = "Unassigned"
+
+    @Volatile
+    private var todayProjects: List<TodaySummaryProject> = emptyList()
 
     @Volatile
     private var session: DeviceSession? = null
@@ -127,7 +151,9 @@ class RunTimeAppService : Disposable {
     fun saveSession(deviceSession: DeviceSession) {
         session = deviceSession
         lastSummaryAt = Instant.EPOCH
+        resetProjectCache()
         PasswordSafe.instance.set(sessionAttr, Credentials(deviceSession.deviceId, gson.toJson(deviceSession)))
+        lastFilePath?.let { resolveCurrentProject(it) }
         updateAllStatusBars()
     }
 
@@ -135,6 +161,7 @@ class RunTimeAppService : Disposable {
         session = null
         todaySeconds = 0
         lastSummaryAt = Instant.EPOCH
+        resetProjectCache()
         PasswordSafe.instance.set(sessionAttr, null)
         updateAllStatusBars()
     }
@@ -142,7 +169,8 @@ class RunTimeAppService : Disposable {
     fun statusText(): String {
         val active = session
         val pending = if (active != null) queue.depth(active.toOwnerKey()) else 0
-        return StatusBarText.build(active != null, todaySeconds, pending)
+        val projectSeconds = sumProjectSeconds(todayProjects, currentProjectId)
+        return StatusBarText.build(active != null, currentProjectLabel, projectSeconds, todaySeconds, pending)
     }
 
     fun promptSignInIfNeeded(project: Project) {
@@ -189,9 +217,85 @@ class RunTimeAppService : Disposable {
         if (path.isNullOrBlank()) return
         if (DumbService.isDumb(project)) return
         if (FlutterProjectResolver.isIgnoredGeneratedOrBuildPath(path)) return
-        val resolved = resolver.resolve(Path.of(path))
+        lastFilePath = path
+        val resolved = resolveCurrentProject(path) ?: return
         tracker.recordActivity(resolved.projectId, language, Instant.now(), forceHeartbeat)
     }
+
+    /**
+     * Resolves the project for the active file. When the git repo has no portal project yet,
+     * creates one by repo name in the background (same behavior as the VS Code extension).
+     */
+    private fun resolveCurrentProject(path: String?): ResolvedFlutterProject? {
+        if (path.isNullOrBlank()) {
+            setCurrentProject(null, "Unassigned")
+            return null
+        }
+        val resolved = resolver.resolve(Path.of(path))
+        val repoName = resolved.gitRoot?.fileName?.toString()
+        if (resolved.projectId == null && !repoName.isNullOrBlank()) {
+            ensureProjectInBackground(repoName)
+        }
+        setCurrentProject(resolved.projectId, if (resolved.projectId != null) resolved.label else "Unassigned")
+        return resolved
+    }
+
+    private fun setCurrentProject(projectId: String?, label: String) {
+        val changed = projectId != currentProjectId || label != currentProjectLabel
+        currentProjectId = projectId
+        currentProjectLabel = label
+        if (changed) updateAllStatusBars()
+    }
+
+    private fun ensureProjectInBackground(repoName: String) {
+        val active = session ?: return
+        val key = repoName.trim()
+        if (key.isEmpty() || projectsByRepo.containsKey(key)) return
+        val now = Instant.now()
+        val last = ensureAttempts[key]
+        if (last != null && Duration.between(last, now).seconds < ENSURE_RETRY_SECONDS) return
+        ensureAttempts[key] = now
+
+        ApplicationManager.getApplication().executeOnPooledThread {
+            try {
+                val project = api.ensureProject(active, key) ?: return@executeOnPooledThread
+                projectsByRepo[key] = project
+                rebuildResolver()
+                lastFilePath?.let { resolveCurrentProject(it) }
+                updateAllStatusBars()
+            } catch (_: DeviceAuthException) {
+                handleRevokedToken()
+            } catch (_: Throwable) {
+                // Offline or transient: retried after ENSURE_RETRY_SECONDS on later activity.
+            }
+        }
+    }
+
+    private fun rebuildResolver() {
+        val byName = HashMap<String, Pair<String, String>>()
+        for (project in projectsByRepo.values) {
+            byName[project.name.trim().replace('\\', '/').lowercase()] = project.id to project.name
+        }
+        resolver = FlutterProjectResolver(projectsByName = byName)
+    }
+
+    private fun resetProjectCache() {
+        projectsByRepo.clear()
+        ensureAttempts.clear()
+        todayProjects = emptyList()
+        currentProjectId = null
+        currentProjectLabel = "Unassigned"
+        rebuildResolver()
+    }
+
+    /** Today's coding seconds for one project (null = unassigned events). */
+    private fun sumProjectSeconds(rows: List<TodaySummaryProject>, projectId: String?): Int =
+        rows
+            .filter { row ->
+                if (projectId == null) row.projectId == null
+                else row.projectId?.equals(projectId, ignoreCase = true) == true
+            }
+            .sumOf { it.codingSeconds }
 
     private fun loadSavedSession(): DeviceSession? {
         val raw = runCatching { PasswordSafe.instance.getPassword(sessionAttr) }.getOrNull() ?: return null
@@ -235,6 +339,7 @@ class RunTimeAppService : Disposable {
                 val summary = api.fetchTodaySummary(active)
                 if (summary != null) {
                     todaySeconds = summary.codingSeconds
+                    todayProjects = summary.projects ?: emptyList()
                     lastSummaryAt = Instant.now()
                 }
             }
@@ -297,7 +402,8 @@ class RunTimeAppService : Disposable {
 
     companion object {
         const val PLUGIN_ID = "app.myruntime.androidstudio"
-        const val CLIENT_VERSION = "0.1.1"
+        const val CLIENT_VERSION = "0.1.2"
+        private const val ENSURE_RETRY_SECONDS = 60L
         const val WIDGET_ID = "RunTimeStatusBarWidget"
         const val NOTIFICATION_GROUP_ID = "RunTime Notifications"
 

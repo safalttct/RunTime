@@ -51,7 +51,6 @@
     <Compile Include="DpapiSessionStore.cs" />
     <Compile Include="LoopbackSignIn.cs" />
     <Compile Include="RunTimePackage.cs" />
-    <Compile Include="StatusBarText.cs" />
     <Compile Include="TextViewListener.cs" />
   </ItemGroup>
   <ItemGroup>

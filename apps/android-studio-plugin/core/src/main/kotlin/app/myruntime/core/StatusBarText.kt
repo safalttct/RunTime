@@ -15,11 +15,22 @@ object StatusBarText {
         }
     }
 
-    fun build(signedIn: Boolean, todaySeconds: Int, pendingEvents: Int): String {
+    /**
+     * Example: "Tamimah.Gtcc: 40 mins today (all 2 hrs 50 mins) | Synced".
+     * [projectLabel] is the resolved project name, or "Unassigned" when no project matched.
+     */
+    fun build(
+        signedIn: Boolean,
+        projectLabel: String?,
+        projectSeconds: Int,
+        totalSeconds: Int,
+        pendingEvents: Int,
+    ): String {
         if (!signedIn) {
             return "RunTime: Sign in"
         }
+        val label = projectLabel?.trim().takeUnless { it.isNullOrEmpty() } ?: "Unassigned"
         val sync = if (pendingEvents > 0) "Pending $pendingEvents" else "Synced"
-        return "RunTime: ${formatDuration(todaySeconds)} today | $sync"
+        return "$label: ${formatDuration(projectSeconds)} today (all ${formatDuration(totalSeconds)}) | $sync"
     }
 }

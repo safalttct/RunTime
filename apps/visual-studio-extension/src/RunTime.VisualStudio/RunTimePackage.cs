@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -23,11 +25,12 @@ namespace RunTime.VisualStudio
         public const string VsixId = "RunTime.VisualStudio.7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
 
         /// <summary>Version reported to the portal on sign-in. Keep in sync with source.extension.vsixmanifest.</summary>
-        public const string ClientVersion = "0.1.3";
+        public const string ClientVersion = "0.1.4";
 
         private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan SummaryRefreshInterval = TimeSpan.FromMinutes(1);
+        private static readonly TimeSpan EnsureRetryInterval = TimeSpan.FromSeconds(60);
 
         private DpapiSessionStore? _sessionStore;
         private InstallMarkerStore? _installMarker;
@@ -45,7 +48,18 @@ namespace RunTime.VisualStudio
         private IVsInfoBarUIElement? _signInInfoBar;
         private IVsStatusbar? _statusBar;
         private int _todaySeconds;
+        private List<ProjectSummaryRow> _todayProjects = new List<ProjectSummaryRow>();
         private DateTimeOffset _lastSummaryUtc = DateTimeOffset.MinValue;
+
+        // Repo name -> team project (found or created via POST /projects, same as the VS Code extension).
+        private readonly ConcurrentDictionary<string, ProjectRef> _projectsByRepo =
+            new ConcurrentDictionary<string, ProjectRef>(StringComparer.OrdinalIgnoreCase);
+        // Last attempt per repo name, so a failing or offline portal is not hit on every keystroke.
+        private readonly ConcurrentDictionary<string, DateTimeOffset> _ensureAttempts =
+            new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+        private string? _lastFilePath;
+        private string? _currentProjectId;
+        private string _currentProjectLabel = "Unassigned";
 
         internal static RunTimePackage? Instance { get; private set; }
 
@@ -104,6 +118,7 @@ namespace RunTime.VisualStudio
             }
 
             _statusBar = await GetServiceAsync(typeof(SVsStatusbar)) as IVsStatusbar;
+            ResolveCurrentProject(null);
 
             _flushTimer = new Timer(_ => _ = FlushAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
             _statusTimer = new Timer(_ => _ = RefreshStatusAsync(), null, TimeSpan.FromSeconds(2), StatusRefreshInterval);
@@ -117,8 +132,90 @@ namespace RunTime.VisualStudio
         internal void OnDocumentActivity(string? filePath, string? language, bool forceHeartbeat = false)
         {
             if (ProjectResolver.IsIgnoredBuildPath(filePath)) return;
-            var resolved = _resolver.Resolve(filePath, _solutionPath);
+            _lastFilePath = filePath;
+            var resolved = ResolveCurrentProject(filePath);
             _tracker?.RecordActivity(resolved.ProjectId, language, DateTimeOffset.UtcNow, forceHeartbeat);
+        }
+
+        /// <summary>
+        /// Resolves the project for the active solution/file. When the git repo has no portal project yet,
+        /// creates one by repo name in the background (same behavior as the VS Code extension).
+        /// </summary>
+        private ResolvedProject ResolveCurrentProject(string? filePath)
+        {
+            var resolved = _resolver.Resolve(filePath, _solutionPath);
+            if (resolved.ProjectId == null && !string.IsNullOrWhiteSpace(resolved.RepoName))
+            {
+                EnsureProjectInBackground(resolved.RepoName!);
+            }
+
+            var projectId = resolved.ProjectId;
+            var label = projectId != null ? resolved.Label : "Unassigned";
+            bool changed = !string.Equals(projectId, _currentProjectId, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(label, _currentProjectLabel, StringComparison.Ordinal);
+            _currentProjectId = projectId;
+            _currentProjectLabel = label;
+            if (changed)
+            {
+                _ = RefreshStatusAsync();
+            }
+            return resolved;
+        }
+
+        private void EnsureProjectInBackground(string repoName)
+        {
+            var session = _session;
+            var api = _api;
+            var key = repoName.Trim();
+            if (session == null || api == null || key.Length == 0) return;
+            if (_projectsByRepo.ContainsKey(key)) return;
+
+            var now = DateTimeOffset.UtcNow;
+            if (_ensureAttempts.TryGetValue(key, out var lastAttempt) && now - lastAttempt < EnsureRetryInterval) return;
+            _ensureAttempts[key] = now;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var project = await api.EnsureProjectAsync(session, key).ConfigureAwait(false);
+                    if (project == null) return;
+
+                    _projectsByRepo[key] = project;
+                    RebuildResolver();
+                    // Re-resolve so the status bar and the next events use the new project.
+                    ResolveCurrentProject(_lastFilePath);
+                }
+                catch (DeviceAuthException)
+                {
+                    _sessionStore?.Clear();
+                    _session = null;
+                    _todayProjects = new List<ProjectSummaryRow>();
+                    _ = ShowSignInInfoBarAsync();
+                }
+                catch
+                {
+                    // Offline or transient: retried after EnsureRetryInterval on later activity.
+                }
+            });
+        }
+
+        private void RebuildResolver()
+        {
+            var projects = new List<(string Id, string Name)>();
+            foreach (var entry in _projectsByRepo)
+            {
+                projects.Add((entry.Value.Id, entry.Value.Name));
+            }
+            _resolver = new ProjectResolver(projects: projects);
+        }
+
+        private void ResetProjectCache()
+        {
+            _projectsByRepo.Clear();
+            _ensureAttempts.Clear();
+            _todayProjects = new List<ProjectSummaryRow>();
+            RebuildResolver();
         }
 
         /// <summary>
@@ -144,6 +241,8 @@ namespace RunTime.VisualStudio
                 _session = session;
                 _sessionStore.Save(session);
                 _lastSummaryUtc = DateTimeOffset.MinValue;
+                ResetProjectCache();
+                ResolveCurrentProject(_lastFilePath);
                 await FlushAsync().ConfigureAwait(false);
                 await RefreshStatusAsync().ConfigureAwait(false);
 
@@ -181,6 +280,7 @@ namespace RunTime.VisualStudio
             _session = null;
             _todaySeconds = 0;
             _lastSummaryUtc = DateTimeOffset.MinValue;
+            ResetProjectCache();
         }
 
         /// <summary>Refreshes today's total from the portal (throttled) and updates the status bar line.</summary>
@@ -196,6 +296,7 @@ namespace RunTime.VisualStudio
                     if (summary != null)
                     {
                         _todaySeconds = summary.CodingSeconds;
+                        _todayProjects = summary.Projects ?? new List<ProjectSummaryRow>();
                         _lastSummaryUtc = DateTimeOffset.UtcNow;
                     }
                 }
@@ -206,6 +307,7 @@ namespace RunTime.VisualStudio
                 _sessionStore?.Clear();
                 _session = null;
                 _todaySeconds = 0;
+                _todayProjects = new List<ProjectSummaryRow>();
                 _ = ShowSignInInfoBarAsync();
             }
             catch
@@ -219,10 +321,25 @@ namespace RunTime.VisualStudio
             {
                 pending = _queue.Depth(current.ToOwnerKey());
             }
-            var text = StatusBarText.Build(current != null, _todaySeconds, pending);
+            var projectSeconds = SumProjectSeconds(_todayProjects, _currentProjectId);
+            var text = StatusBarText.Build(current != null, _currentProjectLabel, projectSeconds, _todaySeconds, pending);
 
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             _statusBar?.SetText(text);
+        }
+
+        /// <summary>Today's coding seconds for one project (null = unassigned events).</summary>
+        private static int SumProjectSeconds(List<ProjectSummaryRow> rows, string? projectId)
+        {
+            int total = 0;
+            foreach (var row in rows)
+            {
+                bool match = projectId == null
+                    ? row.ProjectId == null
+                    : string.Equals(row.ProjectId, projectId, StringComparison.OrdinalIgnoreCase);
+                if (match) total += row.CodingSeconds;
+            }
+            return total;
         }
 
         private async Task FlushAsync()
@@ -382,6 +499,7 @@ namespace RunTime.VisualStudio
                 _solutionService.GetSolutionInfo(out _, out var slnFile, out _);
                 _solutionPath = slnFile;
             }
+            ResolveCurrentProject(_lastFilePath);
             if (_session == null && _signInInfoBar == null)
             {
                 _ = ShowSignInInfoBarAsync();
@@ -391,6 +509,8 @@ namespace RunTime.VisualStudio
         public int OnAfterCloseSolution(object pUnkReserved)
         {
             _solutionPath = null;
+            _lastFilePath = null;
+            ResolveCurrentProject(null);
             _tracker?.StopContext(DateTimeOffset.UtcNow);
             return VSConstants.S_OK;
         }

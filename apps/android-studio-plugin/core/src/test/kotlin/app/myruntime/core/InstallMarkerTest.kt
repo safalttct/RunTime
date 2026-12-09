@@ -48,8 +48,14 @@ class InstallMarkerTest {
     fun statusBarTextMatchesVsCodeFormat() {
         assertEquals("0 mins", StatusBarText.formatDuration(0))
         assertEquals("3 hrs 8 mins", StatusBarText.formatDuration(3 * 3600 + 8 * 60))
-        assertEquals("RunTime: Sign in", StatusBarText.build(false, 0, 0))
-        assertEquals("RunTime: 1 hr today | Synced", StatusBarText.build(true, 3600, 0))
-        assertEquals("RunTime: 1 hr today | Pending 3", StatusBarText.build(true, 3600, 3))
+        assertEquals("RunTime: Sign in", StatusBarText.build(false, "Tamimah.Gtcc", 0, 0, 0))
+        assertEquals(
+            "Tamimah.Gtcc: 40 mins today (all 2 hrs 50 mins) | Synced",
+            StatusBarText.build(true, "Tamimah.Gtcc", 40 * 60, 2 * 3600 + 50 * 60, 0),
+        )
+        assertEquals(
+            "Unassigned: 0 mins today (all 1 hr) | Pending 3",
+            StatusBarText.build(true, "Unassigned", 0, 3600, 3),
+        )
     }
 }

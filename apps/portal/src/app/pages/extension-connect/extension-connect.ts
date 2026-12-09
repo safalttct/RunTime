@@ -17,8 +17,8 @@ type ConnectTarget = 'chrome' | 'editor' | 'loopback';
 
 /** Keep in sync with apps/visual-studio-extension and apps/android-studio-plugin versions. */
 const DEFAULT_CLIENT_VERSIONS: Record<'visual_studio' | 'android_studio', string> = {
-  visual_studio: '0.1.3',
-  android_studio: '0.1.1',
+  visual_studio: '0.1.4',
+  android_studio: '0.1.2',
 };
 
 function parseLoopbackClientApp(raw: string | null): 'visual_studio' | 'android_studio' {

@@ -142,6 +142,41 @@ namespace RunTime.VisualStudio.Core
             return JsonSerializer.Deserialize<TodaySummaryResponse>(text, _json);
         }
 
+        /// <summary>
+        /// Finds or creates the team project for a git repository name (same endpoint the VS Code extension uses).
+        /// Returns null when the server did not return a usable project.
+        /// </summary>
+        public async Task<ProjectRef?> EnsureProjectAsync(
+            DeviceSession session,
+            string repoName,
+            CancellationToken ct = default)
+        {
+            if (!TrustRules.IsTrustedSupabaseUrl(session.SupabaseUrl)) return null;
+            var name = repoName.Trim();
+            if (name.Length == 0 || name.Length > 120) return null;
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{TrimSlash(session.SupabaseUrl)}/functions/v1/projects")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { name }), Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.Forbidden)
+                throw new DeviceAuthException(res.StatusCode, "Device token rejected.");
+            if (!res.IsSuccessStatusCode) return null;
+
+            using var doc = JsonDocument.Parse(text);
+            if (!doc.RootElement.TryGetProperty("project", out var project) || project.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var id = project.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+            var projectName = project.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(projectName)) return null;
+            return new ProjectRef(id!, projectName!);
+        }
+
         private static string TrimSlash(string url) => url.Trim().TrimEnd('/');
     }
 }
