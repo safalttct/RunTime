@@ -26,6 +26,7 @@ const CHROME_PKG = 'apps/chrome-extension/package.json';
 const EDITOR_PKG = 'apps/editor-extension/package.json';
 const CHROME_MANIFEST = 'apps/chrome-extension/manifest.json';
 const EXTENSION_VERSIONS_TS = 'apps/portal/src/app/pages/setup/extension-versions.ts';
+const EXTENSION_VERSIONS_JSON = 'apps/portal/public/downloads/versions.json';
 
 /** Source paths that mean a real Chrome extension change (not version-only). */
 const CHROME_CHANGE_PATHS = [
@@ -140,6 +141,36 @@ export const CHROME_EXTENSION_UPDATED_IN_RELEASE = ${Boolean(chromeChanged)};
 export const EDITOR_EXTENSION_UPDATED_IN_RELEASE = ${Boolean(editorChanged)};
 `;
   writeFileSync(path.join(root, EXTENSION_VERSIONS_TS), contents);
+  writeJson(EXTENSION_VERSIONS_JSON, {
+    chrome: chromeVersion,
+    editor: editorVersion,
+  });
+}
+
+/** Zip `srcDir` into `outZip` with plain relative file entries (forward slashes, no "./"). */
+function buildZipWithDotNet(srcDir, outZip) {
+  const script = `
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$src = (Resolve-Path -LiteralPath $env:ZIP_SRC).Path.TrimEnd('\\')
+$out = $env:ZIP_OUT
+if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }
+$fs = [System.IO.File]::Open($out, [System.IO.FileMode]::CreateNew)
+$zip = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+  Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($src.Length + 1).Replace('\\', '/')
+    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
+  }
+} finally {
+  $zip.Dispose()
+  $fs.Dispose()
+}
+`;
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  run('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+    env: { ...process.env, ZIP_SRC: srcDir, ZIP_OUT: outZip },
+  });
 }
 
 function packageChromeZip(version) {
@@ -154,8 +185,9 @@ function packageChromeZip(version) {
       /* ignore */
     }
   }
-  // Windows 10+ tar creates zip with -a
-  run('tar', ['-a', '-cf', outZip, '-C', dist, '.']);
+  // Build the zip with .NET, not `tar -a`: bsdtar adds "./" root and directory entries
+  // that Windows Explorer rejects as an invalid compressed folder.
+  buildZipWithDotNet(dist, outZip);
   console.log(`Packaged Chrome ${zipName}`);
   return zipName;
 }
