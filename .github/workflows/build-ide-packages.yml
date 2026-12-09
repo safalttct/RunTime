@@ -32,8 +32,12 @@ jobs:
         run: dotnet test apps/visual-studio-extension/tests/RunTime.VisualStudio.Core.Tests/RunTime.VisualStudio.Core.Tests.csproj --configuration Release --nologo
       - name: Setup MSBuild for VSSDK VSIX
         uses: microsoft/setup-msbuild@v2
+      # Restore must run in its own MSBuild invocation; combining /t:Restore,Build leaves
+      # package-based copy-local DLLs (e.g. System.Text.Json) out of the VSIX on a clean machine.
+      - name: Restore Visual Studio VSIX packages
+        run: msbuild apps/visual-studio-extension/src/RunTime.VisualStudio/RunTime.VisualStudio.csproj /t:Restore /p:Configuration=Release
       - name: Build Visual Studio VSIX
-        run: msbuild apps/visual-studio-extension/src/RunTime.VisualStudio/RunTime.VisualStudio.csproj /t:Restore,Build /p:Configuration=Release /p:DeployExtension=false
+        run: msbuild apps/visual-studio-extension/src/RunTime.VisualStudio/RunTime.VisualStudio.csproj /t:Build /p:Configuration=Release /p:DeployExtension=false
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-visual-studio-vsix
