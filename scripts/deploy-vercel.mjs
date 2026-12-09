@@ -188,8 +188,10 @@ const editorCurrent = readJson(EDITOR_PKG).version;
 const chromeSince = lastVersionCommit(CHROME_PKG);
 const editorSince = lastVersionCommit(EDITOR_PKG);
 
-const chromeChanged = pathsChangedSince(chromeSince, CHROME_CHANGE_PATHS);
-const editorChanged = pathsChangedSince(editorSince, EDITOR_CHANGE_PATHS);
+// DEPLOY_BUMP_ALL=1 forces a patch bump of both extensions (one-off override).
+const forceBumpAll = process.env.DEPLOY_BUMP_ALL === '1';
+const chromeChanged = forceBumpAll || pathsChangedSince(chromeSince, CHROME_CHANGE_PATHS);
+const editorChanged = forceBumpAll || pathsChangedSince(editorSince, EDITOR_CHANGE_PATHS);
 
 /**
  * Highest version of `<prefix>-X.Y.Z.<ext>` already present in apps/portal/public/downloads.

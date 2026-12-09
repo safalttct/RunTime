@@ -26,7 +26,6 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
-import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 
 @Component({
@@ -37,7 +36,6 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
     FormsModule,
     ButtonDirective,
     DateRangePicker,
-    DailyTimelineCard,
     FieldDirective,
     LucideLayers,
     LucideTimer,
