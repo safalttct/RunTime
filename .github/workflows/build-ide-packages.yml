@@ -38,6 +38,7 @@ jobs:
         with:
           name: runtime-visual-studio-vsix
           path: apps/visual-studio-extension/src/RunTime.VisualStudio/bin/Release/**/*.vsix
+          if-no-files-found: error
 
   android-studio-plugin:
     runs-on: ubuntu-latest
