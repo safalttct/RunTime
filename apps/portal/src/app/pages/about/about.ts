@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
@@ -12,6 +12,12 @@ import { ButtonDirective } from '../../shared/ui/button.directive';
 import { GlassCard } from '../../shared/ui/glass-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ThemeToggle } from '../../shared/ui/theme-toggle';
+
+interface PluginItem {
+  readonly name: string;
+  readonly platform: string;
+  readonly logo: string;
+}
 
 @Component({
   selector: 'app-about-page',
@@ -45,4 +51,15 @@ export class AboutPage {
     const role = this.auth.membership()?.role;
     return role === 'admin' ? '/admin/setup' : '/app/setup';
   });
+
+  protected readonly hoveredNode = signal<'ide' | 'chrome' | null>(null);
+
+  protected readonly plugins: readonly PluginItem[] = [
+    { name: 'Chrome', platform: 'Google Meet', logo: '/images/chrome-logo.png' },
+    { name: 'VS Code', platform: 'Editor', logo: '/images/vscode-logo.png' },
+    { name: 'Cursor', platform: 'Editor', logo: '/images/cursor-logo.png' },
+    { name: 'Antigravity', platform: 'Editor', logo: '/images/antigravity-logo.png' },
+    { name: 'Visual Studio', platform: '.NET · VSIX', logo: '/images/visual-studio-logo.png' },
+    { name: 'Android Studio', platform: 'Flutter · Plugin', logo: '/images/android-studio-logo.png' },
+  ];
 }
