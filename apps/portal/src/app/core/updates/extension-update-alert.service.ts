@@ -72,7 +72,7 @@ export class ExtensionUpdateAlertService {
         items.push({ kind: 'chrome', name: 'Chrome Extension', version: CHROME_EXTENSION_VERSION });
       }
       if (EDITOR_EXTENSION_UPDATED_IN_RELEASE) {
-        items.push({ kind: 'editor', name: 'VS Code / Cursor Extension', version: EDITOR_EXTENSION_VERSION });
+        items.push({ kind: 'editor', name: 'VS Code / Cursor / Antigravity Extension', version: EDITOR_EXTENSION_VERSION });
       }
       if (items.length === 0) {
         writeStoredState(user.id, {
@@ -88,7 +88,7 @@ export class ExtensionUpdateAlertService {
       items.push({ kind: 'chrome', name: 'Chrome Extension', version: CHROME_EXTENSION_VERSION });
     }
     if (stored.editor !== EDITOR_EXTENSION_VERSION) {
-      items.push({ kind: 'editor', name: 'VS Code / Cursor Extension', version: EDITOR_EXTENSION_VERSION });
+      items.push({ kind: 'editor', name: 'VS Code / Cursor / Antigravity Extension', version: EDITOR_EXTENSION_VERSION });
     }
     return items;
   });
