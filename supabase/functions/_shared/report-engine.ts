@@ -247,23 +247,93 @@ function buildMeetIntervals(
 
 function mergeOverlapping(intervals: TimedInterval[]): TimedInterval[] {
   if (intervals.length === 0) return [];
-  const sorted = [...intervals].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
-  const merged: TimedInterval[] = [{ ...sorted[0] }];
-  for (let i = 1; i < sorted.length; i++) {
-    const cur = sorted[i];
-    const last = merged[merged.length - 1];
-    if (
-      cur.startMs <= last.endMs &&
-      cur.ownerId === last.ownerId &&
-      cur.kind === last.kind &&
-      cur.projectId === last.projectId
-    ) {
-      last.endMs = Math.max(last.endMs, cur.endMs);
-    } else {
-      merged.push({ ...cur });
-    }
+  const groups = new Map<string, TimedInterval[]>();
+  for (const iv of intervals) {
+    const key = `${iv.ownerId}:${iv.kind}:${iv.projectId ?? ''}`;
+    const list = groups.get(key) ?? [];
+    list.push(iv);
+    groups.set(key, list);
   }
-  return merged;
+  const merged: TimedInterval[] = [];
+  for (const [, list] of groups) {
+    const sorted = [...list].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+    let last: TimedInterval = { ...sorted[0] };
+    for (let i = 1; i < sorted.length; i++) {
+      const cur = sorted[i];
+      if (cur.startMs <= last.endMs) {
+        last.endMs = Math.max(last.endMs, cur.endMs);
+      } else {
+        merged.push(last);
+        last = { ...cur };
+      }
+    }
+    merged.push(last);
+  }
+  return merged.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+}
+
+/**
+ * Union overlapping coding intervals per owner across multiple IDEs/windows so a
+ * developer using two IDEs during the same interval is never double-counted.
+ * When two projects overlap, the most recently started interval wins that slice.
+ */
+function resolveCodingOverlapsPerOwner(intervals: TimedInterval[]): TimedInterval[] {
+  if (intervals.length === 0) return [];
+  const byOwner = new Map<string, TimedInterval[]>();
+  for (const iv of intervals) {
+    const list = byOwner.get(iv.ownerId) ?? [];
+    list.push(iv);
+    byOwner.set(iv.ownerId, list);
+  }
+
+  const out: TimedInterval[] = [];
+  for (const [ownerId, list] of byOwner) {
+    const boundarySet = new Set<number>();
+    for (const iv of list) {
+      boundarySet.add(iv.startMs);
+      boundarySet.add(iv.endMs);
+    }
+    const boundaries = [...boundarySet].sort((a, b) => a - b);
+    let current: TimedInterval | null = null;
+
+    for (let i = 0; i < boundaries.length - 1; i++) {
+      const segStart = boundaries[i];
+      const segEnd = boundaries[i + 1];
+      if (segEnd <= segStart) continue;
+
+      let winner: TimedInterval | null = null;
+      for (const iv of list) {
+        if (iv.startMs <= segStart && iv.endMs >= segEnd) {
+          if (
+            !winner ||
+            iv.startMs > winner.startMs ||
+            (iv.startMs === winner.startMs && !winner.projectId && Boolean(iv.projectId)) ||
+            (iv.startMs === winner.startMs &&
+              Boolean(iv.projectId) === Boolean(winner.projectId) &&
+              (iv.projectId ?? '') < (winner.projectId ?? ''))
+          ) {
+            winner = iv;
+          }
+        }
+      }
+      if (!winner) continue;
+
+      if (current && current.endMs === segStart && current.projectId === winner.projectId) {
+        current.endMs = segEnd;
+      } else {
+        if (current) out.push(current);
+        current = {
+          startMs: segStart,
+          endMs: segEnd,
+          ownerId,
+          projectId: winner.projectId,
+          kind: 'coding',
+        };
+      }
+    }
+    if (current) out.push(current);
+  }
+  return out;
 }
 
 /** Union overlapping meeting intervals per person (avoid double-counting parallel calls). */
@@ -391,7 +461,7 @@ export function buildReport(
   if (sourceFilter === 'editor') meetingRaw = [];
   if (sourceFilter === 'meet') codingRaw = [];
 
-  codingRaw = mergeOverlapping(codingRaw);
+  codingRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(codingRaw));
   meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
 
   const codingYear = filterByReportYear(codingRaw, year);

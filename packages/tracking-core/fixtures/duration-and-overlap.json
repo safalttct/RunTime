@@ -1,0 +1,19 @@
+{
+  "description": "AT-4: Developer uses two IDEs during the same 10-minute interval (10:00-10:10 IST = 04:30-04:40 UTC). Combined personal report counts at most 600 seconds.",
+  "year": 2026,
+  "from": "2026-12-08T18:30:00.000Z",
+  "to": "2026-12-09T18:29:59.999Z",
+  "ownerUserId": "20000000-0000-4000-8000-00000000000a",
+  "projectA": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "projectB": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "events": [
+    { "id": "e0000001-0000-4000-8000-000000000001", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "context_start", "occurred_at": "2026-12-09T04:30:00.000Z", "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "session_id": "visual_studio:w1:s1" },
+    { "id": "e0000002-0000-4000-8000-000000000002", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "heartbeat",     "occurred_at": "2026-12-09T04:35:00.000Z", "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "session_id": "visual_studio:w1:s1" },
+    { "id": "e0000003-0000-4000-8000-000000000003", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "context_stop",  "occurred_at": "2026-12-09T04:40:00.000Z", "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "session_id": "visual_studio:w1:s1" },
+    { "id": "e0000004-0000-4000-8000-000000000004", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "context_start", "occurred_at": "2026-12-09T04:30:00.000Z", "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "session_id": "android_studio:w1:s1" },
+    { "id": "e0000005-0000-4000-8000-000000000005", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "heartbeat",     "occurred_at": "2026-12-09T04:35:00.000Z", "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "session_id": "android_studio:w1:s1" },
+    { "id": "e0000006-0000-4000-8000-000000000006", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "context_stop",  "occurred_at": "2026-12-09T04:40:00.000Z", "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "session_id": "android_studio:w1:s1" }
+  ],
+  "expectedCodingSeconds": 600,
+  "expectedCombinedSeconds": 600
+}

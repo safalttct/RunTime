@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace RunTime.VisualStudio.Core
+{
+    public sealed class DeviceAuthException : Exception
+    {
+        public HttpStatusCode StatusCode { get; }
+        public DeviceAuthException(HttpStatusCode statusCode, string message) : base(message)
+        {
+            StatusCode = statusCode;
+        }
+    }
+
+    public sealed class IngestHttpException : Exception
+    {
+        public HttpStatusCode StatusCode { get; }
+        public IngestHttpException(HttpStatusCode statusCode, string message) : base(message)
+        {
+            StatusCode = statusCode;
+        }
+
+        public bool IsPermanentRejection
+        {
+            get
+            {
+                int code = (int)StatusCode;
+                return code >= 400 && code < 500 && code != 401 && code != 403 && code != 408 && code != 429;
+            }
+        }
+    }
+
+    public sealed class RuntimeApiClient
+    {
+        private readonly HttpClient _http;
+        private readonly JsonSerializerOptions _json = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+        };
+
+        public RuntimeApiClient(HttpClient? http = null)
+        {
+            _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        }
+
+        public async Task<DeviceSession> PairCompleteAsync(
+            string supabaseUrl,
+            string code,
+            string label,
+            string clientVersion,
+            CancellationToken ct = default)
+        {
+            if (!TrustRules.IsTrustedSupabaseUrl(supabaseUrl))
+                throw new InvalidOperationException("Untrusted Supabase URL.");
+
+            var payload = new
+            {
+                code = code.Trim().ToUpperInvariant(),
+                source = "editor",
+                label = label.Trim(),
+                clientApp = ProtocolConstants.ClientAppVisualStudio,
+                clientVersion,
+            };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{TrimSlash(supabaseUrl)}/functions/v1/pair-complete")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+            };
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (!res.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Pairing failed ({(int)res.StatusCode}): {text}");
+
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            return new DeviceSession
+            {
+                DeviceId = root.GetProperty("deviceId").GetString() ?? string.Empty,
+                Token = root.GetProperty("token").GetString() ?? string.Empty,
+                TeamId = root.GetProperty("teamId").GetString() ?? string.Empty,
+                OwnerUserId = root.TryGetProperty("ownerUserId", out var own) ? (own.GetString() ?? string.Empty) : string.Empty,
+                SupabaseUrl = TrimSlash(supabaseUrl),
+            };
+        }
+
+        public async Task<IReadOnlyList<string>> IngestAsync(
+            DeviceSession session,
+            IReadOnlyList<ActivityEvent> events,
+            CancellationToken ct = default)
+        {
+            if (!TrustRules.IsTrustedSupabaseUrl(session.SupabaseUrl))
+                throw new InvalidOperationException("Untrusted Supabase URL.");
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{TrimSlash(session.SupabaseUrl)}/functions/v1/ingest")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { events }), Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.Forbidden)
+                throw new DeviceAuthException(res.StatusCode, text);
+            if (!res.IsSuccessStatusCode)
+                throw new IngestHttpException(res.StatusCode, text);
+
+            using var doc = JsonDocument.Parse(text);
+            var acked = new List<string>();
+            if (doc.RootElement.TryGetProperty("ackedIds", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in arr.EnumerateArray())
+                {
+                    var id = item.GetString();
+                    if (!string.IsNullOrEmpty(id)) acked.Add(id!);
+                }
+            }
+            return acked;
+        }
+
+        public async Task<TodaySummaryResponse?> FetchTodaySummaryAsync(
+            DeviceSession session,
+            CancellationToken ct = default)
+        {
+            if (!TrustRules.IsTrustedSupabaseUrl(session.SupabaseUrl)) return null;
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{TrimSlash(session.SupabaseUrl)}/functions/v1/today-summary");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.Forbidden)
+                throw new DeviceAuthException(res.StatusCode, "Device token rejected.");
+            if (!res.IsSuccessStatusCode) return null;
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return JsonSerializer.Deserialize<TodaySummaryResponse>(text, _json);
+        }
+
+        private static string TrimSlash(string url) => url.Trim().TrimEnd('/');
+    }
+}

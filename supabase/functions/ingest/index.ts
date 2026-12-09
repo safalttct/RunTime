@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
 
     const { data: device, error: deviceError } = await admin
       .from('devices')
-      .select('id, owner_user_id, team_id, source, revoked_at')
+      .select('id, owner_user_id, team_id, source, client_app, revoked_at')
       .eq('token_hash', tokenHash)
       .maybeSingle();
 
@@ -65,6 +65,7 @@ Deno.serve(async (req) => {
       owner_user_id: device.owner_user_id,
       team_id: device.team_id,
       source: event.source,
+      client_app: device.client_app ?? null,
       type: event.type,
       occurred_at: event.occurredAt,
       project_id: event.projectId ?? null,
@@ -74,7 +75,7 @@ Deno.serve(async (req) => {
 
     const { error: insertError } = await admin
       .from('activity_events')
-      .upsert(rows, { onConflict: 'device_id,id', ignoreDuplicates: true });
+      .upsert(rows, { onConflict: 'owner_user_id,id', ignoreDuplicates: true });
 
     if (insertError) {
       console.error(insertError);
@@ -85,7 +86,7 @@ Deno.serve(async (req) => {
     const { data: stored, error: storedError } = await admin
       .from('activity_events')
       .select('id')
-      .eq('device_id', device.id)
+      .eq('owner_user_id', device.owner_user_id)
       .in('id', eventIds);
 
     if (storedError) {

@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "dgSpecHash": "6bzL3jU4bko=",
+  "success": true,
+  "projectFilePath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\RunTime.VisualStudio.Core.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\microsoft.bcl.asyncinterfaces\\8.0.0\\microsoft.bcl.asyncinterfaces.8.0.0.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\microsoft.netcore.platforms\\1.1.0\\microsoft.netcore.platforms.1.1.0.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\netstandard.library\\2.0.3\\netstandard.library.2.0.3.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.buffers\\4.5.1\\system.buffers.4.5.1.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.memory\\4.5.5\\system.memory.4.5.5.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.numerics.vectors\\4.4.0\\system.numerics.vectors.4.4.0.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.runtime.compilerservices.unsafe\\6.0.0\\system.runtime.compilerservices.unsafe.6.0.0.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.text.encodings.web\\8.0.0\\system.text.encodings.web.8.0.0.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.text.json\\8.0.5\\system.text.json.8.0.5.nupkg.sha512",
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget\\system.threading.tasks.extensions\\4.5.4\\system.threading.tasks.extensions.4.5.4.nupkg.sha512"
+  ],
+  "logs": []
+}

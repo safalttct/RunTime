@@ -1,0 +1,11 @@
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\bin\Debug\netstandard2.0\RunTime.VisualStudio.Core.deps.json
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\bin\Debug\netstandard2.0\RunTime.VisualStudio.Core.dll
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\bin\Debug\netstandard2.0\RunTime.VisualStudio.Core.pdb
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.csproj.AssemblyReference.cache
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.GeneratedMSBuildEditorConfig.editorconfig
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.AssemblyInfoInputs.cache
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.AssemblyInfo.cs
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.csproj.CoreCompileInputs.cache
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.sourcelink.json
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.dll
+D:\GitHub\RunTime\apps\visual-studio-extension\src\RunTime.VisualStudio.Core\obj\Debug\netstandard2.0\RunTime.VisualStudio.Core.pdb

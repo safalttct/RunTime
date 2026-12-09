@@ -5,6 +5,8 @@
 
 export type ActivitySource = 'editor' | 'meet';
 
+export type ClientApp = 'vscode' | 'cursor' | 'visual_studio' | 'android_studio' | 'chrome_meet';
+
 export type ActivityEventType =
   | 'heartbeat'
   | 'context_start'
@@ -55,6 +57,8 @@ export interface PairCompleteRequest {
   code: string;
   source: ActivitySource;
   label: string;
+  clientApp?: ClientApp;
+  clientVersion?: string;
 }
 
 /** One-time enrollment payload returned by pair-complete. */
@@ -62,6 +66,7 @@ export interface PairCompleteResponse {
   deviceId: string;
   token: string;
   teamId: string;
+  ownerUserId?: string;
   /** Absolute session end from team settings (device_session_ttl_hours). */
   sessionExpiresAt?: string;
   sessionTtlHours?: number;

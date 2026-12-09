@@ -1,0 +1,61 @@
+name: Build and Verify IDE Packages
+
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+
+jobs:
+  shared-fixtures-and-portal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run verify:report-engine
+      - run: npm run build -w @runtime/tracking-core
+      - run: npm test -w @runtime/tracking-core
+      - run: npm run build -w @runtime/portal
+
+  visual-studio-vsix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run C# shared-fixture tests
+        run: dotnet test apps/visual-studio-extension/tests/RunTime.VisualStudio.Core.Tests/RunTime.VisualStudio.Core.Tests.csproj --configuration Release --nologo
+      - name: Setup MSBuild for VSSDK VSIX
+        uses: microsoft/setup-msbuild@v2
+      - name: Build Visual Studio VSIX
+        run: msbuild apps/visual-studio-extension/src/RunTime.VisualStudio/RunTime.VisualStudio.csproj /t:Restore,Build /p:Configuration=Release /p:DeployExtension=false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-visual-studio-vsix
+          path: apps/visual-studio-extension/src/RunTime.VisualStudio/bin/Release/**/*.vsix
+
+  android-studio-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Run Kotlin shared-fixture tests
+        working-directory: apps/android-studio-plugin
+        run: gradle :core:test
+      - name: Build Android Studio plugin ZIP
+        working-directory: apps/android-studio-plugin
+        run: gradle :plugin:buildPlugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-android-studio-zip
+          path: apps/android-studio-plugin/plugin/build/distributions/*.zip

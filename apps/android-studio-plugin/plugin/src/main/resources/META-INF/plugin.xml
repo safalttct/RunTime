@@ -1,0 +1,15 @@
+<idea-plugin>
+  <id>app.myruntime.androidstudio</id>
+  <name>RunTime for Android Studio</name>
+  <vendor url="https://myruntime.vercel.app">RunTime</vendor>
+  <description>Automatic coding time tracking for Android Studio (Flutter and Android) with offline owner-scoped sync.</description>
+
+  <!-- Only core IntelliJ Platform required for MVP; no hard Flutter/Dart plugin dependency. -->
+  <depends>com.intellij.modules.platform</depends>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <applicationService serviceImplementation="app.myruntime.androidstudio.RunTimeAppService"/>
+    <postStartupActivity implementation="app.myruntime.androidstudio.RunTimeStartupActivity"/>
+    <statusBarWidgetFactory id="RunTimeStatusBarWidget" implementation="app.myruntime.androidstudio.RunTimeStatusBarWidgetFactory"/>
+  </extensions>
+</idea-plugin>

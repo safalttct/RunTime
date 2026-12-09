@@ -1,49 +1,112 @@
 /**
- * Lightweight checks for Asia/Kolkata year placement / preemption rules
- * mirrored from supabase/functions/_shared/report-engine.ts.
+ * Verifies Asia/Kolkata year placement, meeting preemption, and multi-IDE overlap union
+ * directly against supabase/functions/_shared/report-engine.ts and shared fixtures.
  */
-const TIME_ZONE = 'Asia/Kolkata';
-const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+import { readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
 
-function ymdInZone(iso) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(iso));
-}
-
-function yearInZone(iso) {
-  return Number(ymdInZone(iso).slice(0, 4));
-}
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-// Late sync on Jan 1 morning UTC still belongs to Dec 31 Kolkata when event is Dec 31 evening IST.
-const lateDec = '2025-12-31T20:30:00.000Z'; // 2026-01-01 02:00 IST? Wait: IST = UTC+5:30 → 20:30Z = 02:00 next day IST
-// Correct: Dec 31 18:30 UTC = Jan 1 00:00 IST. Use Dec 31 10:00 UTC = Dec 31 15:30 IST.
+const tempOut = path.join(root, 'scripts', '.report-engine.verify.cjs');
+await esbuild.build({
+  entryPoints: [path.join(root, 'supabase', 'functions', '_shared', 'report-engine.ts')],
+  outfile: tempOut,
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+});
+
+let engine;
+try {
+  engine = require(tempOut);
+} finally {
+  rmSync(tempOut, { force: true });
+}
+
+const { buildReport, yearInZone } = engine;
+
+// 1. Asia/Kolkata year placement
 const dec31Ist = '2025-12-31T10:00:00.000Z';
 assert(yearInZone(dec31Ist) === 2025, `expected 2025 got ${yearInZone(dec31Ist)}`);
-
-const jan1Ist = '2025-12-31T18:30:00.000Z'; // midnight IST Jan 1 2026
+const jan1Ist = '2025-12-31T18:30:00.000Z';
 assert(yearInZone(jan1Ist) === 2026, `expected 2026 got ${yearInZone(jan1Ist)}`);
 
-// Year bounds: reporting year 2025 ends just before Jan 1 2026 IST
-const year = 2025;
-const from = new Date(Date.UTC(year, 0, 1) - KOLKATA_OFFSET_MS);
-const to = new Date(Date.UTC(year + 1, 0, 1) - KOLKATA_OFFSET_MS - 1);
-assert(yearInZone(from.toISOString()) === 2025, 'year start');
-assert(yearInZone(to.toISOString()) === 2025, 'year end stays 2025');
+// 2. Shared AT-4 fixture: two IDEs active in the same 10-minute window -> at most 600s
+const overlapFixture = JSON.parse(
+  readFileSync(path.join(root, 'packages/tracking-core/fixtures/duration-and-overlap.json'), 'utf8'),
+);
+const overlapReport = buildReport(
+  overlapFixture.events,
+  [],
+  overlapFixture.year,
+  undefined,
+  'all',
+  new Map([
+    [overlapFixture.projectA, 'Backend API'],
+    [overlapFixture.projectB, 'Flutter App'],
+  ]),
+  new Map([[overlapFixture.ownerUserId, 'Dev One']]),
+  new Date(overlapFixture.from),
+  new Date(overlapFixture.to),
+);
 
-// Combined preemption: 1h coding overlapping 30m meeting → combined 60m coding net + 30m meet = 90? 
-// Net coding after subtract = 30m, meeting 30m, combined 60m (not 90).
-const codingMs = 60 * 60 * 1000;
-const meetMs = 30 * 60 * 1000;
-const netCodingMs = codingMs - meetMs;
-const combinedMs = netCodingMs + meetMs;
-assert(combinedMs === 60 * 60 * 1000, 'meetings preempt overlapping coding in combined');
+assert(
+  overlapReport.codingSeconds === overlapFixture.expectedCodingSeconds,
+  `AT-4 codingSeconds expected ${overlapFixture.expectedCodingSeconds}, got ${overlapReport.codingSeconds}`,
+);
+assert(
+  overlapReport.combinedSeconds === overlapFixture.expectedCombinedSeconds,
+  `AT-4 combinedSeconds expected ${overlapFixture.expectedCombinedSeconds}, got ${overlapReport.combinedSeconds}`,
+);
+const projectSum = overlapReport.projects.reduce((sum, p) => sum + p.codingSeconds, 0);
+assert(
+  projectSum === overlapFixture.expectedCodingSeconds,
+  `AT-4 sum(projects.codingSeconds) expected ${overlapFixture.expectedCodingSeconds}, got ${projectSum}`,
+);
 
-console.log('Pass: report-engine year + preemption checks');
+// 3. Meeting preemption over coding: 10m coding + 5m overlapping meeting -> 10m combined
+const meetOverlapEvents = [
+  ...overlapFixture.events.slice(0, 3),
+  {
+    id: 'm0000001-0000-4000-8000-000000000001',
+    owner_user_id: overlapFixture.ownerUserId,
+    source: 'meet',
+    type: 'meet_join',
+    occurred_at: '2026-12-09T04:32:00.000Z',
+    project_id: overlapFixture.projectA,
+    session_id: 'meet:s1',
+  },
+  {
+    id: 'm0000002-0000-4000-8000-000000000002',
+    owner_user_id: overlapFixture.ownerUserId,
+    source: 'meet',
+    type: 'meet_leave',
+    occurred_at: '2026-12-09T04:37:00.000Z',
+    project_id: overlapFixture.projectA,
+    session_id: 'meet:s1',
+  },
+];
+const preemptReport = buildReport(
+  meetOverlapEvents,
+  [],
+  overlapFixture.year,
+  undefined,
+  'all',
+  new Map([[overlapFixture.projectA, 'Backend API']]),
+  new Map([[overlapFixture.ownerUserId, 'Dev One']]),
+  new Date(overlapFixture.from),
+  new Date(overlapFixture.to),
+);
+assert(preemptReport.codingSeconds === 600, `expected 600 coding, got ${preemptReport.codingSeconds}`);
+assert(preemptReport.meetingSeconds === 300, `expected 300 meeting, got ${preemptReport.meetingSeconds}`);
+assert(preemptReport.combinedSeconds === 600, `expected 600 combined, got ${preemptReport.combinedSeconds}`);
+
+console.log('Pass: report-engine year, AT-4 multi-IDE overlap, and meeting preemption checks');

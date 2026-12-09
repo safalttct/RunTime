@@ -4,6 +4,19 @@ import { createServiceClient } from '../_shared/supabase.ts';
 import { loadTeamSettings, sessionExpiryIso } from '../_shared/team-settings.ts';
 
 const SOURCES = new Set(['editor', 'meet']);
+const CLIENT_APPS = new Set(['vscode', 'cursor', 'visual_studio', 'android_studio', 'chrome_meet']);
+
+function parseClientApp(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim().toLowerCase();
+  return CLIENT_APPS.has(trimmed) ? trimmed : null;
+}
+
+function parseClientVersion(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 32 ? trimmed : null;
+}
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -22,6 +35,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const source = String(body.source ?? '');
     const label = String(body.label ?? '').trim() || (source === 'meet' ? 'Chrome Meet' : 'Editor');
+    const clientApp = parseClientApp(body.clientApp);
+    const clientVersion = parseClientVersion(body.clientVersion);
 
     if (!SOURCES.has(source)) {
       return jsonResponse(400, { error: 'Invalid device source.' });
@@ -62,8 +77,10 @@ Deno.serve(async (req) => {
         source,
         label,
         token_hash: tokenHash,
+        client_app: clientApp,
+        client_version: clientVersion,
       })
-      .select('id, team_id')
+      .select('id, team_id, owner_user_id')
       .single();
 
     if (deviceError || !device) {
@@ -86,6 +103,7 @@ Deno.serve(async (req) => {
       deviceId: device.id,
       token,
       teamId: device.team_id,
+      ownerUserId: device.owner_user_id,
       projects: projects ?? [],
       sessionTtlHours: settings.deviceSessionTtlHours,
       sessionExpiresAt,

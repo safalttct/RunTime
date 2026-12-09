@@ -1,0 +1,29 @@
+plugins {
+    kotlin("jvm")
+    id("org.jetbrains.intellij.platform")
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation(project(":core"))
+    intellijPlatform {
+        intellijIdeaCommunity("2024.2.4")
+        pluginVerifier()
+        zipSigner()
+    }
+}
+
+intellijPlatform {
+    pluginConfiguration {
+        id = "app.myruntime.androidstudio"
+        name = "RunTime for Android Studio"
+        version = project.version.toString()
+        ideaVersion {
+            sinceBuild = "242"
+            untilBuild = provider { null }
+        }
+    }
+}

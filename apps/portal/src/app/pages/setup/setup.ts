@@ -18,11 +18,13 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
 import {
+  ANDROID_STUDIO_PLUGIN_VERSION,
   CHROME_EXTENSION_VERSION,
   EDITOR_EXTENSION_VERSION,
+  VISUAL_STUDIO_EXTENSION_VERSION,
 } from './extension-versions';
 
-type PlatformTab = 'chrome' | 'ide';
+type PlatformTab = 'chrome' | 'ide' | 'visual-studio' | 'android-studio';
 
 @Component({
   selector: 'app-setup-page',
@@ -51,7 +53,9 @@ export class SetupPage {
 
   protected readonly platformOptions: readonly SegmentOption[] = [
     { value: 'chrome', label: 'Chrome Extension' },
-    { value: 'ide', label: 'VS Code & Cursor' },
+    { value: 'ide', label: 'VS Code, Cursor & Antigravity' },
+    { value: 'visual-studio', label: 'Visual Studio' },
+    { value: 'android-studio', label: 'Android Studio' },
   ];
 
   protected readonly activePlatform = signal<PlatformTab>('chrome');
@@ -63,14 +67,20 @@ export class SetupPage {
 
   protected readonly chromeVersion = CHROME_EXTENSION_VERSION;
   protected readonly ideVersion = EDITOR_EXTENSION_VERSION;
+  protected readonly visualStudioVersion = VISUAL_STUDIO_EXTENSION_VERSION;
+  protected readonly androidStudioVersion = ANDROID_STUDIO_PLUGIN_VERSION;
   protected readonly chromeZipName = `runtime-chrome-extension-${CHROME_EXTENSION_VERSION}.zip`;
   protected readonly ideVsixName = `runtime-editor-${EDITOR_EXTENSION_VERSION}.vsix`;
+  protected readonly visualStudioVsixName = `runtime-visual-studio-${VISUAL_STUDIO_EXTENSION_VERSION}.vsix`;
+  protected readonly androidStudioZipName = `runtime-android-studio-${ANDROID_STUDIO_PLUGIN_VERSION}.zip`;
   protected readonly chromeDownloadUrl = `/downloads/${this.chromeZipName}`;
   protected readonly ideDownloadUrl = `/downloads/${this.ideVsixName}`;
+  protected readonly visualStudioDownloadUrl = `/downloads/${this.visualStudioVsixName}`;
+  protected readonly androidStudioDownloadUrl = `/downloads/${this.androidStudioZipName}`;
   protected readonly ideInstallCommand = `code --install-extension ${this.ideVsixName}`;
 
   protected setPlatform(value: string): void {
-    if (value === 'chrome' || value === 'ide') {
+    if (value === 'chrome' || value === 'ide' || value === 'visual-studio' || value === 'android-studio') {
       this.activePlatform.set(value);
     }
   }

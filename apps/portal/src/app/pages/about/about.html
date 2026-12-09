@@ -52,6 +52,85 @@
     }
   </app-page-header>
 
+  <!-- Our Mission -->
+  <app-glass-card padding="lg">
+    <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+      <div class="flex flex-col gap-2.5 lg:col-span-8">
+        <span
+          class="inline-flex w-fit items-center rounded-full border border-accent/30 bg-accent-soft px-3 py-0.5 text-[11px] font-medium uppercase tracking-[0.14em] text-accent-text"
+        >
+          Our Mission
+        </span>
+        <p class="text-sm leading-relaxed text-foreground sm:text-base">
+          RunTime helps software teams understand where their time goes without having to piece together the day
+          by hand. By automatically tracking coding sessions and Google Meet calls by project, we give developers
+          and team leads a clear picture of their work and more time to focus on building software.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-center lg:col-span-4 lg:justify-end" aria-hidden="true">
+        <svg viewBox="0 0 220 120" class="h-28 w-auto max-w-full">
+          <defs>
+            <radialGradient id="rt-mission-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="var(--accent, #ea580c)" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="var(--accent, #ea580c)" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="rt-mission-arc" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="var(--accent, #ea580c)" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="var(--accent, #ea580c)" stop-opacity="0.2" />
+            </linearGradient>
+          </defs>
+
+          <!-- Ambient glow -->
+          <circle cx="110" cy="60" r="56" fill="url(#rt-mission-glow)" />
+
+          <!-- Outer focus ring -->
+          <circle cx="110" cy="60" r="44" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="1.5" />
+          <circle
+            cx="110"
+            cy="60"
+            r="44"
+            fill="none"
+            stroke="url(#rt-mission-arc)"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-dasharray="95 190"
+            transform="rotate(-90 110 60)"
+          />
+
+          <!-- Inner glass badge -->
+          <rect
+            x="78"
+            y="34"
+            width="64"
+            height="52"
+            rx="14"
+            fill="currentColor"
+            fill-opacity="0.06"
+            stroke="currentColor"
+            stroke-opacity="0.18"
+            stroke-width="1.2"
+          />
+
+          <!-- Activity bars inside badge -->
+          <rect x="90" y="60" width="8" height="16" rx="4" fill="var(--accent, #ea580c)" fill-opacity="0.45" />
+          <rect x="102" y="50" width="8" height="26" rx="4" fill="var(--accent, #ea580c)" fill-opacity="0.75" />
+          <rect x="114" y="44" width="8" height="32" rx="4" fill="var(--accent, #ea580c)" />
+          <rect x="126" y="54" width="8" height="22" rx="4" fill="var(--accent, #ea580c)" fill-opacity="0.6" />
+
+          <!-- Floating project chips -->
+          <rect x="12" y="24" width="48" height="20" rx="10" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.14" />
+          <circle cx="24" cy="34" r="3.5" fill="var(--accent, #ea580c)" />
+          <rect x="32" y="32" width="20" height="4" rx="2" fill="currentColor" fill-opacity="0.28" />
+
+          <rect x="160" y="76" width="48" height="20" rx="10" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.14" />
+          <circle cx="172" cy="86" r="3.5" fill="var(--accent, #ea580c)" fill-opacity="0.7" />
+          <rect x="180" y="84" width="20" height="4" rx="2" fill="currentColor" fill-opacity="0.28" />
+        </svg>
+      </div>
+    </div>
+  </app-glass-card>
+
   <!-- Live running diagram -->
   <app-glass-card tier="elevated" padding="lg">
     <div class="flex flex-wrap items-center justify-between gap-2 pb-4">
@@ -70,7 +149,7 @@
       </span>
     </div>
 
-    <div class="overflow-x-auto">
+    <div class="relative overflow-x-auto">
       <svg
         viewBox="0 0 880 280"
         class="h-auto w-full min-w-[640px]"
@@ -164,32 +243,67 @@
           <text x="578" y="126">live metrics</text>
         </g>
 
-        <!-- Node 1: IDE Extension -->
-        <g transform="translate(16, 36)">
+        <!-- Node 1: IDE Extensions -->
+        <g
+          transform="translate(16, 26)"
+          class="cursor-pointer outline-none"
+          tabindex="0"
+          role="button"
+          aria-label="IDE Extensions timing details"
+          (mouseenter)="hoveredNode.set('ide')"
+          (mouseleave)="hoveredNode.set(null)"
+          (focus)="hoveredNode.set('ide')"
+          (blur)="hoveredNode.set(null)"
+          (click)="hoveredNode.set(hoveredNode() === 'ide' ? null : 'ide')"
+        >
           <rect
             width="220"
-            height="88"
+            height="104"
             rx="18"
-            class="fill-foreground/[0.04] stroke-glass-line"
-            stroke-width="1.2"
+            class="transition-all duration-200"
+            [attr.fill]="hoveredNode() === 'ide' ? 'var(--accent, #ea580c)' : 'currentColor'"
+            [attr.fill-opacity]="hoveredNode() === 'ide' ? '0.1' : '0.04'"
+            [attr.stroke]="hoveredNode() === 'ide' ? 'var(--accent, #ea580c)' : 'currentColor'"
+            [attr.stroke-opacity]="hoveredNode() === 'ide' ? '0.65' : '0.16'"
+            stroke-width="1.4"
           />
-          <rect x="14" y="22" width="34" height="34" rx="10" class="fill-foreground/[0.06]" />
-          <image href="/images/vscode-logo.png" x="20" y="28" width="22" height="22" />
-          <rect x="54" y="22" width="34" height="34" rx="10" class="fill-foreground/[0.06]" />
-          <image href="/images/cursor-logo.png" x="60" y="28" width="22" height="22" />
-          <text x="100" y="38" class="fill-foreground text-[13px] font-medium">IDE Extension</text>
-          <text x="100" y="55" class="fill-muted text-[11px]">VS Code &amp; Cursor</text>
-          <text x="16" y="74" class="fill-muted text-[10px]">Active files · Git repo · Language</text>
+          <text x="16" y="28" class="fill-foreground text-[13px] font-medium">IDE Extensions</text>
+          <text x="16" y="43" class="fill-muted text-[10px]">Active files · Git repo · Language</text>
+          <rect x="16" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/vscode-logo.png" x="22" y="60" width="20" height="20" />
+          <rect x="54" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/cursor-logo.png" x="60" y="60" width="20" height="20" />
+          <rect x="92" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/visual-studio-logo.png" x="98" y="60" width="20" height="20" />
+          <rect x="130" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/android-studio-logo.png" x="136" y="60" width="20" height="20" />
+          <rect x="168" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/antigravity-logo.png" x="174" y="60" width="20" height="20" />
         </g>
 
         <!-- Node 2: Chrome Extension -->
-        <g transform="translate(16, 156)">
+        <g
+          transform="translate(16, 156)"
+          class="cursor-pointer outline-none"
+          tabindex="0"
+          role="button"
+          aria-label="Chrome Extension timing details"
+          (mouseenter)="hoveredNode.set('chrome')"
+          (mouseleave)="hoveredNode.set(null)"
+          (focus)="hoveredNode.set('chrome')"
+          (blur)="hoveredNode.set(null)"
+          (click)="hoveredNode.set(hoveredNode() === 'chrome' ? null : 'chrome')"
+        >
           <rect
             width="220"
             height="88"
             rx="18"
-            class="fill-foreground/[0.04] stroke-glass-line"
-            stroke-width="1.2"
+            class="transition-all duration-200"
+            [attr.fill]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'"
+            [attr.fill-opacity]="hoveredNode() === 'chrome' ? '0.1' : '0.04'"
+            [attr.stroke]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'"
+            [attr.stroke-opacity]="hoveredNode() === 'chrome' ? '0.65' : '0.16'"
+            stroke-width="1.4"
           />
           <rect x="14" y="22" width="38" height="38" rx="10" class="fill-foreground/[0.06]" />
           <image href="/images/chrome-logo.png" x="21" y="29" width="24" height="24" />
@@ -255,6 +369,32 @@
           <text x="198" y="147" text-anchor="end" class="fill-muted text-[10px]">Reports</text>
         </g>
       </svg>
+
+      @if (hoveredNode() === 'ide') {
+        <div
+          role="tooltip"
+          class="pointer-events-none absolute top-4 left-4 z-20 w-72 rounded-2xl border border-accent/40 bg-background/95 p-3.5 text-xs leading-relaxed text-muted shadow-glass backdrop-blur-xl sm:left-[28%]"
+        >
+          <p class="font-medium text-accent-text">IDE Extensions · Time calculation</p>
+          <ul class="mt-2 flex flex-col gap-1.5">
+            <li><strong class="text-foreground">2 min heartbeat</strong> while editing, saving, or switching files</li>
+            <li><strong class="text-foreground">15 min idle timeout</strong> pauses automatically when inactive</li>
+            <li><strong class="text-foreground">Auto-mapped</strong> via Git repo or workspace with offline queue</li>
+          </ul>
+        </div>
+      } @else if (hoveredNode() === 'chrome') {
+        <div
+          role="tooltip"
+          class="pointer-events-none absolute bottom-4 left-4 z-20 w-72 rounded-2xl border border-accent/40 bg-background/95 p-3.5 text-xs leading-relaxed text-muted shadow-glass backdrop-blur-xl sm:left-[28%]"
+        >
+          <p class="font-medium text-accent-text">Chrome Extension · Time calculation</p>
+          <ul class="mt-2 flex flex-col gap-1.5">
+            <li><strong class="text-foreground">Lobby detection</strong> starts only when you join a Google Meet call</li>
+            <li><strong class="text-foreground">Live heartbeats</strong> track active call duration until you leave</li>
+            <li><strong class="text-foreground">Mid-call project picker</strong> with automatic offline queue</li>
+          </ul>
+        </div>
+      }
     </div>
   </app-glass-card>
 
@@ -331,4 +471,41 @@
       </div>
     </app-glass-card>
   </div>
+
+  <!-- Plugins -->
+  <app-glass-card padding="lg">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div class="max-w-3xl">
+        <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Plugins</p>
+        <p class="mt-2 text-sm leading-relaxed text-muted sm:text-base">
+          Install the RunTime extension for Cursor or VS Code to track coding time automatically. Add the
+          Chrome extension to log Google Meet calls and choose a project when you join. Your dashboard brings
+          both together so you can see how much time you spend on each project.
+        </p>
+      </div>
+      @if (auth.user()) {
+        <a [routerLink]="setupPath()" appButton variant="secondary" class="w-full shrink-0 sm:w-auto">
+          Open Plugins
+          <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
+        </a>
+      }
+    </div>
+
+    <ul class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Supported plugins">
+      @for (plugin of plugins; track plugin.name) {
+        <li>
+          <a
+            [routerLink]="setupPath()"
+            class="group flex flex-col items-center gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 text-center transition-colors hover:border-accent/50 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span class="flex size-14 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2.5">
+              <img [src]="plugin.logo" [alt]="plugin.name" class="size-full object-contain" />
+            </span>
+            <span class="text-sm font-medium text-foreground">{{ plugin.name }}</span>
+            <span class="text-xs text-muted">{{ plugin.platform }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+  </app-glass-card>
 </ng-template>

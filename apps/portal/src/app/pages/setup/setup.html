@@ -46,21 +46,24 @@
       <div class="flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2">
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/vscode-logo.png" alt="VS Code" class="size-full object-contain" />
-            </span>
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/cursor-logo.png" alt="Cursor" class="size-full object-contain" />
-            </span>
+          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+            <img src="/images/vscode-logo.png" alt="VS Code" class="size-full object-contain" />
+          </span>
+          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+            <img src="/images/cursor-logo.png" alt="Cursor" class="size-full object-contain" />
+          </span>
+          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+            <img src="/images/antigravity-logo.png" alt="Antigravity" class="size-full object-contain" />
+          </span>
           </div>
           <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
             v{{ ideVersion }} · VSIX
           </span>
         </div>
         <div>
-          <h2 class="font-heading text-lg font-medium text-foreground">IDE Extension (VS Code &amp; Cursor)</h2>
+          <h2 class="font-heading text-lg font-medium text-foreground">IDE Extension (VS Code, Cursor &amp; Antigravity)</h2>
           <p class="mt-1 text-sm leading-relaxed text-muted">
-            Tracks active coding sessions across VS Code and Cursor workspaces with automatic project and Git repository mapping.
+            Tracks active coding sessions across VS Code, Cursor, and Antigravity workspaces with automatic project and Git repository mapping.
           </p>
         </div>
       </div>
@@ -71,6 +74,66 @@
           Download .vsix
         </a>
         <button appButton variant="ghost" type="button" (click)="jumpToGuide('ide')">
+          View setup steps
+          <svg lucideArrowRight [size]="15" class="shrink-0"></svg>
+        </button>
+      </div>
+    </app-glass-card>
+
+    <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
+      <div class="flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-3">
+          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+            <img src="/images/visual-studio-logo.png" alt="Visual Studio" class="size-full object-contain" />
+          </span>
+          <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
+            v{{ visualStudioVersion }} · VS 2022 / 2026 VSIX
+          </span>
+        </div>
+        <div>
+          <h2 class="font-heading text-lg font-medium text-foreground">Visual Studio (Windows .NET)</h2>
+          <p class="mt-1 text-sm leading-relaxed text-muted">
+            Native C# VSSDK extension for Visual Studio 2022 and 2026. Maps multi-project .sln solutions and supports owner-scoped offline sync.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <a appButton [href]="visualStudioDownloadUrl" [attr.download]="visualStudioVsixName">
+          <svg lucideDownload [size]="16" class="shrink-0"></svg>
+          Download VS .vsix
+        </a>
+        <button appButton variant="ghost" type="button" (click)="jumpToGuide('visual-studio')">
+          View setup steps
+          <svg lucideArrowRight [size]="15" class="shrink-0"></svg>
+        </button>
+      </div>
+    </app-glass-card>
+
+    <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
+      <div class="flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-3">
+          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+            <img src="/images/android-studio-logo.png" alt="Android Studio" class="size-full object-contain" />
+          </span>
+          <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
+            v{{ androidStudioVersion }} · 2024.2+ ZIP
+          </span>
+        </div>
+        <div>
+          <h2 class="font-heading text-lg font-medium text-foreground">Android Studio (Flutter)</h2>
+          <p class="mt-1 text-sm leading-relaxed text-muted">
+            Native IntelliJ Platform plugin for Android Studio Ladybug (2024.2) and newer. Maps Dart and native Android edits under one Flutter project.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <a appButton [href]="androidStudioDownloadUrl" [attr.download]="androidStudioZipName">
+          <svg lucideDownload [size]="16" class="shrink-0"></svg>
+          Download plugin .zip
+        </a>
+        <button appButton variant="ghost" type="button" (click)="jumpToGuide('android-studio')">
           View setup steps
           <svg lucideArrowRight [size]="15" class="shrink-0"></svg>
         </button>
@@ -345,7 +408,7 @@
           </div>
         </app-glass-card>
       </div>
-    } @else {
+    } @else if (activePlatform() === 'ide') {
       <div class="flex flex-col gap-5">
         <!-- IDE Step 1 -->
         <app-glass-card tier="standard" padding="md">
@@ -357,8 +420,9 @@
               <h3 class="font-heading text-lg font-medium text-foreground">Download the VSIX package</h3>
               <p class="text-sm leading-relaxed text-muted">
                 Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ ideVsixName }}</code>.
-                It works identically in both <strong class="font-medium text-foreground">VS Code</strong> and
-                <strong class="font-medium text-foreground">Cursor</strong>.
+                It works identically in <strong class="font-medium text-foreground">VS Code</strong>,
+                <strong class="font-medium text-foreground">Cursor</strong>, and
+                <strong class="font-medium text-foreground">Antigravity</strong> (tested).
               </p>
               <div class="pt-1">
                 <a appButton variant="secondary" [href]="ideDownloadUrl" [attr.download]="ideVsixName">
@@ -376,7 +440,7 @@
                   </span>
                   <div class="min-w-0 flex-1">
                     <p class="truncate font-mono text-sm font-medium text-foreground">{{ ideVsixName }}</p>
-                    <p class="text-xs text-muted">Compatible with VS Code 1.85+ and Cursor</p>
+                    <p class="text-xs text-muted">Compatible with VS Code 1.85+, Cursor, and Antigravity</p>
                   </div>
                 </div>
                 <figcaption class="mt-3 text-xs text-muted">
@@ -476,7 +540,7 @@
                 the same portal login used by the Chrome extension.
               </p>
               <p class="text-xs leading-relaxed text-muted">
-                Sessions last 12 hours. You can also use a one-time pairing code from Devices as a fallback
+                Your device stays signed in across updates until you sign out or revoke it from Devices. You can also use a one-time pairing code as a fallback
                 (<code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">Runtime: Pair Device</code>).
               </p>
               <div class="pt-1">
@@ -504,6 +568,254 @@
                 </div>
                 <figcaption class="mt-3 text-xs text-muted">
                   After browser login, Cursor/VS Code receives the device session automatically and starts syncing coding time.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+      </div>
+    } @else if (activePlatform() === 'visual-studio') {
+      <div class="flex flex-col gap-5">
+        <!-- Visual Studio Step 1 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 01
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Download the Visual Studio VSIX</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ visualStudioVsixName }}</code>
+                for Visual Studio 2022 or 2026 on Windows.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [href]="visualStudioDownloadUrl" [attr.download]="visualStudioVsixName">
+                  <svg lucideDownload [size]="15" class="shrink-0"></svg>
+                  Download VS .vsix
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="flex items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3">
+                  <img src="/images/visual-studio-logo.png" alt="Visual Studio" class="size-7 shrink-0 object-contain" />
+                  <div class="min-w-0">
+                    <p class="truncate font-mono text-xs font-medium text-foreground">{{ visualStudioVsixName }}</p>
+                    <p class="text-[11px] text-muted">Visual Studio 2022 / 2026 Extension Package</p>
+                  </div>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  Save the <span class="font-mono text-foreground">.vsix</span> installer anywhere on your PC (for example, Downloads).
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Visual Studio Step 2 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 02
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Close Visual Studio &amp; run the installer</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Close all open Visual Studio windows, then double-click
+                <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ visualStudioVsixName }}</code>.
+                In the VSIX Installer, select your Visual Studio 2022 / 2026 installation and click
+                <strong class="font-medium text-foreground">Install</strong>.
+              </p>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 shadow-glass">
+                <div class="flex items-center justify-between border-b border-glass-line bg-foreground/[0.04] px-4 py-2.5 text-xs text-muted">
+                  <span class="font-medium text-foreground">VSIX Installer</span>
+                  <span class="font-mono text-[11px]">v{{ visualStudioVersion }}</span>
+                </div>
+                <div class="flex flex-col gap-2.5 p-4">
+                  <div class="flex items-center gap-2.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-foreground">
+                    <span class="flex size-4 items-center justify-center rounded bg-accent text-[10px] font-bold text-white">✓</span>
+                    Visual Studio Community / Pro / Enterprise (2022 / 2026)
+                  </div>
+                  <div class="flex justify-end pt-1">
+                    <span class="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white">Install</span>
+                  </div>
+                </div>
+                <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
+                  Wait for the installer to report <span class="text-foreground">Install Complete</span>, then reopen Visual Studio.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Visual Studio Step 3 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 03
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Sign in from Visual Studio</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Open <strong class="font-medium text-foreground">Extensions → RunTime → Sign In</strong> from the top menu bar
+                and finish login in your browser. Your <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">.sln</code>
+                solutions and Git repositories will map automatically.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [routerLink]="devicesPath()">
+                  <svg lucideKeyRound [size]="15" class="shrink-0"></svg>
+                  Open Devices page
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="rounded-xl border border-glass-line bg-background/95 p-2 shadow-glass">
+                  <div class="px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
+                    Extensions &gt; RunTime
+                  </div>
+                  <div class="mt-1 flex flex-col gap-1">
+                    <div class="flex items-center justify-between rounded-lg border-2 border-accent bg-accent/15 px-3 py-2 text-xs font-medium text-accent-text">
+                      <span>Sign In</span>
+                      <span class="font-mono text-[11px]">Browser</span>
+                    </div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Show Status</div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Sign Out</div>
+                  </div>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  Once signed in, coding time syncs automatically in the background with offline queue support.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+      </div>
+    } @else if (activePlatform() === 'android-studio') {
+      <div class="flex flex-col gap-5">
+        <!-- Android Studio Step 1 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 01
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Download the plugin ZIP</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Download <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ androidStudioZipName }}</code>
+                for Android Studio Ladybug (2024.2) or newer.
+              </p>
+              <p class="text-xs leading-relaxed text-muted">
+                Do <strong class="font-medium text-foreground">not</strong> extract the ZIP — Android Studio installs directly from the archive.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [href]="androidStudioDownloadUrl" [attr.download]="androidStudioZipName">
+                  <svg lucideDownload [size]="15" class="shrink-0"></svg>
+                  Download plugin .zip
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="flex items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 px-4 py-3">
+                  <img src="/images/android-studio-logo.png" alt="Android Studio" class="size-7 shrink-0 object-contain" />
+                  <div class="min-w-0">
+                    <p class="truncate font-mono text-xs font-medium text-foreground">{{ androidStudioZipName }}</p>
+                    <p class="text-[11px] text-muted">IntelliJ Platform Plugin Archive · Keep zipped</p>
+                  </div>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  Keep the <span class="font-mono text-foreground">.zip</span> file intact in your Downloads folder for the next step.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Android Studio Step 2 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 02
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Install plugin from disk</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                Open <strong class="font-medium text-foreground">Settings / Preferences → Plugins</strong>, click the
+                <strong class="font-medium text-foreground">gear icon (⚙)</strong> in the top-right, choose
+                <strong class="font-medium text-foreground">Install Plugin from Disk...</strong>, select
+                <code class="rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-xs text-foreground">{{ androidStudioZipName }}</code>,
+                and restart Android Studio.
+              </p>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 shadow-glass">
+                <div class="flex items-center justify-between border-b border-glass-line bg-foreground/[0.04] px-4 py-2.5 text-xs text-muted">
+                  <span class="font-medium text-foreground">Settings &gt; Plugins</span>
+                  <span class="font-mono text-foreground">⚙</span>
+                </div>
+                <div class="p-4 sm:p-5">
+                  <div class="ms-auto w-full max-w-xs rounded-xl border border-glass-line bg-background/95 p-1.5 shadow-glass">
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Manage Plugin Repositories...</div>
+                    <div class="my-1 border-t border-glass-line"></div>
+                    <div class="rounded-lg border-2 border-accent bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent-text">
+                      Install Plugin from Disk...
+                    </div>
+                  </div>
+                </div>
+                <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
+                  Click <span class="text-foreground">Restart IDE</span> when prompted to activate the RunTime plugin.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </app-glass-card>
+
+        <!-- Android Studio Step 3 -->
+        <app-glass-card tier="standard" padding="md">
+          <div class="grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-col gap-3 lg:col-span-5">
+              <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
+                Step 03
+              </span>
+              <h3 class="font-heading text-lg font-medium text-foreground">Sign in from Android Studio</h3>
+              <p class="text-sm leading-relaxed text-muted">
+                After restart, open <strong class="font-medium text-foreground">Tools → RunTime → Sign In</strong>
+                (or click the RunTime status bar widget) and complete login in your browser. Dart and native Android edits
+                under a Flutter project are grouped automatically.
+              </p>
+              <div class="pt-1">
+                <a appButton variant="secondary" [routerLink]="devicesPath()">
+                  <svg lucideKeyRound [size]="15" class="shrink-0"></svg>
+                  Open Devices page
+                </a>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7">
+              <figure class="overflow-hidden rounded-2xl border border-glass-line bg-surface/80 p-4 shadow-glass sm:p-5">
+                <div class="rounded-xl border border-glass-line bg-background/95 p-2 shadow-glass">
+                  <div class="px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-muted">
+                    Tools &gt; RunTime
+                  </div>
+                  <div class="mt-1 flex flex-col gap-1">
+                    <div class="flex items-center justify-between rounded-lg border-2 border-accent bg-accent/15 px-3 py-2 text-xs font-medium text-accent-text">
+                      <span>Sign In</span>
+                      <span class="font-mono text-[11px]">Browser</span>
+                    </div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Show Status</div>
+                    <div class="rounded-lg px-3 py-1.5 text-xs text-muted">Sign Out</div>
+                  </div>
+                </div>
+                <figcaption class="mt-3 text-xs text-muted">
+                  After browser login, Android Studio connects your device automatically and starts syncing Flutter &amp; Android coding time.
                 </figcaption>
               </figure>
             </div>
