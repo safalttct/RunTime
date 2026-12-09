@@ -11,5 +11,14 @@
     <applicationService serviceImplementation="app.myruntime.androidstudio.RunTimeAppService"/>
     <postStartupActivity implementation="app.myruntime.androidstudio.RunTimeStartupActivity"/>
     <statusBarWidgetFactory id="RunTimeStatusBarWidget" implementation="app.myruntime.androidstudio.RunTimeStatusBarWidgetFactory"/>
+    <notificationGroup id="RunTime Notifications" displayType="BALLOON"/>
   </extensions>
+
+  <actions>
+    <group id="RunTime.ToolsMenu" text="RunTime" popup="true">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+      <action id="RunTime.SignIn" class="app.myruntime.androidstudio.RunTimeSignInAction" text="Sign In..." description="Sign in to RunTime in your browser"/>
+      <action id="RunTime.SignOut" class="app.myruntime.androidstudio.RunTimeSignOutAction" text="Sign Out" description="Sign out of RunTime"/>
+    </group>
+  </actions>
 </idea-plugin>

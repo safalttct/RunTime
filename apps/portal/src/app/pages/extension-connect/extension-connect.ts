@@ -13,10 +13,22 @@ import { ButtonDirective } from '../../shared/ui/button.directive';
 import { GlassCard } from '../../shared/ui/glass-card';
 
 type ConnectStatus = 'working' | 'connected' | 'error';
-type ConnectTarget = 'chrome' | 'editor' | 'visual-studio';
+type ConnectTarget = 'chrome' | 'editor' | 'loopback';
 
-/** Keep in sync with apps/visual-studio-extension (ProtocolConstants / VSIX version). */
-const VISUAL_STUDIO_CLIENT_VERSION = '0.1.3';
+/** Keep in sync with apps/visual-studio-extension and apps/android-studio-plugin versions. */
+const DEFAULT_CLIENT_VERSIONS: Record<'visual_studio' | 'android_studio', string> = {
+  visual_studio: '0.1.3',
+  android_studio: '0.1.1',
+};
+
+function parseLoopbackClientApp(raw: string | null): 'visual_studio' | 'android_studio' {
+  return raw?.trim().toLowerCase() === 'android_studio' ? 'android_studio' : 'visual_studio';
+}
+
+function parseSafeClientVersion(raw: string | null, fallback: string): string {
+  const v = raw?.trim() ?? '';
+  return /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v) ? v : fallback;
+}
 
 /**
  * Visual Studio sign-in calls back to a loopback listener on the user's own machine.
@@ -82,6 +94,7 @@ export class ExtensionConnectPage implements OnInit {
   protected readonly title = signal('Connect Runtime');
   private lastEditorCallback: string | null = null;
   private loopbackCallback: string | null = null;
+  private loopbackApp: 'visual_studio' | 'android_studio' = 'visual_studio';
   private connectStarted = false;
 
   async ngOnInit(): Promise<void> {
@@ -96,8 +109,10 @@ export class ExtensionConnectPage implements OnInit {
     this.connectStarted = false;
     this.detectTarget();
     this.message.set(
-      this.target() === 'visual-studio'
-        ? 'Connecting Visual Studio…'
+      this.target() === 'loopback'
+        ? this.loopbackApp === 'android_studio'
+          ? 'Connecting Android Studio…'
+          : 'Connecting Visual Studio…'
         : this.target() === 'editor'
           ? 'Connecting your editor…'
           : 'Connecting your Chrome extension…',
@@ -116,10 +131,17 @@ export class ExtensionConnectPage implements OnInit {
 
     if (source === 'editor' && callback) {
       this.loopbackCallback = callback;
-      this.target.set('visual-studio');
-      this.eyebrow.set('Visual Studio extension');
-      this.title.set('Connect Runtime to Visual Studio');
-      this.message.set('Connecting Visual Studio…');
+      this.loopbackApp = parseLoopbackClientApp(this.route.snapshot.queryParamMap.get('clientApp'));
+      this.target.set('loopback');
+      if (this.loopbackApp === 'android_studio') {
+        this.eyebrow.set('Android Studio plugin');
+        this.title.set('Connect Runtime to Android Studio');
+        this.message.set('Connecting Android Studio…');
+      } else {
+        this.eyebrow.set('Visual Studio extension');
+        this.title.set('Connect Runtime to Visual Studio');
+        this.message.set('Connecting Visual Studio…');
+      }
       return;
     }
 
@@ -143,8 +165,8 @@ export class ExtensionConnectPage implements OnInit {
       return;
     }
     this.connectStarted = true;
-    if (this.target() === 'visual-studio') {
-      await this.connectVisualStudio();
+    if (this.target() === 'loopback') {
+      await this.connectLoopback();
       return;
     }
     if (this.target() === 'editor') {
@@ -289,22 +311,28 @@ export class ExtensionConnectPage implements OnInit {
     }
   }
 
-  private async connectVisualStudio(): Promise<void> {
+  private async connectLoopback(): Promise<void> {
     const callback = this.loopbackCallback;
+    const clientApp = this.loopbackApp;
+    const ideName = clientApp === 'android_studio' ? 'Android Studio' : 'Visual Studio';
+    const clientVersion = parseSafeClientVersion(
+      this.route.snapshot.queryParamMap.get('clientVersion'),
+      DEFAULT_CLIENT_VERSIONS[clientApp],
+    );
     const state = this.route.snapshot.queryParamMap.get('state')?.trim() ?? '';
     const label =
-      this.route.snapshot.queryParamMap.get('label')?.trim() || 'Visual Studio @ Runtime';
+      this.route.snapshot.queryParamMap.get('label')?.trim() || `${ideName} @ Runtime`;
 
     if (!callback || !state) {
       this.status.set('error');
-      this.message.set('Open this page from RunTime: Sign In in Visual Studio so the sign-in is included.');
+      this.message.set(`Open this page from RunTime: Sign In in ${ideName} so the sign-in is included.`);
       return;
     }
 
     try {
       const enrolled = await this.enrollDevice('editor', label, {
-        clientApp: 'visual_studio',
-        clientVersion: VISUAL_STUDIO_CLIENT_VERSION,
+        clientApp,
+        clientVersion,
       });
       if (!enrolled) {
         return;
@@ -324,9 +352,9 @@ export class ExtensionConnectPage implements OnInit {
 
       this.status.set('connected');
       this.message.set(
-        'Visual Studio is finishing sign-in. You can close this tab once Visual Studio shows it is connected.',
+        `${ideName} is finishing sign-in. You can close this tab once ${ideName} shows it is connected.`,
       );
-      // Top-level navigation to the local listener that Visual Studio started for this sign-in.
+      // Top-level navigation to the local listener that the IDE started for this sign-in.
       window.location.href = `${callback}?${params.toString()}`;
     } catch {
       this.status.set('error');

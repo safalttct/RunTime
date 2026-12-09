@@ -137,7 +137,7 @@ export const CHROME_EXTENSION_VERSION = '${chromeVersion}';
 /** Must match a file under apps/portal/public/downloads/ */
 export const EDITOR_EXTENSION_VERSION = '${editorVersion}';
 export const VISUAL_STUDIO_EXTENSION_VERSION = '0.1.3';
-export const ANDROID_STUDIO_PLUGIN_VERSION = '0.1.0';
+export const ANDROID_STUDIO_PLUGIN_VERSION = '0.1.1';
 /** True when this extension had source changes in the latest deploy. */
 export const CHROME_EXTENSION_UPDATED_IN_RELEASE = ${Boolean(chromeChanged)};
 export const EDITOR_EXTENSION_UPDATED_IN_RELEASE = ${Boolean(editorChanged)};
@@ -149,7 +149,7 @@ export const ANDROID_STUDIO_PLUGIN_UPDATED_IN_RELEASE = false;
     chrome: chromeVersion,
     editor: editorVersion,
     visualStudio: '0.1.3',
-    androidStudio: '0.1.0',
+    androidStudio: '0.1.1',
   });
 }
 
