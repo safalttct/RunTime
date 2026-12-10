@@ -1,14 +1,12 @@
 package app.myruntime.androidstudio
 
 import app.myruntime.core.DeviceSession
-import app.myruntime.core.ProtocolConstants
+import app.myruntime.core.LoopbackSignInProtocol
 import app.myruntime.core.TrustRules
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.URLDecoder
-import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Base64
@@ -22,7 +20,7 @@ import java.util.concurrent.TimeoutException
  * that echoes that state.
  */
 object LoopbackSignIn {
-    const val CALLBACK_PATH = "/runtime-signin/"
+    const val CALLBACK_PATH = LoopbackSignInProtocol.CALLBACK_PATH
     private const val TIMEOUT_MINUTES = 5L
 
     fun run(
@@ -45,7 +43,7 @@ object LoopbackSignIn {
         server.start()
 
         return try {
-            val connectUrl = buildConnectUrl(portalUrl, label, callback, state, clientVersion)
+            val connectUrl = LoopbackSignInProtocol.buildConnectUrl(portalUrl, label, callback, state, clientVersion)
             openBrowser(connectUrl)
             try {
                 future.get(TIMEOUT_MINUTES, TimeUnit.MINUTES)
@@ -62,42 +60,12 @@ object LoopbackSignIn {
         expectedState: String,
         future: CompletableFuture<DeviceSession>,
     ) {
-        val params = parseQuery(exchange.requestURI.rawQuery ?: "")
-        val (session, error) = validateCallback(params, expectedState)
+        val params = LoopbackSignInProtocol.parseQuery(exchange.requestURI.rawQuery ?: "")
+        val (session, error) = LoopbackSignInProtocol.validateCallback(exchange.requestURI.path, params, expectedState)
         writeResponse(exchange, session != null, error)
         if (session != null) {
             future.complete(session)
         }
-    }
-
-    private fun validateCallback(
-        params: Map<String, String>,
-        expectedState: String,
-    ): Pair<DeviceSession?, String?> {
-        if (params["state"] != expectedState) {
-            return null to "This sign-in was not started from Android Studio, or it has already been used."
-        }
-        val token = params["token"].orEmpty().trim()
-        val supabaseUrl = params["supabaseUrl"].orEmpty().trim().trimEnd('/')
-        val teamId = params["teamId"].orEmpty().trim()
-        val ownerUserId = params["ownerUserId"].orEmpty().trim()
-        val deviceId = params["deviceId"].orEmpty().trim()
-
-        if (token.isEmpty()) return null to "Sign-in response was missing the device token."
-        if (!TrustRules.isTrustedSupabaseUrl(supabaseUrl)) {
-            return null to "Sign-in response pointed to an untrusted Supabase host. Sign-in was refused."
-        }
-        if (teamId.isEmpty() || ownerUserId.isEmpty()) {
-            return null to "Sign-in response was missing team or user details."
-        }
-
-        return DeviceSession(
-            deviceId = deviceId,
-            token = token,
-            teamId = teamId,
-            ownerUserId = ownerUserId,
-            supabaseUrl = supabaseUrl,
-        ) to null
     }
 
     private fun writeResponse(exchange: HttpExchange, ok: Boolean, error: String?) {
@@ -116,38 +84,6 @@ object LoopbackSignIn {
         exchange.responseHeaders.add("Cache-Control", "no-store")
         exchange.sendResponseHeaders(if (ok) 200 else 400, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
-    }
-
-    private fun buildConnectUrl(
-        portalUrl: String,
-        label: String,
-        callback: String,
-        state: String,
-        clientVersion: String,
-    ): String {
-        val enc = { s: String -> URLEncoder.encode(s, StandardCharsets.UTF_8) }
-        val q = listOf(
-            "source" to "editor",
-            "label" to label,
-            "callback" to callback,
-            "state" to state,
-            "clientApp" to ProtocolConstants.CLIENT_APP_ANDROID_STUDIO,
-            "clientVersion" to clientVersion,
-        ).joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" }
-        return "${portalUrl.trim().trimEnd('/')}/extension/connect?$q"
-    }
-
-    private fun parseQuery(raw: String): Map<String, String> {
-        if (raw.isEmpty()) return emptyMap()
-        val out = linkedMapOf<String, String>()
-        for (part in raw.split('&')) {
-            val idx = part.indexOf('=')
-            if (idx <= 0) continue
-            val k = URLDecoder.decode(part.substring(0, idx), StandardCharsets.UTF_8)
-            val v = URLDecoder.decode(part.substring(idx + 1), StandardCharsets.UTF_8)
-            out[k] = v
-        }
-        return out
     }
 
     private fun htmlEncode(text: String): String =

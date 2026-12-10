@@ -6,13 +6,15 @@ import app.myruntime.core.DeviceSession
 import app.myruntime.core.FlutterProjectResolver
 import app.myruntime.core.IngestHttpException
 import app.myruntime.core.InstallMarkerStore
+import app.myruntime.core.OwnerKey
 import app.myruntime.core.OwnerScopedQueue
-import app.myruntime.core.ProjectRef
+import app.myruntime.core.ProjectAssignmentCoordinator
 import app.myruntime.core.ProtocolConstants
 import app.myruntime.core.ResolvedFlutterProject
 import app.myruntime.core.RuntimeApiClient
 import app.myruntime.core.StatusBarText
 import app.myruntime.core.TodaySummaryProject
+import app.myruntime.core.TodayWatermarkCalculator
 import com.google.gson.Gson
 import com.intellij.credentialStore.CredentialAttributes
 import com.intellij.credentialStore.Credentials
@@ -26,7 +28,6 @@ import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.ide.plugins.DynamicPluginListener
 import com.intellij.ide.plugins.IdeaPluginDescriptor
 import com.intellij.ide.plugins.PluginManagerCore
-import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -63,6 +64,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+private data class WindowProjectState(
+    val lastFilePath: String?,
+    val projectId: String?,
+    val label: String,
+)
+
 @Service(Service.Level.APP)
 class RunTimeAppService : Disposable {
     private val runtimeDir = Path.of(PathManager.getSystemPath(), "runtime")
@@ -71,27 +78,23 @@ class RunTimeAppService : Disposable {
     private val api = RuntimeApiClient()
     private val gson = Gson()
     private val sessionAttr = CredentialAttributes(generateServiceName("RunTime", "DeviceSession"))
+    private val projects = ProjectAssignmentCoordinator()
 
-    // Repo name -> team project (found or created via POST /projects, same as the VS Code extension).
-    private val projectsByRepo = ConcurrentHashMap<String, ProjectRef>()
-
-    // Last attempt per repo name, so a failing or offline portal is not hit on every keystroke.
-    private val ensureAttempts = ConcurrentHashMap<String, Instant>()
-
-    @Volatile
-    private var resolver = FlutterProjectResolver()
-
-    @Volatile
-    private var lastFilePath: String? = null
-
-    @Volatile
-    private var currentProjectId: String? = null
-
-    @Volatile
-    private var currentProjectLabel: String = "Unassigned"
+    // Track resolved project per open IntelliJ/Android Studio window so two windows show their own repo.
+    private val windowStates = ConcurrentHashMap<Project, WindowProjectState>()
 
     @Volatile
     private var todayProjects: List<TodaySummaryProject> = emptyList()
+
+    @Volatile
+    private var summaryWatermark: Instant? = null
+
+    private val projectSummaryWatermarks = ConcurrentHashMap<String, Instant>()
+
+    @Volatile
+    private var lastAckedEventAt: Instant? = null
+
+    private val lastAckedByProject = ConcurrentHashMap<String, Instant>()
 
     @Volatile
     private var session: DeviceSession? = null
@@ -127,6 +130,9 @@ class RunTimeAppService : Disposable {
         val pluginDir = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.pluginPath?.toString().orEmpty()
         if (installMarker.shouldForceResignIn(session != null, CLIENT_VERSION, pluginDir)) {
             clearSession()
+        } else {
+            projects.setOwner(session?.toOwnerKey())
+            session?.let { refreshCatalogInBackground(it) }
         }
 
         // Listen for dynamic plugin unload: isUpdate == false means explicit uninstall.
@@ -143,34 +149,71 @@ class RunTimeAppService : Disposable {
         )
 
         scheduler.scheduleWithFixedDelay({ flushSafely() }, 5, 15, TimeUnit.SECONDS)
-        scheduler.scheduleWithFixedDelay({ refreshStatusSafely() }, 2, 30, TimeUnit.SECONDS)
+        scheduler.scheduleWithFixedDelay({ refreshStatusSafely() }, 2, 15, TimeUnit.SECONDS)
     }
 
     fun isSignedIn(): Boolean = session != null
 
     fun saveSession(deviceSession: DeviceSession) {
         session = deviceSession
-        lastSummaryAt = Instant.EPOCH
-        resetProjectCache()
+        resetOwnerState(deviceSession.toOwnerKey())
         PasswordSafe.instance.set(sessionAttr, Credentials(deviceSession.deviceId, gson.toJson(deviceSession)))
-        lastFilePath?.let { resolveCurrentProject(it) }
+        refreshCatalogInBackground(deviceSession)
+        reResolveOpenWindows()
         updateAllStatusBars()
     }
 
     fun clearSession() {
         session = null
-        todaySeconds = 0
-        lastSummaryAt = Instant.EPOCH
-        resetProjectCache()
+        resetOwnerState(null)
         PasswordSafe.instance.set(sessionAttr, null)
         updateAllStatusBars()
     }
 
-    fun statusText(): String {
+    fun statusText(project: Project? = null): String {
         val active = session
-        val pending = if (active != null) queue.depth(active.toOwnerKey()) else 0
-        val projectSeconds = sumProjectSeconds(todayProjects, currentProjectId)
-        return StatusBarText.build(active != null, currentProjectLabel, projectSeconds, todaySeconds, pending)
+        if (active == null) {
+            return StatusBarText.build(false, null, 0, 0, 0)
+        }
+        val owner = active.toOwnerKey()
+        val pending = queue.depth(owner)
+        val unsynced = queue.peek(owner, ProtocolConstants.INGEST_BATCH_MAX)
+
+        val state = project?.let { windowStates[it] } ?: windowStates.values.firstOrNull()
+        val currentProjectId = state?.projectId
+        val currentLabel = state?.label ?: "Unassigned"
+
+        val now = Instant.now()
+        val trackerActive = tracker.isActive()
+        val liveEnd = tracker.lastActivityAt() ?: now
+        val activeForCurrent = trackerActive && sameProject(tracker.currentProjectId(), currentProjectId)
+
+        val serverProjSec = sumProjectSeconds(todayProjects, currentProjectId)
+        val projWatermark = projectSummaryWatermarks[projectKey(currentProjectId)] ?: summaryWatermark
+        val unsyncedForProject = unsynced.filter { sameProject(it.projectId, currentProjectId) }
+
+        val projectSeconds = TodayWatermarkCalculator.computeDisplayedProjectSeconds(
+            serverProjectSeconds = serverProjSec,
+            serverWatermark = projWatermark,
+            unsyncedEventsForProject = unsyncedForProject,
+            sessionActive = activeForCurrent,
+            sessionStartedAt = if (activeForCurrent) tracker.sessionStartedAt else null,
+            now = liveEnd,
+        )
+
+        val totalSeconds = maxOf(
+            projectSeconds,
+            TodayWatermarkCalculator.computeDisplayedProjectSeconds(
+                serverProjectSeconds = todaySeconds,
+                serverWatermark = summaryWatermark,
+                unsyncedEventsForProject = unsynced,
+                sessionActive = trackerActive,
+                sessionStartedAt = if (trackerActive) tracker.sessionStartedAt else null,
+                now = liveEnd,
+            ),
+        )
+
+        return StatusBarText.build(true, currentLabel, projectSeconds, totalSeconds, pending)
     }
 
     fun promptSignInIfNeeded(project: Project) {
@@ -197,7 +240,7 @@ class RunTimeAppService : Disposable {
                 saveSession(newSession)
                 signInPromptShown.set(false)
                 flushSafely()
-                refreshStatusSafely()
+                refreshStatusSafely(forceSummary = true)
                 notifyInfo(project, "RunTime is connected to Android Studio. Coding time will sync in the background.")
             } catch (err: Exception) {
                 notifyWarning(project, "RunTime sign-in failed: ${err.message ?: err.javaClass.simpleName}")
@@ -213,88 +256,110 @@ class RunTimeAppService : Disposable {
         notifyInfo(project, "RunTime is signed out. Coding time will not sync until you sign in again.")
     }
 
+    fun onProjectOpened(project: Project) {
+        val basePath = project.basePath ?: return
+        resolveProjectForWindow(project, basePath)
+    }
+
     fun onUserFileActivity(project: Project, path: String?, language: String?, forceHeartbeat: Boolean = false) {
         if (path.isNullOrBlank()) return
         if (DumbService.isDumb(project)) return
         if (FlutterProjectResolver.isIgnoredGeneratedOrBuildPath(path)) return
-        lastFilePath = path
-        val resolved = resolveCurrentProject(path) ?: return
+        val resolved = resolveProjectForWindow(project, path) ?: return
         tracker.recordActivity(resolved.projectId, language, Instant.now(), forceHeartbeat)
     }
 
-    /**
-     * Resolves the project for the active file. When the git repo has no portal project yet,
-     * creates one by repo name in the background (same behavior as the VS Code extension).
-     */
-    private fun resolveCurrentProject(path: String?): ResolvedFlutterProject? {
-        if (path.isNullOrBlank()) {
-            setCurrentProject(null, "Unassigned")
-            return null
-        }
-        val resolved = resolver.resolve(Path.of(path))
-        val repoName = resolved.gitRoot?.fileName?.toString()
+    private fun resolveProjectForWindow(project: Project, path: String): ResolvedFlutterProject? {
+        val resolved = projects.resolveLocal(Path.of(path))
+        val repoName = resolved.repoName
         if (resolved.projectId == null && !repoName.isNullOrBlank()) {
-            ensureProjectInBackground(repoName)
+            ensureProjectInBackground(project, repoName)
         }
-        setCurrentProject(resolved.projectId, if (resolved.projectId != null) resolved.label else "Unassigned")
+        val next = WindowProjectState(
+            lastFilePath = path,
+            projectId = resolved.projectId,
+            label = if (resolved.projectId != null) resolved.label else "Unassigned",
+        )
+        val prev = windowStates.put(project, next)
+        if (prev?.projectId != next.projectId || prev?.label != next.label) {
+            updateAllStatusBars()
+        }
         return resolved
     }
 
-    private fun setCurrentProject(projectId: String?, label: String) {
-        val changed = projectId != currentProjectId || label != currentProjectLabel
-        currentProjectId = projectId
-        currentProjectLabel = label
-        if (changed) updateAllStatusBars()
+    private fun reResolveOpenWindows() {
+        for (project in ProjectManager.getInstance().openProjects) {
+            if (project.isDisposed) continue
+            val path = windowStates[project]?.lastFilePath ?: project.basePath ?: continue
+            resolveProjectForWindow(project, path)
+        }
     }
 
-    private fun ensureProjectInBackground(repoName: String) {
-        val active = session ?: return
-        val key = repoName.trim()
-        if (key.isEmpty() || projectsByRepo.containsKey(key)) return
-        val now = Instant.now()
-        val last = ensureAttempts[key]
-        if (last != null && Duration.between(last, now).seconds < ENSURE_RETRY_SECONDS) return
-        ensureAttempts[key] = now
-
+    private fun refreshCatalogInBackground(active: DeviceSession) {
+        val owner = active.toOwnerKey()
         ApplicationManager.getApplication().executeOnPooledThread {
             try {
-                val project = api.ensureProject(active, key) ?: return@executeOnPooledThread
-                projectsByRepo[key] = project
-                rebuildResolver()
-                lastFilePath?.let { resolveCurrentProject(it) }
+                projects.refreshCatalog(
+                    expectedOwner = owner,
+                    fetchProjects = { api.fetchProjects(active) },
+                    fetchAliases = { api.fetchProjectAliases(active) },
+                )
+                reResolveOpenWindows()
                 updateAllStatusBars()
             } catch (_: DeviceAuthException) {
                 handleRevokedToken()
             } catch (_: Throwable) {
-                // Offline or transient: retried after ENSURE_RETRY_SECONDS on later activity.
+                // Offline or transient: next periodic refresh retries.
             }
         }
     }
 
-    private fun rebuildResolver() {
-        val byName = HashMap<String, Pair<String, String>>()
-        for (project in projectsByRepo.values) {
-            byName[project.name.trim().replace('\\', '/').lowercase()] = project.id to project.name
+    private fun ensureProjectInBackground(project: Project, repoName: String) {
+        val active = session ?: return
+        val owner = active.toOwnerKey()
+        ApplicationManager.getApplication().executeOnPooledThread {
+            try {
+                val ensured = projects.ensureProject(owner, repoName) { name ->
+                    api.ensureProject(active, name)
+                }
+                if (ensured != null) {
+                    val path = windowStates[project]?.lastFilePath ?: project.basePath
+                    if (path != null && !project.isDisposed) {
+                        resolveProjectForWindow(project, path)
+                    } else {
+                        reResolveOpenWindows()
+                    }
+                    updateAllStatusBars()
+                }
+            } catch (_: DeviceAuthException) {
+                handleRevokedToken()
+            } catch (_: Throwable) {
+                // Coordinator applies backoff; retried on later activity.
+            }
         }
-        resolver = FlutterProjectResolver(projectsByName = byName)
     }
 
-    private fun resetProjectCache() {
-        projectsByRepo.clear()
-        ensureAttempts.clear()
+    private fun resetOwnerState(newOwner: OwnerKey?) {
+        projects.setOwner(newOwner)
+        todaySeconds = 0
         todayProjects = emptyList()
-        currentProjectId = null
-        currentProjectLabel = "Unassigned"
-        rebuildResolver()
+        summaryWatermark = null
+        projectSummaryWatermarks.clear()
+        lastAckedEventAt = null
+        lastAckedByProject.clear()
+        lastSummaryAt = Instant.EPOCH
+        windowStates.clear()
     }
+
+    private fun projectKey(projectId: String?): String = projectId?.lowercase() ?: ""
+
+    private fun sameProject(a: String?, b: String?): Boolean =
+        if (a == null) b == null else a.equals(b, ignoreCase = true)
 
     /** Today's coding seconds for one project (null = unassigned events). */
     private fun sumProjectSeconds(rows: List<TodaySummaryProject>, projectId: String?): Int =
         rows
-            .filter { row ->
-                if (projectId == null) row.projectId == null
-                else row.projectId?.equals(projectId, ignoreCase = true) == true
-            }
+            .filter { row -> sameProject(row.projectId, projectId) }
             .sumOf { it.codingSeconds }
 
     private fun loadSavedSession(): DeviceSession? {
@@ -318,7 +383,23 @@ class RunTimeAppService : Disposable {
                 isPermanentRejection = { ex -> ex is IngestHttpException && ex.isPermanentRejection },
             )
             if (result.acked.isNotEmpty() || result.rejected.isNotEmpty()) {
+                var sawStop = false
+                for (ev in batch) {
+                    if (ev.id !in result.acked) continue
+                    if (ev.type == "context_stop") sawStop = true
+                    runCatching { Instant.parse(ev.occurredAt) }.getOrNull()?.let { at ->
+                        val prev = lastAckedEventAt
+                        if (prev == null || at.isAfter(prev)) lastAckedEventAt = at
+                        val k = projectKey(ev.projectId)
+                        lastAckedByProject.merge(k, at) { existing, candidate ->
+                            if (candidate.isAfter(existing)) candidate else existing
+                        }
+                    }
+                }
                 queue.commitResults(owner, result.acked, result.rejected.map { it.id })
+                if (sawStop) {
+                    refreshStatusSafely(forceSummary = true)
+                }
             }
             if (result.error is DeviceAuthException) {
                 handleRevokedToken()
@@ -332,15 +413,38 @@ class RunTimeAppService : Disposable {
         }
     }
 
-    private fun refreshStatusSafely() {
+    private fun refreshStatusSafely(forceSummary: Boolean = false) {
         try {
             val active = session
-            if (active != null && Duration.between(lastSummaryAt, Instant.now()).seconds >= 60) {
-                val summary = api.fetchTodaySummary(active)
-                if (summary != null) {
-                    todaySeconds = summary.codingSeconds
-                    todayProjects = summary.projects ?: emptyList()
-                    lastSummaryAt = Instant.now()
+            if (active != null) {
+                if (projects.needsCatalogRefresh()) {
+                    refreshCatalogInBackground(active)
+                }
+                if (forceSummary || Duration.between(lastSummaryAt, Instant.now()).seconds >= 60) {
+                    val owner = active.toOwnerKey()
+                    val preFetchAcked = lastAckedEventAt
+                    val preFetchByProj = HashMap(lastAckedByProject)
+                    val summary = api.fetchTodaySummary(active)
+                    if (summary != null && owner == session?.toOwnerKey()) {
+                        todaySeconds = summary.codingSeconds
+                        todayProjects = summary.projects ?: emptyList()
+                        summaryWatermark = TodayWatermarkCalculator.resolveEffectiveWatermark(
+                            summary.lastEventAt,
+                            summary.asOf,
+                            preFetchAcked,
+                        )
+                        projectSummaryWatermarks.clear()
+                        for (row in todayProjects) {
+                            val k = projectKey(row.projectId)
+                            val wm = TodayWatermarkCalculator.resolveEffectiveWatermark(
+                                row.lastEventAt ?: summary.lastEventAt,
+                                summary.asOf,
+                                preFetchByProj[k] ?: preFetchAcked,
+                            )
+                            if (wm != null) projectSummaryWatermarks[k] = wm
+                        }
+                        lastSummaryAt = Instant.now()
+                    }
                 }
             }
         } catch (_: DeviceAuthException) {
@@ -353,7 +457,7 @@ class RunTimeAppService : Disposable {
     }
 
     private fun handleRevokedToken() {
-        // Pause sync, clear active token, keep owner-scoped queue for same-user re-pair recovery.
+        // Pause sync, clear active token and project cache, keep owner-scoped queue for same-user re-pair recovery.
         clearSession()
         signInPromptShown.set(false)
         val project = ProjectManager.getInstance().openProjects.firstOrNull()
@@ -397,13 +501,12 @@ class RunTimeAppService : Disposable {
 
     override fun dispose() {
         scheduler.shutdownNow()
-        tracker.stopContext(Instant.now())
+        tracker.stopAtLastActivity()
     }
 
     companion object {
         const val PLUGIN_ID = "app.myruntime.androidstudio"
-        const val CLIENT_VERSION = "0.1.2"
-        private const val ENSURE_RETRY_SECONDS = 60L
+        const val CLIENT_VERSION = "0.1.3"
         const val WIDGET_ID = "RunTimeStatusBarWidget"
         const val NOTIFICATION_GROUP_ID = "RunTime Notifications"
 
@@ -416,6 +519,7 @@ class RunTimeStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
         val service = RunTimeAppService.getInstance()
         service.promptSignInIfNeeded(project)
+        service.onProjectOpened(project)
 
         // Document edits: only count user-initiated commands (excludes Gradle sync, codegen, indexing).
         EditorFactory.getInstance().eventMulticaster.addDocumentListener(
@@ -476,7 +580,7 @@ class RunTimeStatusBarWidgetFactory : StatusBarWidgetFactory {
         override fun getPresentation(): StatusBarWidget.WidgetPresentation = this
         override fun install(statusBar: StatusBar) {}
         override fun dispose() {}
-        override fun getText(): String = RunTimeAppService.getInstance().statusText()
+        override fun getText(): String = RunTimeAppService.getInstance().statusText(project)
         override fun getAlignment(): Float = 0.5f
         override fun getTooltipText(): String =
             if (RunTimeAppService.getInstance().isSignedIn()) {

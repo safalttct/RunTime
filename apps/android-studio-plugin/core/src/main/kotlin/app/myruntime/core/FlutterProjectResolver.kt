@@ -8,6 +8,7 @@ data class ResolvedFlutterProject(
     val label: String,
     val appRoot: Path?,
     val gitRoot: Path?,
+    val repoName: String? = null,
 )
 
 class FlutterProjectResolver(
@@ -15,10 +16,17 @@ class FlutterProjectResolver(
     private val serverAliases: Map<String, String> = emptyMap(),
     private val projectsByName: Map<String, Pair<String, String>> = emptyMap(),
 ) {
+    private val normalizedExplicit = explicitMappings.entries.associate { normalize(it.key) to it.value }
+    private val normalizedAliases = serverAliases.entries.associate { normalize(it.key) to it.value }
+    private val normalizedProjects = projectsByName.entries.associate { normalize(it.key) to it.value }
+    private val projectNamesById = projectsByName.values.associate { it.first to it.second }
+
     /**
      * Resolves edits in lib/, test/, android/, ios/, macos/, windows/, web/ to the same
-     * Flutter project by walking up to the nearest pubspec.yaml, while supporting
+     * Flutter project by walking up to the nearest pubspec.yaml and Git root, while supporting
      * multi-app Flutter monorepos and explicit path overrides.
+     * Only populates [ResolvedFlutterProject.repoName] when a Git repository is present;
+     * non-Git folders remain Unassigned unless explicitly mapped or matched by alias/catalog.
      */
     fun resolve(filePath: Path): ResolvedFlutterProject {
         val startDir = if (Files.isRegularFile(filePath)) filePath.parent else filePath
@@ -26,7 +34,7 @@ class FlutterProjectResolver(
         val gitRoot = findAncestorWith(pubspecDir ?: startDir, ".git")
 
         val appName = pubspecDir?.let { readPubspecName(it.resolve("pubspec.yaml")) }
-        val repoName = gitRoot?.fileName?.toString()
+        val repoName = gitRoot?.let { resolveRepoName(it) }
         val isSubAppInMonorepo = pubspecDir != null && gitRoot != null && pubspecDir != gitRoot
 
         val candidates = buildList {
@@ -37,30 +45,33 @@ class FlutterProjectResolver(
             if (isSubAppInMonorepo && repoName != null && appName != null) {
                 add("$repoName/$appName")
             }
-            if (appName != null) add(appName)
             if (repoName != null) add(repoName)
-            if (gitRoot != null) add(normalize(gitRoot.toString()))
-        }
-
-        val defaultLabel = (if (isSubAppInMonorepo) appName else (repoName ?: appName)) ?: "Unassigned"
-
-        for (c in candidates) {
-            explicitMappings[normalize(c)]?.let {
-                return ResolvedFlutterProject(it, defaultLabel, pubspecDir, gitRoot)
-            }
-        }
-        for (c in candidates) {
-            serverAliases[normalize(c)]?.let {
-                return ResolvedFlutterProject(it, defaultLabel, pubspecDir, gitRoot)
-            }
-        }
-        for (c in candidates) {
-            projectsByName[normalize(c)]?.let { (id, name) ->
-                return ResolvedFlutterProject(id, name, pubspecDir, gitRoot)
+            if (appName != null) add(appName)
+            if (gitRoot != null) {
+                add(normalize(gitRoot.toString()))
+                gitRoot.fileName?.toString()?.let { add(it) }
             }
         }
 
-        return ResolvedFlutterProject(null, defaultLabel, pubspecDir, gitRoot)
+        val defaultLabel = (if (isSubAppInMonorepo) appName else repoName) ?: "Unassigned"
+
+        for (c in candidates) {
+            normalizedExplicit[normalize(c)]?.let { id ->
+                return ResolvedFlutterProject(id, projectNamesById[id] ?: defaultLabel, pubspecDir, gitRoot, repoName)
+            }
+        }
+        for (c in candidates) {
+            normalizedAliases[normalize(c)]?.let { id ->
+                return ResolvedFlutterProject(id, projectNamesById[id] ?: defaultLabel, pubspecDir, gitRoot, repoName)
+            }
+        }
+        for (c in candidates) {
+            normalizedProjects[normalize(c)]?.let { (id, name) ->
+                return ResolvedFlutterProject(id, name, pubspecDir, gitRoot, repoName)
+            }
+        }
+
+        return ResolvedFlutterProject(null, defaultLabel, pubspecDir, gitRoot, repoName)
     }
 
     companion object {
@@ -71,6 +82,15 @@ class FlutterProjectResolver(
             ".g.dart", ".freezed.dart", ".gr.dart", ".mocks.dart",
             "generatedpluginregistrant.java", "generatedpluginregistrant.m",
         )
+        private val REMOTE_ORIGIN_REGEX = Regex(
+            """\[remote\s+"origin"]([\s\S]*?)(?=\n\[|$)""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val URL_LINE_REGEX = Regex(
+            """^\s*url\s*=\s*(.+)$""",
+            setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE),
+        )
+        private val GITDIR_REGEX = Regex("""gitdir:\s*(.+)""", RegexOption.IGNORE_CASE)
 
         fun isIgnoredGeneratedOrBuildPath(rawPath: String?): Boolean {
             if (rawPath.isNullOrBlank()) return true
@@ -89,6 +109,38 @@ class FlutterProjectResolver(
                 cur = cur!!.parent
             }
             return null
+        }
+
+        private fun resolveRepoName(gitRoot: Path): String? {
+            runCatching {
+                val dotGit = gitRoot.resolve(".git")
+                var configPath = dotGit.resolve("config")
+                if (Files.isRegularFile(dotGit)) {
+                    val pointer = Files.readString(dotGit)
+                    val match = GITDIR_REGEX.find(pointer)
+                    if (match != null) {
+                        val gitDir = gitRoot.resolve(match.groupValues[1].trim()).normalize()
+                        configPath = gitDir.resolve("config")
+                    }
+                }
+                if (Files.isRegularFile(configPath)) {
+                    val text = Files.readString(configPath)
+                    val block = REMOTE_ORIGIN_REGEX.find(text)
+                    val urlMatch = block?.let { URL_LINE_REGEX.find(it.groupValues[1]) }
+                    val rawUrl = urlMatch?.groupValues?.get(1)?.trim()
+                    if (!rawUrl.isNullOrEmpty()) {
+                        val noQuery = rawUrl.substringBefore('?').substringBefore('#')
+                        val cleaned = if (noQuery.endsWith(".git", ignoreCase = true)) {
+                            noQuery.dropLast(4)
+                        } else {
+                            noQuery
+                        }
+                        val lastPart = cleaned.split('/', ':').lastOrNull { it.isNotBlank() }
+                        if (!lastPart.isNullOrBlank()) return lastPart
+                    }
+                }
+            }
+            return gitRoot.fileName?.toString()?.takeIf { it.isNotBlank() }
         }
 
         private fun readPubspecName(pubspec: Path): String? = runCatching {
