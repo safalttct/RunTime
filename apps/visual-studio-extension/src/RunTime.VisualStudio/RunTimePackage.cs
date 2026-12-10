@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,12 +26,11 @@ namespace RunTime.VisualStudio
         public const string VsixId = "RunTime.VisualStudio.7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
 
         /// <summary>Version reported to the portal on sign-in. Keep in sync with source.extension.vsixmanifest.</summary>
-        public const string ClientVersion = "0.1.4";
+        public const string ClientVersion = "0.1.5";
 
         private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(2);
-        private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan SummaryRefreshInterval = TimeSpan.FromMinutes(1);
-        private static readonly TimeSpan EnsureRetryInterval = TimeSpan.FromSeconds(60);
 
         private DpapiSessionStore? _sessionStore;
         private InstallMarkerStore? _installMarker;
@@ -38,7 +38,7 @@ namespace RunTime.VisualStudio
         private RuntimeApiClient? _api;
         private ActivityTracker? _tracker;
         private DeviceSession? _session;
-        private ProjectResolver _resolver = new ProjectResolver();
+        private readonly ProjectAssignmentCoordinator _projects = new ProjectAssignmentCoordinator();
         private IVsSolution? _solutionService;
         private string? _solutionPath;
         private Timer? _flushTimer;
@@ -49,14 +49,14 @@ namespace RunTime.VisualStudio
         private IVsStatusbar? _statusBar;
         private int _todaySeconds;
         private List<ProjectSummaryRow> _todayProjects = new List<ProjectSummaryRow>();
+        private DateTimeOffset? _summaryWatermarkUtc;
+        private readonly ConcurrentDictionary<string, DateTimeOffset> _projectSummaryWatermarks =
+            new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+        private DateTimeOffset? _lastAckedEventUtc;
+        private readonly ConcurrentDictionary<string, DateTimeOffset> _lastAckedByProject =
+            new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
         private DateTimeOffset _lastSummaryUtc = DateTimeOffset.MinValue;
 
-        // Repo name -> team project (found or created via POST /projects, same as the VS Code extension).
-        private readonly ConcurrentDictionary<string, ProjectRef> _projectsByRepo =
-            new ConcurrentDictionary<string, ProjectRef>(StringComparer.OrdinalIgnoreCase);
-        // Last attempt per repo name, so a failing or offline portal is not hit on every keystroke.
-        private readonly ConcurrentDictionary<string, DateTimeOffset> _ensureAttempts =
-            new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
         private string? _lastFilePath;
         private string? _currentProjectId;
         private string _currentProjectLabel = "Unassigned";
@@ -86,11 +86,14 @@ namespace RunTime.VisualStudio
                 _session = null;
             }
 
+            _projects.SetOwner(_session?.ToOwnerKey());
+
             _tracker = new ActivityTracker(ev =>
             {
-                if (_session != null && _queue != null)
+                var active = _session;
+                if (active != null && _queue != null)
                 {
-                    _queue.Enqueue(_session.ToOwnerKey(), ev);
+                    _queue.Enqueue(active.ToOwnerKey(), ev);
                 }
             });
 
@@ -118,6 +121,11 @@ namespace RunTime.VisualStudio
             }
 
             _statusBar = await GetServiceAsync(typeof(SVsStatusbar)) as IVsStatusbar;
+
+            if (_session != null)
+            {
+                _ = RefreshCatalogInBackgroundAsync(_session);
+            }
             ResolveCurrentProject(null);
 
             _flushTimer = new Timer(_ => _ = FlushAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
@@ -137,13 +145,21 @@ namespace RunTime.VisualStudio
             _tracker?.RecordActivity(resolved.ProjectId, language, DateTimeOffset.UtcNow, forceHeartbeat);
         }
 
+        internal void OnDocumentFocus(string? filePath)
+        {
+            if (ProjectResolver.IsIgnoredBuildPath(filePath)) return;
+            _lastFilePath = filePath;
+            ResolveCurrentProject(filePath);
+        }
+
         /// <summary>
         /// Resolves the project for the active solution/file. When the git repo has no portal project yet,
         /// creates one by repo name in the background (same behavior as the VS Code extension).
+        /// Non-Git folders remain Unassigned unless explicitly mapped or matched by server alias.
         /// </summary>
         private ResolvedProject ResolveCurrentProject(string? filePath)
         {
-            var resolved = _resolver.Resolve(filePath, _solutionPath);
+            var resolved = _projects.ResolveLocal(filePath, _solutionPath);
             if (resolved.ProjectId == null && !string.IsNullOrWhiteSpace(resolved.RepoName))
             {
                 EnsureProjectInBackground(resolved.RepoName!);
@@ -162,60 +178,80 @@ namespace RunTime.VisualStudio
             return resolved;
         }
 
+        private async Task RefreshCatalogInBackgroundAsync(DeviceSession session)
+        {
+            var api = _api;
+            if (api == null) return;
+            try
+            {
+                await _projects.RefreshCatalogAsync(
+                    session.ToOwnerKey(),
+                    ct => api.FetchProjectsAsync(session, ct),
+                    ct => api.FetchProjectAliasesAsync(session, ct)).ConfigureAwait(false);
+                ResolveCurrentProject(_lastFilePath);
+            }
+            catch (DeviceAuthException)
+            {
+                HandleUnauthorizedSession();
+            }
+            catch
+            {
+                // Offline or transient: next periodic refresh retries.
+            }
+        }
+
         private void EnsureProjectInBackground(string repoName)
         {
             var session = _session;
             var api = _api;
-            var key = repoName.Trim();
-            if (session == null || api == null || key.Length == 0) return;
-            if (_projectsByRepo.ContainsKey(key)) return;
+            if (session == null || api == null) return;
 
-            var now = DateTimeOffset.UtcNow;
-            if (_ensureAttempts.TryGetValue(key, out var lastAttempt) && now - lastAttempt < EnsureRetryInterval) return;
-            _ensureAttempts[key] = now;
-
+            var owner = session.ToOwnerKey();
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    var project = await api.EnsureProjectAsync(session, key).ConfigureAwait(false);
-                    if (project == null) return;
-
-                    _projectsByRepo[key] = project;
-                    RebuildResolver();
-                    // Re-resolve so the status bar and the next events use the new project.
-                    ResolveCurrentProject(_lastFilePath);
+                    var project = await _projects.EnsureProjectAsync(
+                        owner,
+                        repoName,
+                        (name, ct) => api.EnsureProjectAsync(session, name, ct)).ConfigureAwait(false);
+                    if (project != null)
+                    {
+                        ResolveCurrentProject(_lastFilePath);
+                    }
                 }
                 catch (DeviceAuthException)
                 {
-                    _sessionStore?.Clear();
-                    _session = null;
-                    _todayProjects = new List<ProjectSummaryRow>();
-                    _ = ShowSignInInfoBarAsync();
+                    HandleUnauthorizedSession();
                 }
                 catch
                 {
-                    // Offline or transient: retried after EnsureRetryInterval on later activity.
+                    // Handled by coordinator backoff; next activity retries after delay.
                 }
             });
         }
 
-        private void RebuildResolver()
+        private void ResetOwnerState(OwnerKey? newOwner)
         {
-            var projects = new List<(string Id, string Name)>();
-            foreach (var entry in _projectsByRepo)
-            {
-                projects.Add((entry.Value.Id, entry.Value.Name));
-            }
-            _resolver = new ProjectResolver(projects: projects);
+            _projects.SetOwner(newOwner);
+            _todaySeconds = 0;
+            _todayProjects = new List<ProjectSummaryRow>();
+            _summaryWatermarkUtc = null;
+            _projectSummaryWatermarks.Clear();
+            _lastAckedEventUtc = null;
+            _lastAckedByProject.Clear();
+            _lastSummaryUtc = DateTimeOffset.MinValue;
+            _currentProjectId = null;
+            _currentProjectLabel = "Unassigned";
         }
 
-        private void ResetProjectCache()
+        private void HandleUnauthorizedSession()
         {
-            _projectsByRepo.Clear();
-            _ensureAttempts.Clear();
-            _todayProjects = new List<ProjectSummaryRow>();
-            RebuildResolver();
+            // Pause sync, clear active token and project cache, keep owner-scoped queue for re-pair recovery.
+            _sessionStore?.Clear();
+            _session = null;
+            ResetOwnerState(null);
+            _ = ShowSignInInfoBarAsync();
         }
 
         /// <summary>
@@ -240,11 +276,11 @@ namespace RunTime.VisualStudio
 
                 _session = session;
                 _sessionStore.Save(session);
-                _lastSummaryUtc = DateTimeOffset.MinValue;
-                ResetProjectCache();
+                ResetOwnerState(session.ToOwnerKey());
+                await RefreshCatalogInBackgroundAsync(session).ConfigureAwait(false);
                 ResolveCurrentProject(_lastFilePath);
                 await FlushAsync().ConfigureAwait(false);
-                await RefreshStatusAsync().ConfigureAwait(false);
+                await RefreshStatusAsync(forceSummary: true).ConfigureAwait(false);
 
                 await JoinableTaskFactory.SwitchToMainThreadAsync();
                 CloseSignInInfoBar();
@@ -278,37 +314,57 @@ namespace RunTime.VisualStudio
         {
             _sessionStore?.Clear();
             _session = null;
-            _todaySeconds = 0;
-            _lastSummaryUtc = DateTimeOffset.MinValue;
-            ResetProjectCache();
+            ResetOwnerState(null);
         }
 
         /// <summary>Refreshes today's total from the portal (throttled) and updates the status bar line.</summary>
-        private async Task RefreshStatusAsync()
+        private async Task RefreshStatusAsync(bool forceSummary = false)
         {
             try
             {
                 var session = _session;
-                if (session != null && _api != null &&
-                    DateTimeOffset.UtcNow - _lastSummaryUtc >= SummaryRefreshInterval)
+                if (session != null && _api != null)
                 {
-                    var summary = await _api.FetchTodaySummaryAsync(session).ConfigureAwait(false);
-                    if (summary != null)
+                    if (_projects.NeedsCatalogRefresh())
                     {
-                        _todaySeconds = summary.CodingSeconds;
-                        _todayProjects = summary.Projects ?? new List<ProjectSummaryRow>();
-                        _lastSummaryUtc = DateTimeOffset.UtcNow;
+                        _ = RefreshCatalogInBackgroundAsync(session);
+                    }
+
+                    if (forceSummary || DateTimeOffset.UtcNow - _lastSummaryUtc >= SummaryRefreshInterval)
+                    {
+                        var owner = session.ToOwnerKey();
+                        var preFetchAcked = _lastAckedEventUtc;
+                        var preFetchByProj = new Dictionary<string, DateTimeOffset>(_lastAckedByProject, StringComparer.OrdinalIgnoreCase);
+
+                        var summary = await _api.FetchTodaySummaryAsync(session).ConfigureAwait(false);
+                        if (summary != null && Equals(owner, _session?.ToOwnerKey()))
+                        {
+                            _todaySeconds = summary.CodingSeconds;
+                            _todayProjects = summary.Projects ?? new List<ProjectSummaryRow>();
+                            _summaryWatermarkUtc = TodayWatermarkCalculator.ResolveEffectiveWatermark(
+                                summary.LastEventAt,
+                                summary.AsOf,
+                                preFetchAcked);
+                            _projectSummaryWatermarks.Clear();
+                            foreach (var row in _todayProjects)
+                            {
+                                var k = ProjectKey(row.ProjectId);
+                                preFetchByProj.TryGetValue(k, out var preProjAcked);
+                                DateTimeOffset? preProjOpt = preProjAcked == default ? (DateTimeOffset?)null : preProjAcked;
+                                var wm = TodayWatermarkCalculator.ResolveEffectiveWatermark(
+                                    row.LastEventAt ?? summary.LastEventAt,
+                                    summary.AsOf,
+                                    preProjOpt ?? preFetchAcked);
+                                if (wm.HasValue) _projectSummaryWatermarks[k] = wm.Value;
+                            }
+                            _lastSummaryUtc = DateTimeOffset.UtcNow;
+                        }
                     }
                 }
             }
             catch (DeviceAuthException)
             {
-                // Token revoked or expired: pause sync, show the signed-out line, and prompt Sign In.
-                _sessionStore?.Clear();
-                _session = null;
-                _todaySeconds = 0;
-                _todayProjects = new List<ProjectSummaryRow>();
-                _ = ShowSignInInfoBarAsync();
+                HandleUnauthorizedSession();
             }
             catch
             {
@@ -317,16 +373,54 @@ namespace RunTime.VisualStudio
 
             var current = _session;
             var pending = 0;
+            IReadOnlyList<ActivityEvent> unsynced = Array.Empty<ActivityEvent>();
             if (current != null && _queue != null)
             {
-                pending = _queue.Depth(current.ToOwnerKey());
+                var owner = current.ToOwnerKey();
+                pending = _queue.Depth(owner);
+                unsynced = _queue.Peek(owner, ProtocolConstants.IngestBatchMax);
             }
-            var projectSeconds = SumProjectSeconds(_todayProjects, _currentProjectId);
-            var text = StatusBarText.Build(current != null, _currentProjectLabel, projectSeconds, _todaySeconds, pending);
+
+            var nowUtc = DateTimeOffset.UtcNow;
+            var trackerActive = _tracker?.IsActive == true;
+            var liveEndUtc = _tracker?.LastActivityUtc ?? nowUtc;
+            var activeForCurrent = trackerActive && SameProject(_tracker?.CurrentProjectId, _currentProjectId);
+
+            var currentKey = ProjectKey(_currentProjectId);
+            var serverProjSec = SumProjectSeconds(_todayProjects, _currentProjectId);
+            DateTimeOffset? projWatermark = _projectSummaryWatermarks.TryGetValue(currentKey, out var pwm)
+                ? pwm
+                : _summaryWatermarkUtc;
+
+            var unsyncedForProject = unsynced.Where(e => SameProject(e.ProjectId, _currentProjectId));
+            var projectSeconds = TodayWatermarkCalculator.ComputeDisplayedProjectSeconds(
+                serverProjSec,
+                projWatermark,
+                unsyncedForProject,
+                activeForCurrent,
+                activeForCurrent ? _tracker?.SessionStartedUtc : null,
+                liveEndUtc);
+
+            var totalSeconds = TodayWatermarkCalculator.ComputeDisplayedProjectSeconds(
+                _todaySeconds,
+                _summaryWatermarkUtc,
+                unsynced,
+                trackerActive,
+                trackerActive ? _tracker?.SessionStartedUtc : null,
+                liveEndUtc);
+
+            if (totalSeconds < projectSeconds) totalSeconds = projectSeconds;
+
+            var text = StatusBarText.Build(current != null, _currentProjectLabel, projectSeconds, totalSeconds, pending);
 
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             _statusBar?.SetText(text);
         }
+
+        private static string ProjectKey(string? projectId) => projectId ?? string.Empty;
+
+        private static bool SameProject(string? a, string? b) =>
+            a == null ? b == null : string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Today's coding seconds for one project (null = unassigned events).</summary>
         private static int SumProjectSeconds(List<ProjectSummaryRow> rows, string? projectId)
@@ -334,10 +428,7 @@ namespace RunTime.VisualStudio
             int total = 0;
             foreach (var row in rows)
             {
-                bool match = projectId == null
-                    ? row.ProjectId == null
-                    : string.Equals(row.ProjectId, projectId, StringComparison.OrdinalIgnoreCase);
-                if (match) total += row.CodingSeconds;
+                if (SameProject(row.ProjectId, projectId)) total += row.CodingSeconds;
             }
             return total;
         }
@@ -345,9 +436,10 @@ namespace RunTime.VisualStudio
         private async Task FlushAsync()
         {
             _tracker?.CheckIdle(DateTimeOffset.UtcNow);
-            if (_session == null || _queue == null || _api == null) return;
+            var session = _session;
+            if (session == null || _queue == null || _api == null) return;
 
-            var owner = _session.ToOwnerKey();
+            var owner = session.ToOwnerKey();
             var batch = _queue.Peek(owner);
             if (batch.Count == 0) return;
 
@@ -355,29 +447,43 @@ namespace RunTime.VisualStudio
             {
                 var result = await OwnerScopedQueue.SendBatchWithIsolationAsync(
                     batch,
-                    events => _api.IngestAsync(_session, events),
+                    events => _api.IngestAsync(session, events),
                     ex => ex is IngestHttpException http && http.IsPermanentRejection).ConfigureAwait(false);
 
                 if (result.Acked.Count > 0 || result.Rejected.Count > 0)
                 {
+                    bool sawStop = false;
+                    foreach (var ev in batch)
+                    {
+                        if (!result.Acked.Contains(ev.Id)) continue;
+                        if (ev.Type == "context_stop") sawStop = true;
+                        if (DateTimeOffset.TryParse(ev.OccurredAt, out var at))
+                        {
+                            if (!_lastAckedEventUtc.HasValue || at > _lastAckedEventUtc.Value)
+                                _lastAckedEventUtc = at;
+                            var k = ProjectKey(ev.ProjectId);
+                            _lastAckedByProject.AddOrUpdate(k, at, (_, existing) => at > existing ? at : existing);
+                        }
+                    }
+
                     var rejectedIds = new string[result.Rejected.Count];
                     for (int i = 0; i < result.Rejected.Count; i++) rejectedIds[i] = result.Rejected[i].Id;
                     _queue.CommitResults(owner, result.Acked, rejectedIds);
+
+                    if (sawStop)
+                    {
+                        await RefreshStatusAsync(forceSummary: true).ConfigureAwait(false);
+                    }
                 }
 
                 if (result.Error is DeviceAuthException)
                 {
-                    // Pause sync, clear active token, keep owner-scoped queue for re-pair recovery.
-                    _sessionStore?.Clear();
-                    _session = null;
-                    _ = ShowSignInInfoBarAsync();
+                    HandleUnauthorizedSession();
                 }
             }
             catch (DeviceAuthException)
             {
-                _sessionStore?.Clear();
-                _session = null;
-                _ = ShowSignInInfoBarAsync();
+                HandleUnauthorizedSession();
             }
             catch
             {
@@ -458,6 +564,7 @@ namespace RunTime.VisualStudio
 
         private void CloseSignInInfoBar()
         {
+            ThreadHelper.ThrowIfNotOnUIThread();
             var bar = _signInInfoBar;
             _signInInfoBar = null;
             try
@@ -499,21 +606,24 @@ namespace RunTime.VisualStudio
                 _solutionService.GetSolutionInfo(out _, out var slnFile, out _);
                 _solutionPath = slnFile;
             }
-            ResolveCurrentProject(_lastFilePath);
+            _lastFilePath = null;
+            ResolveCurrentProject(null);
             if (_session == null && _signInInfoBar == null)
             {
                 _ = ShowSignInInfoBarAsync();
             }
             return VSConstants.S_OK;
         }
+
         public int OnAfterCloseSolution(object pUnkReserved)
         {
             _solutionPath = null;
             _lastFilePath = null;
+            _tracker?.StopAtLastActivity();
             ResolveCurrentProject(null);
-            _tracker?.StopContext(DateTimeOffset.UtcNow);
             return VSConstants.S_OK;
         }
+
         public int OnAfterOpenProject(IVsHierarchy pHierarchy, int fAdded) => VSConstants.S_OK;
         public int OnQueryCloseProject(IVsHierarchy pHierarchy, int fRemoving, ref int pfCancel) => VSConstants.S_OK;
         public int OnBeforeCloseProject(IVsHierarchy pHierarchy, int fRemoved) => VSConstants.S_OK;
@@ -538,7 +648,7 @@ namespace RunTime.VisualStudio
             {
                 _flushTimer?.Dispose();
                 _statusTimer?.Dispose();
-                _tracker?.StopContext(DateTimeOffset.UtcNow);
+                _tracker?.StopAtLastActivity();
                 TryClearSessionIfPendingUninstall();
             }
             base.Dispose(disposing);

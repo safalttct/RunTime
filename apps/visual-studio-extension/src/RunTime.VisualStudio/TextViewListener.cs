@@ -19,6 +19,10 @@ namespace RunTime.VisualStudio
             if (!TextDocumentFactoryService.TryGetTextDocument(textView.TextDataModel.DocumentBuffer, out var doc))
                 return;
 
+            textView.GotAggregateFocus += (_, __) =>
+            {
+                RunTimePackage.Instance?.OnDocumentFocus(doc.FilePath);
+            };
             textView.TextBuffer.Changed += (_, __) =>
             {
                 RunTimePackage.Instance?.OnDocumentActivity(doc.FilePath, textView.TextDataModel.ContentType.TypeName);

@@ -142,6 +142,72 @@ namespace RunTime.VisualStudio.Core
             return JsonSerializer.Deserialize<TodaySummaryResponse>(text, _json);
         }
 
+        public async Task<IReadOnlyList<ProjectRef>> FetchProjectsAsync(
+            DeviceSession session,
+            CancellationToken ct = default)
+        {
+            if (!TrustRules.IsTrustedSupabaseUrl(session.SupabaseUrl)) return Array.Empty<ProjectRef>();
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{TrimSlash(session.SupabaseUrl)}/functions/v1/projects");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.Forbidden)
+                throw new DeviceAuthException(res.StatusCode, "Device token rejected.");
+            if (!res.IsSuccessStatusCode) return Array.Empty<ProjectRef>();
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(text);
+            var arr = doc.RootElement.ValueKind == JsonValueKind.Array
+                ? doc.RootElement
+                : (doc.RootElement.TryGetProperty("projects", out var p) && p.ValueKind == JsonValueKind.Array ? p : default);
+            if (arr.ValueKind != JsonValueKind.Array) return Array.Empty<ProjectRef>();
+
+            var list = new List<ProjectRef>();
+            foreach (var item in arr.EnumerateArray())
+            {
+                var id = item.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                var name = item.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
+                if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+                    list.Add(new ProjectRef(id!, name!));
+            }
+            return list;
+        }
+
+        public async Task<IReadOnlyDictionary<string, string>> FetchProjectAliasesAsync(
+            DeviceSession session,
+            CancellationToken ct = default)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!TrustRules.IsTrustedSupabaseUrl(session.SupabaseUrl)) return map;
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{TrimSlash(session.SupabaseUrl)}/functions/v1/project-aliases");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.Forbidden)
+                throw new DeviceAuthException(res.StatusCode, "Device token rejected.");
+            if (!res.IsSuccessStatusCode) return map;
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(text);
+            var arr = doc.RootElement.ValueKind == JsonValueKind.Array
+                ? doc.RootElement
+                : (doc.RootElement.TryGetProperty("aliases", out var a) && a.ValueKind == JsonValueKind.Array ? a : default);
+            if (arr.ValueKind != JsonValueKind.Array) return map;
+
+            foreach (var item in arr.EnumerateArray())
+            {
+                var alias = item.TryGetProperty("alias", out var alEl) ? alEl.GetString() : null;
+                var pid = item.TryGetProperty("projectId", out var pidEl)
+                    ? pidEl.GetString()
+                    : (item.TryGetProperty("project_id", out var pid2) ? pid2.GetString() : null);
+                if (!string.IsNullOrEmpty(alias) && !string.IsNullOrEmpty(pid))
+                    map[alias!] = pid!;
+            }
+            return map;
+        }
+
         /// <summary>
         /// Finds or creates the team project for a git repository name (same endpoint the VS Code extension uses).
         /// Returns null when the server did not return a usable project.

@@ -69,14 +69,7 @@ namespace RunTime.VisualStudio
 
         internal static string BuildConnectUrl(string portalUrl, string label, string callback, string state, string clientVersion)
         {
-            var query = new StringBuilder();
-            Append(query, "source", "editor");
-            Append(query, "label", label);
-            Append(query, "callback", callback);
-            Append(query, "state", state);
-            Append(query, "clientApp", ProtocolConstants.ClientAppVisualStudio);
-            Append(query, "clientVersion", clientVersion);
-            return $"{portalUrl.Trim().TrimEnd('/')}/extension/connect?{query}";
+            return LoopbackSignInProtocol.BuildConnectUrl(portalUrl, label, callback, state, clientVersion);
         }
 
         internal static void OpenInBrowser(string url)
@@ -86,50 +79,11 @@ namespace RunTime.VisualStudio
 
         internal static DeviceSession? TryReadCallback(HttpListenerRequest request, string expectedState, out string? error)
         {
-            error = null;
-            if (!string.Equals(request.Url?.AbsolutePath, CallbackPath, StringComparison.Ordinal))
-            {
-                error = "Not found.";
-                return null;
-            }
-
-            var query = request.QueryString;
-            if (!string.Equals(query["state"], expectedState, StringComparison.Ordinal))
-            {
-                error = "This sign-in was not started from Visual Studio, or it has already been used.";
-                return null;
-            }
-
-            string token = (query["token"] ?? string.Empty).Trim();
-            string supabaseUrl = (query["supabaseUrl"] ?? string.Empty).Trim().TrimEnd('/');
-            string teamId = (query["teamId"] ?? string.Empty).Trim();
-            string ownerUserId = (query["ownerUserId"] ?? string.Empty).Trim();
-            string deviceId = (query["deviceId"] ?? string.Empty).Trim();
-
-            if (token.Length == 0)
-            {
-                error = "Sign-in response was missing the device token.";
-                return null;
-            }
-            if (!TrustRules.IsTrustedSupabaseUrl(supabaseUrl))
-            {
-                error = "Sign-in response pointed to an untrusted Supabase host. Sign-in was refused.";
-                return null;
-            }
-            if (teamId.Length == 0 || ownerUserId.Length == 0)
-            {
-                error = "Sign-in response was missing team or user details.";
-                return null;
-            }
-
-            return new DeviceSession
-            {
-                DeviceId = deviceId,
-                Token = token,
-                TeamId = teamId,
-                OwnerUserId = ownerUserId,
-                SupabaseUrl = supabaseUrl,
-            };
+            return LoopbackSignInProtocol.ValidateCallback(
+                request.Url?.AbsolutePath,
+                key => request.QueryString[key],
+                expectedState,
+                out error);
         }
 
         private static async Task WriteResponseAsync(HttpListenerResponse response, bool ok, string? error)
@@ -165,12 +119,6 @@ namespace RunTime.VisualStudio
                 .Replace("<", "&lt;")
                 .Replace(">", "&gt;")
                 .Replace("\"", "&quot;");
-        }
-
-        private static void Append(StringBuilder query, string key, string value)
-        {
-            if (query.Length > 0) query.Append('&');
-            query.Append(Uri.EscapeDataString(key)).Append('=').Append(Uri.EscapeDataString(value));
         }
 
         private static int GetFreeLoopbackPort()

@@ -96,6 +96,9 @@ namespace RunTime.VisualStudio.Core
 
         [JsonPropertyName("codingSeconds")]
         public int CodingSeconds { get; set; }
+
+        [JsonPropertyName("lastEventAt")]
+        public string? LastEventAt { get; set; }
     }
 
     public sealed class TodaySummaryResponse
@@ -111,6 +114,9 @@ namespace RunTime.VisualStudio.Core
 
         [JsonPropertyName("asOf")]
         public string? AsOf { get; set; }
+
+        [JsonPropertyName("lastEventAt")]
+        public string? LastEventAt { get; set; }
 
         [JsonPropertyName("codingSeconds")]
         public int CodingSeconds { get; set; }
