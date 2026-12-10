@@ -15,6 +15,14 @@ import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+console.log(
+  [
+    'REMINDER: extension versions are independent of portal hosting.',
+    '  Only the portal bumps on deploy. Chrome, IDE (VS Code/Cursor), Visual Studio, and Android Studio',
+    '  change ONLY when their own sources changed. Never bump them because the portal is deploying.',
+  ].join('\n'),
+);
+
 const PORTAL_PACKAGE_PATHS = [
   'package.json',
   'apps/portal/package.json',
@@ -231,6 +239,26 @@ const forceBumpAll = process.env.DEPLOY_BUMP_ALL === '1';
 const skipExtensions = process.env.DEPLOY_SKIP_EXTENSIONS === '1';
 const chromeChanged = !skipExtensions && (forceBumpAll || pathsChangedSince(chromeSince, CHROME_CHANGE_PATHS));
 const editorChanged = !skipExtensions && (forceBumpAll || pathsChangedSince(editorSince, EDITOR_CHANGE_PATHS));
+
+/**
+ * Guard: an extension whose sources did not change must keep the version committed at HEAD.
+ * Aborts the deploy instead of silently publishing a version the extension never shipped with.
+ */
+function assertUnchangedKeepsVersion(label, pkgRel, changed) {
+  if (changed) return;
+  const headRaw = git(['show', `HEAD:${pkgRel}`]);
+  if (!headRaw) return;
+  const headVersion = JSON.parse(headRaw).version;
+  const current = readJson(pkgRel).version;
+  if (headVersion !== current) {
+    throw new Error(
+      `${label} version is ${current} but HEAD has ${headVersion} and its sources did not change. ` +
+        'Restore the committed version before deploying (extension versions are independent of the portal).',
+    );
+  }
+}
+assertUnchangedKeepsVersion('Chrome extension', CHROME_PKG, chromeChanged);
+assertUnchangedKeepsVersion('IDE extension', EDITOR_PKG, editorChanged);
 
 /**
  * True when the artifact for exactly `version` exists in apps/portal/public/downloads.
