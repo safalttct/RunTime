@@ -8,7 +8,7 @@
  *
  * Usage: npm run deploy
  */
-import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -233,37 +233,17 @@ const chromeChanged = !skipExtensions && (forceBumpAll || pathsChangedSince(chro
 const editorChanged = !skipExtensions && (forceBumpAll || pathsChangedSince(editorSince, EDITOR_CHANGE_PATHS));
 
 /**
- * Highest version of `<prefix>-X.Y.Z.<ext>` already present in apps/portal/public/downloads.
- * Unchanged extensions must point Setup at a file that really exists, not at a package.json
- * version that was never published.
+ * True when the artifact for exactly `version` exists in apps/portal/public/downloads.
+ * Unchanged extensions keep their package.json version (which matches the committed source);
+ * they are only repackaged when that exact artifact is missing. Never pick the "highest"
+ * artifact on disk: stray builds would silently change what Setup advertises.
  */
-function latestPublishedVersion(prefix, ext) {
-  const dir = path.join(root, 'apps/portal/public/downloads');
-  if (!existsSync(dir)) {
-    return undefined;
-  }
-  const pattern = new RegExp(`^${prefix}-(\\d+\\.\\d+\\.\\d+)\\.${ext}$`);
-  const versions = readdirSync(dir)
-    .map((name) => name.match(pattern)?.[1])
-    .filter(Boolean);
-  if (versions.length === 0) {
-    return undefined;
-  }
-  return versions.reduce((best, current) => {
-    const a = best.split('.').map(Number);
-    const b = current.split('.').map(Number);
-    for (let i = 0; i < 3; i += 1) {
-      if (b[i] !== a[i]) return b[i] > a[i] ? current : best;
-    }
-    return best;
-  });
+function publishedArtifactExists(prefix, version, ext) {
+  return existsSync(path.join(root, 'apps/portal/public/downloads', `${prefix}-${version}.${ext}`));
 }
 
-const chromePublished = latestPublishedVersion('runtime-chrome-extension', 'zip');
-const editorPublished = latestPublishedVersion('runtime-editor', 'vsix');
-
-let chromeNext = chromePublished ?? chromeCurrent;
-let editorNext = editorPublished ?? editorCurrent;
+let chromeNext = chromeCurrent;
+let editorNext = editorCurrent;
 
 if (chromeChanged) {
   chromeNext = bumpPatch(chromeCurrent);
@@ -290,13 +270,13 @@ writeExtensionVersionsTs(chromeNext, editorNext, chromeChanged, editorChanged);
 run('npm', ['install', '--package-lock-only', '--ignore-scripts']);
 
 // Package only when the source changed, or when this exact version was never published.
-if (chromeChanged || !chromePublished) {
+if (chromeChanged || !publishedArtifactExists('runtime-chrome-extension', chromeNext, 'zip')) {
   packageChromeZip(chromeNext);
 } else {
   console.log(`Skipping Chrome zip packaging (no source changes; Setup stays on ${chromeNext}).`);
 }
 
-if (editorChanged || !editorPublished) {
+if (editorChanged || !publishedArtifactExists('runtime-editor', editorNext, 'vsix')) {
   packageEditorVsix(editorNext);
 } else {
   console.log(`Skipping IDE VSIX packaging (no source changes; Setup stays on ${editorNext}).`);
