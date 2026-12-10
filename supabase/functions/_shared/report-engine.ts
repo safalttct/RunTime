@@ -440,6 +440,22 @@ function filterByReportYear(intervals: TimedInterval[], year: number): TimedInte
   return out;
 }
 
+/** Clip intervals strictly to [from, to] (treating .999ms inclusive bounds as exact next-ms boundary). */
+function clipToRange(intervals: TimedInterval[], from: Date, to: Date): TimedInterval[] {
+  const fromMs = from.getTime();
+  const toRaw = to.getTime();
+  const toExclusiveMs = toRaw % 1000 === 999 ? toRaw + 1 : toRaw;
+  const out: TimedInterval[] = [];
+  for (const iv of intervals) {
+    const startMs = Math.max(iv.startMs, fromMs);
+    const endMs = Math.min(iv.endMs, toExclusiveMs);
+    if (endMs > startMs) {
+      out.push({ ...iv, startMs, endMs });
+    }
+  }
+  return out;
+}
+
 function sumSeconds(intervals: TimedInterval[]): number {
   return intervals.reduce((sum, iv) => sum + durationMs(iv) / 1000, 0);
 }
@@ -464,8 +480,8 @@ export function buildReport(
   codingRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(codingRaw));
   meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
 
-  const codingYear = filterByReportYear(codingRaw, year);
-  const meetingYear = filterByReportYear(meetingRaw, year);
+  const codingYear = clipToRange(filterByReportYear(codingRaw, year), from, to);
+  const meetingYear = clipToRange(filterByReportYear(meetingRaw, year), from, to);
 
   const netCodingByOwner = new Map<string, TimedInterval[]>();
   const owners = new Set([...codingYear, ...meetingYear].map((iv) => iv.ownerId));

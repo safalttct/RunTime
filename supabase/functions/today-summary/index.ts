@@ -1,5 +1,6 @@
 import {
   buildReport,
+  CODING_GAP_SECONDS,
   rangeBounds,
   ymdInZone,
   type EventRow,
@@ -42,13 +43,17 @@ Deno.serve(async (req) => {
     const { from, to, year } = rangeBounds({ range: 'today' });
     const date = ymdInZone(from.toISOString());
 
+    const padMs = CODING_GAP_SECONDS * 1000;
+    const fetchFrom = new Date(from.getTime() - padMs);
+    const fetchTo = new Date(to.getTime() + padMs);
+
     const { data: events, error: eventsError } = await admin
       .from('activity_events')
       .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
       .eq('owner_user_id', device.owner_user_id)
       .eq('source', 'editor')
-      .gte('occurred_at', from.toISOString())
-      .lte('occurred_at', to.toISOString())
+      .gte('occurred_at', fetchFrom.toISOString())
+      .lte('occurred_at', fetchTo.toISOString())
       .order('occurred_at', { ascending: true });
 
     if (eventsError) {
@@ -69,16 +74,32 @@ Deno.serve(async (req) => {
       to,
     );
 
+    // Track the latest counted event timestamp (overall & per project) so clients never drop live tail
+    // between the last persisted heartbeat and wall-clock asOf.
+    const inDayRows = rows.filter(
+      (r) => r.occurred_at >= from.toISOString() && r.occurred_at <= to.toISOString(),
+    );
+    const overallLastEventAt =
+      inDayRows.length > 0 ? inDayRows[inDayRows.length - 1].occurred_at : null;
+    const lastByProject = new Map<string, string>();
+    for (const r of inDayRows) {
+      const key = r.project_id ?? '';
+      const prev = lastByProject.get(key);
+      if (!prev || r.occurred_at > prev) lastByProject.set(key, r.occurred_at);
+    }
+
     return jsonResponse(200, {
       date,
       ownerUserId: device.owner_user_id,
       teamId: device.team_id,
       asOf: new Date().toISOString(),
+      lastEventAt: overallLastEventAt,
       codingSeconds: Math.max(0, Math.floor(payload.codingSeconds)),
       // Per-project totals so each IDE window can show its own project time (not the shared day total).
       projects: (payload.projects ?? []).map((row) => ({
         projectId: row.projectId ?? null,
         codingSeconds: Math.max(0, Math.floor(row.codingSeconds ?? 0)),
+        lastEventAt: lastByProject.get(row.projectId ?? '') ?? null,
       })),
       timeZone: 'Asia/Kolkata',
     });

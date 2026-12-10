@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import {
   buildReport,
+  CODING_GAP_SECONDS,
   rangeBounds,
   type AdjRow,
   type EventRow,
@@ -76,12 +77,17 @@ export async function loadReportPayload(
     ownerFilter = memberUserId ?? '';
   }
 
+  // Pad the fetch window by one idle gap so intervals straddling 00:00 IST (or range edges) are clipped accurately.
+  const padMs = CODING_GAP_SECONDS * 1000;
+  const fetchFrom = new Date(from.getTime() - padMs);
+  const fetchTo = new Date(to.getTime() + padMs);
+
   let eventsQuery = admin
     .from('activity_events')
     .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
     .eq('team_id', membership.team_id)
-    .gte('occurred_at', from.toISOString())
-    .lte('occurred_at', to.toISOString());
+    .gte('occurred_at', fetchFrom.toISOString())
+    .lte('occurred_at', fetchTo.toISOString());
 
   if (ownerFilter) {
     eventsQuery = eventsQuery.eq('owner_user_id', ownerFilter);
