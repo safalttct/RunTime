@@ -483,4 +483,161 @@ class StabilizationRegressionTest {
             dir.toFile().deleteRecursively()
         }
     }
+
+    // -------------------------------------------------------------------------
+    // 5. Regressions for Android Studio Unassigned & Timer-at-0 bugs
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun openingAndroidSubdirDirectly_ResolvesEnclosingFlutterGitRepo_AndNotUnassignedAfterSignIn() {
+        val base = Files.createTempDirectory("rt-as-android-subdir-")
+        try {
+            val repoRoot = createGitRepo(base, "flutter-parent", "https://github.com/acme/fleet-flutter.git")
+            Files.writeString(repoRoot.resolve("pubspec.yaml"), "name: fleet_flutter\n")
+            val androidDir = repoRoot.resolve("android")
+            val mainActivity = androidDir.resolve("app/src/main/kotlin/MainActivity.kt")
+            val mainDart = repoRoot.resolve("lib/main.dart")
+            Files.createDirectories(mainActivity.parent)
+            Files.createDirectories(mainDart.parent)
+            Files.writeString(mainActivity, "class MainActivity {}")
+            Files.writeString(mainDart, "void main() {}")
+
+            val coord = ProjectAssignmentCoordinator()
+
+            // Initial lookup BEFORE sign-in (owner == null): discovers repoName, does not cache Unassigned
+            val beforeSignInAndroid = coord.resolveLocal(androidDir)
+            val beforeSignInRoot = coord.resolveLocal(repoRoot)
+            assertNull(beforeSignInAndroid.projectId)
+            assertEquals("fleet-flutter", beforeSignInAndroid.repoName)
+            assertEquals(repoRoot.toAbsolutePath().normalize(), beforeSignInAndroid.gitRoot)
+            assertEquals(beforeSignInRoot.repoName, beforeSignInAndroid.repoName)
+
+            // Sign in and ensure project without restarting
+            val owner = OwnerKey("https://example.supabase.co", "team-1", "dev-1")
+            coord.setOwner(owner)
+            val created = coord.ensureProject(owner, beforeSignInAndroid.repoName!!) { name ->
+                ProjectRef("proj-fleet", name)
+            }
+            assertNotNull(created)
+
+            // Both opening android/ directly and editing Dart/Kotlin files resolve to the same project
+            val resolvedAndroidDir = coord.resolveLocal(androidDir)
+            val resolvedActivity = coord.resolveLocal(mainActivity)
+            val resolvedDart = coord.resolveLocal(mainDart)
+            assertEquals("proj-fleet", resolvedAndroidDir.projectId)
+            assertEquals("fleet-flutter", resolvedAndroidDir.label)
+            assertEquals("proj-fleet", resolvedActivity.projectId)
+            assertEquals("proj-fleet", resolvedDart.projectId)
+        } finally {
+            base.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun gitWorktreeCommondir_ResolvesRemoteOriginRepoName() {
+        val base = Files.createTempDirectory("rt-as-worktree-")
+        try {
+            val commonGit = base.resolve("main-repo/.git")
+            val worktreeGitDir = commonGit.resolve("worktrees/feat-branch")
+            Files.createDirectories(worktreeGitDir)
+            Files.writeString(
+                commonGit.resolve("config"),
+                """
+                [remote "origin"]
+                    url = git@github.com:acme/worktree-flutter.git
+                """.trimIndent(),
+            )
+            Files.writeString(worktreeGitDir.resolve("commondir"), "../..\n")
+
+            val worktreeRoot = base.resolve("wt-checkout")
+            val mainDart = worktreeRoot.resolve("lib/main.dart")
+            Files.createDirectories(mainDart.parent)
+            Files.writeString(worktreeRoot.resolve(".git"), "gitdir: ${worktreeGitDir.toAbsolutePath()}\n")
+            Files.writeString(worktreeRoot.resolve("pubspec.yaml"), "name: wt_app\n")
+            Files.writeString(mainDart, "void main() {}")
+
+            val resolved = FlutterProjectResolver().resolve(mainDart)
+            assertEquals(worktreeRoot.toAbsolutePath().normalize(), resolved.gitRoot)
+            assertEquals("worktree-flutter", resolved.repoName)
+        } finally {
+            base.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun zeroServerSummaryWithoutLastEventAt_DoesNotOverwriteActiveLocalTimer() {
+        val t0 = Instant.parse("2026-12-10T05:00:00Z")
+        val emitted = mutableListOf<ActivityEvent>()
+        val tracker = ActivityTracker({ emitted.add(it) }, idleMinutes = 15)
+
+        // User edits for 3 minutes before any event is acked (or server still reports codingSeconds=0)
+        for (s in 0..180 step 30) {
+            tracker.recordActivity("proj-flutter", "dart", t0.plusSeconds(s.toLong()))
+        }
+
+        // Production today-summary without lastEventAt returns codingSeconds=0 and asOf=now
+        val wm = TodayWatermarkCalculator.resolveEffectiveWatermark(
+            serverLastEventAt = null,
+            serverAsOf = t0.plusSeconds(180).toString(),
+            lastAckedBeforeFetch = null,
+            serverCodingSeconds = 0,
+        )
+        assertNull(wm)
+
+        val displayed = TodayWatermarkCalculator.computeDisplayedProjectSeconds(
+            serverProjectSeconds = 0,
+            serverWatermark = wm,
+            unsyncedEventsForProject = emitted,
+            sessionActive = true,
+            sessionStartedAt = t0,
+            now = t0.plusSeconds(180),
+        )
+        assertEquals(180, displayed)
+        assertEquals(
+            "fleet-flutter: 3 mins today (all 3 mins) | Pending ${emitted.size}",
+            StatusBarText.build(true, "fleet-flutter", displayed, displayed, emitted.size),
+        )
+    }
+
+    @Test
+    fun pendingProjectResolution_PreservesUnassignedActivity_ThenAttributesSubsequentEvents() {
+        val t0 = Instant.parse("2026-12-10T05:00:00Z")
+        val emitted = mutableListOf<ActivityEvent>()
+        val tracker = ActivityTracker({ emitted.add(it) }, idleMinutes = 15)
+
+        // First 2 minutes while POST /projects is pending or offline -> Unassigned (projectId=null)
+        tracker.recordActivity(null, "dart", t0)
+        tracker.recordActivity(null, "dart", t0.plusSeconds(120))
+
+        // Project resolves at t0+120s -> subsequent 4 minutes attributed to proj-flutter
+        tracker.recordActivity("proj-flutter", "dart", t0.plusSeconds(120))
+        tracker.recordActivity("proj-flutter", "kotlin", t0.plusSeconds(240))
+        tracker.recordActivity("proj-flutter", "dart", t0.plusSeconds(360))
+
+        val unassignedEvents = emitted.filter { it.projectId == null }
+        val projectEvents = emitted.filter { it.projectId == "proj-flutter" }
+        assertTrue(unassignedEvents.any { it.type == "context_start" })
+        assertTrue(unassignedEvents.any { it.type == "context_stop" })
+        assertTrue(projectEvents.any { it.type == "context_start" })
+        assertEquals(3, projectEvents.count { it.type == "heartbeat" })
+
+        val unassignedSec = TodayWatermarkCalculator.computeDisplayedProjectSeconds(
+            serverProjectSeconds = 0,
+            serverWatermark = null,
+            unsyncedEventsForProject = unassignedEvents,
+            sessionActive = false,
+            sessionStartedAt = null,
+            now = t0.plusSeconds(360),
+        )
+        val projectSec = TodayWatermarkCalculator.computeDisplayedProjectSeconds(
+            serverProjectSeconds = 0,
+            serverWatermark = null,
+            unsyncedEventsForProject = projectEvents,
+            sessionActive = true,
+            sessionStartedAt = tracker.sessionStartedAt,
+            now = t0.plusSeconds(360),
+        )
+        assertEquals(120, unassignedSec)
+        assertEquals(240, projectSec)
+    }
 }

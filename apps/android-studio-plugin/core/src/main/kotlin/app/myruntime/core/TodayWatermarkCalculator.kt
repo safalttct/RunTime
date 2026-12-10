@@ -74,6 +74,7 @@ object TodayWatermarkCalculator {
         serverLastEventAt: String?,
         serverAsOf: String?,
         lastAckedBeforeFetch: Instant?,
+        serverCodingSeconds: Int = 1,
     ): Instant? {
         if (!serverLastEventAt.isNullOrBlank()) {
             runCatching { Instant.parse(serverLastEventAt) }.getOrNull()?.let { return it }
@@ -86,7 +87,12 @@ object TodayWatermarkCalculator {
         return when {
             lastAckedBeforeFetch != null && parsedAsOf != null ->
                 if (lastAckedBeforeFetch.isBefore(parsedAsOf)) lastAckedBeforeFetch else parsedAsOf
-            else -> lastAckedBeforeFetch ?: parsedAsOf
+            lastAckedBeforeFetch != null -> lastAckedBeforeFetch
+            // If the server has counted 0s today and we have not acked any events yet,
+            // do NOT treat wall-clock asOf as a watermark (doing so would filter out unsynced
+            // local events and overwrite an active local timer with 0).
+            serverCodingSeconds <= 0 -> null
+            else -> parsedAsOf
         }
     }
 }

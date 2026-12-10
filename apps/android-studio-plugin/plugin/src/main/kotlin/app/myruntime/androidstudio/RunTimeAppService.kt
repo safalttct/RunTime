@@ -38,15 +38,19 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.command.CommandProcessor
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileDocumentManagerListener
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerEvent
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
-import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectLocator
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.wm.StatusBar
@@ -155,11 +159,13 @@ class RunTimeAppService : Disposable {
     fun isSignedIn(): Boolean = session != null
 
     fun saveSession(deviceSession: DeviceSession) {
+        val previousPaths = windowStates.mapValues { it.value.lastFilePath }
         session = deviceSession
         resetOwnerState(deviceSession.toOwnerKey())
         PasswordSafe.instance.set(sessionAttr, Credentials(deviceSession.deviceId, gson.toJson(deviceSession)))
+        LOG.info("RunTime $CLIENT_VERSION signed in (device=${deviceSession.deviceId}, team=${deviceSession.teamId}).")
         refreshCatalogInBackground(deviceSession)
-        reResolveOpenWindows()
+        reResolveOpenWindows(previousPaths)
         updateAllStatusBars()
     }
 
@@ -189,7 +195,11 @@ class RunTimeAppService : Disposable {
         val activeForCurrent = trackerActive && sameProject(tracker.currentProjectId(), currentProjectId)
 
         val serverProjSec = sumProjectSeconds(todayProjects, currentProjectId)
-        val projWatermark = projectSummaryWatermarks[projectKey(currentProjectId)] ?: summaryWatermark
+        val projWatermark = if (serverProjSec > 0) {
+            projectSummaryWatermarks[projectKey(currentProjectId)] ?: summaryWatermark
+        } else {
+            projectSummaryWatermarks[projectKey(currentProjectId)]
+        }
         val unsyncedForProject = unsynced.filter { sameProject(it.projectId, currentProjectId) }
 
         val projectSeconds = TodayWatermarkCalculator.computeDisplayedProjectSeconds(
@@ -257,16 +267,24 @@ class RunTimeAppService : Disposable {
     }
 
     fun onProjectOpened(project: Project) {
-        val basePath = project.basePath ?: return
-        resolveProjectForWindow(project, basePath)
+        val path = preferredPathForProject(project) ?: return
+        resolveProjectForWindow(project, path)
     }
 
     fun onUserFileActivity(project: Project, path: String?, language: String?, forceHeartbeat: Boolean = false) {
         if (path.isNullOrBlank()) return
-        if (DumbService.isDumb(project)) return
         if (FlutterProjectResolver.isIgnoredGeneratedOrBuildPath(path)) return
         val resolved = resolveProjectForWindow(project, path) ?: return
         tracker.recordActivity(resolved.projectId, language, Instant.now(), forceHeartbeat)
+    }
+
+    private fun preferredPathForProject(project: Project, fallback: String? = null): String? {
+        val selected = runCatching {
+            FileEditorManager.getInstance(project).selectedFiles.firstOrNull()?.path
+        }.getOrNull()
+        return selected?.takeIf { it.isNotBlank() }
+            ?: fallback?.takeIf { it.isNotBlank() }
+            ?: project.basePath?.takeIf { it.isNotBlank() }
     }
 
     private fun resolveProjectForWindow(project: Project, path: String): ResolvedFlutterProject? {
@@ -282,15 +300,22 @@ class RunTimeAppService : Disposable {
         )
         val prev = windowStates.put(project, next)
         if (prev?.projectId != next.projectId || prev?.label != next.label) {
+            LOG.info(
+                "RunTime project state changed for '${project.name}': label='${next.label}', " +
+                    "projectId=${next.projectId ?: "null"}, repoName=${repoName ?: "null"}, " +
+                    "gitRoot=${resolved.gitRoot ?: "null"}",
+            )
             updateAllStatusBars()
         }
         return resolved
     }
 
-    private fun reResolveOpenWindows() {
+    private fun reResolveOpenWindows(fallbackPaths: Map<Project, String?> = emptyMap()) {
         for (project in ProjectManager.getInstance().openProjects) {
             if (project.isDisposed) continue
-            val path = windowStates[project]?.lastFilePath ?: project.basePath ?: continue
+            val path = windowStates[project]?.lastFilePath
+                ?: preferredPathForProject(project, fallbackPaths[project])
+                ?: continue
             resolveProjectForWindow(project, path)
         }
     }
@@ -307,9 +332,10 @@ class RunTimeAppService : Disposable {
                 reResolveOpenWindows()
                 updateAllStatusBars()
             } catch (_: DeviceAuthException) {
+                LOG.warn("RunTime catalog refresh rejected (401/403); clearing session.")
                 handleRevokedToken()
-            } catch (_: Throwable) {
-                // Offline or transient: next periodic refresh retries.
+            } catch (err: Throwable) {
+                LOG.warn("RunTime catalog refresh failed (${err.javaClass.simpleName}): ${err.message}")
             }
         }
     }
@@ -323,7 +349,8 @@ class RunTimeAppService : Disposable {
                     api.ensureProject(active, name)
                 }
                 if (ensured != null) {
-                    val path = windowStates[project]?.lastFilePath ?: project.basePath
+                    LOG.info("RunTime resolved repo '$repoName' -> project '${ensured.name}' (${ensured.id}).")
+                    val path = windowStates[project]?.lastFilePath ?: preferredPathForProject(project)
                     if (path != null && !project.isDisposed) {
                         resolveProjectForWindow(project, path)
                     } else {
@@ -332,9 +359,10 @@ class RunTimeAppService : Disposable {
                     updateAllStatusBars()
                 }
             } catch (_: DeviceAuthException) {
+                LOG.warn("RunTime POST /projects rejected (401/403); clearing session.")
                 handleRevokedToken()
-            } catch (_: Throwable) {
-                // Coordinator applies backoff; retried on later activity.
+            } catch (err: Throwable) {
+                LOG.warn("RunTime POST /projects failed for '$repoName' (${err.javaClass.simpleName}): ${err.message}")
             }
         }
     }
@@ -402,12 +430,17 @@ class RunTimeAppService : Disposable {
                 }
             }
             if (result.error is DeviceAuthException) {
+                LOG.warn("RunTime ingest rejected (401/403); clearing session.")
                 handleRevokedToken()
+            } else if (result.error != null) {
+                val err = result.error!!
+                LOG.warn("RunTime ingest transient failure (${err.javaClass.simpleName}): ${err.message}")
             }
         } catch (_: DeviceAuthException) {
+            LOG.warn("RunTime ingest rejected (401/403); clearing session.")
             handleRevokedToken()
-        } catch (_: Throwable) {
-            // Transient network error; next tick retries with persisted queue intact.
+        } catch (err: Throwable) {
+            LOG.warn("RunTime ingest failed (${err.javaClass.simpleName}): ${err.message}")
         } finally {
             updateAllStatusBars()
         }
@@ -420,6 +453,9 @@ class RunTimeAppService : Disposable {
                 if (projects.needsCatalogRefresh()) {
                     refreshCatalogInBackground(active)
                 }
+                if (windowStates.values.any { it.projectId == null }) {
+                    reResolveOpenWindows()
+                }
                 if (forceSummary || Duration.between(lastSummaryAt, Instant.now()).seconds >= 60) {
                     val owner = active.toOwnerKey()
                     val preFetchAcked = lastAckedEventAt
@@ -429,28 +465,35 @@ class RunTimeAppService : Disposable {
                         todaySeconds = summary.codingSeconds
                         todayProjects = summary.projects ?: emptyList()
                         summaryWatermark = TodayWatermarkCalculator.resolveEffectiveWatermark(
-                            summary.lastEventAt,
-                            summary.asOf,
-                            preFetchAcked,
+                            serverLastEventAt = summary.lastEventAt,
+                            serverAsOf = summary.asOf,
+                            lastAckedBeforeFetch = preFetchAcked,
+                            serverCodingSeconds = summary.codingSeconds,
                         )
                         projectSummaryWatermarks.clear()
                         for (row in todayProjects) {
                             val k = projectKey(row.projectId)
                             val wm = TodayWatermarkCalculator.resolveEffectiveWatermark(
-                                row.lastEventAt ?: summary.lastEventAt,
-                                summary.asOf,
-                                preFetchByProj[k] ?: preFetchAcked,
+                                serverLastEventAt = row.lastEventAt ?: summary.lastEventAt,
+                                serverAsOf = summary.asOf,
+                                lastAckedBeforeFetch = preFetchByProj[k] ?: preFetchAcked,
+                                serverCodingSeconds = row.codingSeconds,
                             )
                             if (wm != null) projectSummaryWatermarks[k] = wm
                         }
                         lastSummaryAt = Instant.now()
+                        LOG.info(
+                            "RunTime today-summary: codingSeconds=${summary.codingSeconds}, " +
+                                "projects=${todayProjects.size}, watermark=${summaryWatermark ?: "null"}",
+                        )
                     }
                 }
             }
         } catch (_: DeviceAuthException) {
+            LOG.warn("RunTime today-summary rejected (401/403); clearing session.")
             handleRevokedToken()
-        } catch (_: Throwable) {
-            // Keep last known total while offline.
+        } catch (err: Throwable) {
+            LOG.warn("RunTime today-summary failed (${err.javaClass.simpleName}): ${err.message}")
         } finally {
             updateAllStatusBars()
         }
@@ -505,6 +548,7 @@ class RunTimeAppService : Disposable {
     }
 
     companion object {
+        private val LOG = Logger.getInstance(RunTimeAppService::class.java)
         const val PLUGIN_ID = "app.myruntime.androidstudio"
         const val CLIENT_VERSION = "0.1.3"
         const val WIDGET_ID = "RunTimeStatusBarWidget"
@@ -516,6 +560,17 @@ class RunTimeAppService : Disposable {
 }
 
 class RunTimeStartupActivity : ProjectActivity {
+    private fun fileBelongsToProject(project: Project, vFile: com.intellij.openapi.vfs.VirtualFile): Boolean {
+        val guessed = runCatching { ProjectLocator.getInstance().guessProjectForFile(vFile) }.getOrNull()
+        if (guessed != null) return guessed == project
+        val base = project.basePath?.replace('\\', '/')?.trimEnd('/') ?: return true
+        val filePath = vFile.path.replace('\\', '/')
+        if (filePath.equals(base, ignoreCase = true) || filePath.startsWith("$base/", ignoreCase = true)) {
+            return true
+        }
+        return ProjectManager.getInstance().openProjects.size <= 1
+    }
+
     override suspend fun execute(project: Project) {
         val service = RunTimeAppService.getInstance()
         service.promptSignInIfNeeded(project)
@@ -527,6 +582,7 @@ class RunTimeStartupActivity : ProjectActivity {
                 override fun documentChanged(event: DocumentEvent) {
                     if (CommandProcessor.getInstance().currentCommand == null) return
                     val vFile = FileDocumentManager.getInstance().getFile(event.document) ?: return
+                    if (!fileBelongsToProject(project, vFile)) return
                     service.onUserFileActivity(project, vFile.path, vFile.extension)
                 }
             },
@@ -534,6 +590,17 @@ class RunTimeStartupActivity : ProjectActivity {
         )
 
         val bus = project.messageBus.connect(project)
+        bus.subscribe(
+            FileDocumentManagerListener.TOPIC,
+            object : FileDocumentManagerListener {
+                override fun beforeDocumentSaving(document: Document) {
+                    val vFile = FileDocumentManager.getInstance().getFile(document) ?: return
+                    if (!fileBelongsToProject(project, vFile)) return
+                    service.onUserFileActivity(project, vFile.path, vFile.extension)
+                }
+            },
+        )
+
         bus.subscribe(
             FileEditorManagerListener.FILE_EDITOR_MANAGER,
             object : FileEditorManagerListener {

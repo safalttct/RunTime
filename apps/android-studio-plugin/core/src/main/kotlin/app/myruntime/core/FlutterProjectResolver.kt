@@ -29,9 +29,10 @@ class FlutterProjectResolver(
      * non-Git folders remain Unassigned unless explicitly mapped or matched by alias/catalog.
      */
     fun resolve(filePath: Path): ResolvedFlutterProject {
-        val startDir = if (Files.isRegularFile(filePath)) filePath.parent else filePath
+        val normalizedPath = filePath.toAbsolutePath().normalize()
+        val startDir = if (Files.isDirectory(normalizedPath)) normalizedPath else normalizedPath.parent
         val pubspecDir = findAncestorWith(startDir, "pubspec.yaml")
-        val gitRoot = findAncestorWith(pubspecDir ?: startDir, ".git")
+        val gitRoot = findAncestorWith(startDir, ".git") ?: pubspecDir?.let { findAncestorWith(it, ".git") }
 
         val appName = pubspecDir?.let { readPubspecName(it.resolve("pubspec.yaml")) }
         val repoName = gitRoot?.let { resolveRepoName(it) }
@@ -53,7 +54,7 @@ class FlutterProjectResolver(
             }
         }
 
-        val defaultLabel = (if (isSubAppInMonorepo) appName else repoName) ?: "Unassigned"
+        val defaultLabel = (if (isSubAppInMonorepo) appName ?: repoName else repoName) ?: "Unassigned"
 
         for (c in candidates) {
             normalizedExplicit[normalize(c)]?.let { id ->
@@ -121,6 +122,15 @@ class FlutterProjectResolver(
                     if (match != null) {
                         val gitDir = gitRoot.resolve(match.groupValues[1].trim()).normalize()
                         configPath = gitDir.resolve("config")
+                        if (!Files.isRegularFile(configPath)) {
+                            val commonDirFile = gitDir.resolve("commondir")
+                            if (Files.isRegularFile(commonDirFile)) {
+                                val rel = Files.readString(commonDirFile).trim()
+                                if (rel.isNotEmpty()) {
+                                    configPath = gitDir.resolve(rel).normalize().resolve("config")
+                                }
+                            }
+                        }
                     }
                 }
                 if (Files.isRegularFile(configPath)) {
