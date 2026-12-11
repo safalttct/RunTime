@@ -19,7 +19,9 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import { ReportPayload, ReportService } from '../../core/reports/report.service';
+import { SETUP_GUIDE_ANCHORS } from '../../core/updates/extension-catalog';
 import { ExtensionUpdateAlertService } from '../../core/updates/extension-update-alert.service';
+import type { UpdateNotice } from '../../core/updates/extension-update-policy';
 import { ActivityFeed, FeedItem } from '../../shared/widgets/activity-feed';
 import { ActivityHeatmap, HeatDay } from '../../shared/widgets/activity-heatmap';
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
@@ -199,6 +201,9 @@ export class MemberHomePage implements OnInit {
   protected readonly meetingValue = computed(() => this.valueOf(this.summary()?.meeting));
   protected readonly combinedValue = computed(() => this.valueOf(this.summary()?.combined));
 
+  protected readonly unassignedSeconds = computed(() => this.summary()?.unassigned ?? 0);
+  protected readonly unassignedValue = computed(() => formatDuration(this.unassignedSeconds()));
+
   protected readonly unassignedHint = computed(() => {
     const unassigned = this.summary()?.unassigned;
     return unassigned === undefined ? 'Unassigned time: —' : `Unassigned time: ${formatDuration(unassigned)}`;
@@ -214,6 +219,7 @@ export class MemberHomePage implements OnInit {
     const rows = this.projectRows();
     const total = rows.reduce((sum, row) => sum + row.combined, 0);
     return rows.map((row) => ({
+      id: row.key,
       label: row.label,
       share: share(row.combined, total),
       detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,
@@ -406,6 +412,11 @@ export class MemberHomePage implements OnInit {
     this.projects.set(projects);
     this.error.set(heat.error ?? recent.error ?? languages.error ?? this.error());
     this.supplementaryBusy.set(false);
+    void this.extensionUpdates.refresh();
+  }
+
+  protected guideAnchor(notice: UpdateNotice): string {
+    return SETUP_GUIDE_ANCHORS[notice.target];
   }
 
   private valueOf(seconds: number | undefined): string {

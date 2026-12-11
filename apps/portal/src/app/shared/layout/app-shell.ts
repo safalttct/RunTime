@@ -9,6 +9,7 @@ import { AppSidebar, NavItem } from './app-sidebar';
 import { BackgroundEffects } from './background-effects';
 import { MobileNavigation } from './mobile-navigation';
 import { UserMenu } from './user-menu';
+import { RouteEnter } from '../ui/route-enter';
 
 /** Authenticated application frame: floating glass sidebar on large screens, glass top bar and drawer below. */
 @Component({
@@ -26,6 +27,7 @@ import { UserMenu } from './user-menu';
     ThemeToggle,
     UserMenu,
     LucideMenu,
+    RouteEnter,
   ],
   template: `
     <app-background-effects />
@@ -40,7 +42,7 @@ import { UserMenu } from './user-menu';
       <div
         class="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-6 px-3 pb-10 pt-3 sm:px-5 lg:px-6 lg:pt-6 2xl:px-8"
       >
-        <aside class="sticky top-6 hidden h-[calc(100dvh-3rem)] w-64 shrink-0 self-start lg:block xl:w-72">
+        <aside class="sidebar-enter sticky top-6 hidden h-[calc(100dvh-3rem)] w-64 shrink-0 self-start lg:block xl:w-72">
           <app-sidebar [items]="nav()" />
         </aside>
 
@@ -70,7 +72,7 @@ import { UserMenu } from './user-menu';
             </div>
           </header>
 
-          <main id="main-content" tabindex="-1" class="min-w-0 flex-1 outline-none">
+          <main id="main-content" tabindex="-1" appRouteEnter class="min-w-0 flex-1 outline-none">
             <router-outlet />
           </main>
         </div>

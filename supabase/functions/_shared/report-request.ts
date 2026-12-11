@@ -5,6 +5,7 @@ import {
   rangeBounds,
   type AdjRow,
   type EventRow,
+  type ManualRow,
   type ReportPayload,
 } from './report-engine.ts';
 import { jsonResponse } from './http.ts';
@@ -103,6 +104,20 @@ export async function loadReportPayload(
     .select('owner_user_id, from_project_id, to_project_id, starts_at, ends_at')
     .eq('team_id', membership.team_id);
 
+  let manualQuery = admin
+    .from('manual_work_entries')
+    .select('id, owner_user_id, project_id, starts_at, ends_at, note')
+    .eq('team_id', membership.team_id)
+    .lt('starts_at', fetchTo.toISOString())
+    .gt('ends_at', fetchFrom.toISOString());
+
+  if (ownerFilter) {
+    manualQuery = manualQuery.eq('owner_user_id', ownerFilter);
+  }
+
+  // Backward-compatible: ignore missing-table errors until the additive migration is applied.
+  const { data: manualEntries } = await manualQuery;
+
   const { data: projects } = await admin
     .from('projects')
     .select('id, name')
@@ -125,6 +140,7 @@ export async function loadReportPayload(
     displayName,
     from,
     to,
+    (manualEntries ?? []) as ManualRow[],
   );
 
   return { payload };

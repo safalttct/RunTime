@@ -100,14 +100,25 @@
       </div>
     </app-section-card>
   } @else if (report(); as data) {
-    <section aria-label="Team totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <section aria-label="Team totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
       <app-metric-card label="Team coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time, all members">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Team meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time, all members">
         <svg icon lucideVideo [size]="20"></svg>
       </app-metric-card>
-      <app-metric-card label="Combined" [value]="formatDuration(data.combinedSeconds)" hint="Overlap removed">
+      <app-metric-card label="Team manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
+        <svg icon lucideTimer [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card
+        label="Combined (net)"
+        [value]="formatDuration(data.combinedSeconds)"
+        [hint]="
+          data.codingSeconds + data.meetingSeconds + (data.manualSeconds ?? 0) > data.combinedSeconds
+            ? 'Overlap removed · Gross ' + formatDuration(data.codingSeconds + data.meetingSeconds + (data.manualSeconds ?? 0))
+            : 'Overlap removed'
+        "
+      >
         <svg icon lucideLayers [size]="20"></svg>
       </app-metric-card>
       <app-metric-card
@@ -121,11 +132,27 @@
 
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
       <app-section-card title="Contributors" description="Combined time per member.">
-        <app-share-list [rows]="contributorShares()" emptyText="No contributor totals yet." />
+        @if (contributorShares().length > 0) {
+          <span actions class="font-mono text-xs tabular-nums text-muted">{{ contributorShares().length }}</span>
+        }
+        <app-share-list
+          [rows]="contributorShares()"
+          [previewCount]="6"
+          [searchable]="true"
+          emptyText="No contributor totals yet."
+        />
       </app-section-card>
 
       <app-section-card title="By project" description="Combined time per project.">
-        <app-share-list [rows]="projectShares()" emptyText="No project breakdown for this range." />
+        @if (projectShares().length > 0) {
+          <span actions class="font-mono text-xs tabular-nums text-muted">{{ projectShares().length }}</span>
+        }
+        <app-share-list
+          [rows]="projectShares()"
+          [previewCount]="6"
+          [searchable]="true"
+          emptyText="No project breakdown for this range."
+        />
       </app-section-card>
     </div>
 
@@ -162,6 +189,119 @@
         </div>
         <button appButton type="submit" [disabled]="busy() || assigning()" class="w-full">Assign time</button>
       </form>
+    </app-section-card>
+
+    <app-section-card
+      title="Project effort trends (per member project)"
+      description="Inspect one member's project individually by project ID. Different owners' projects are never combined by display name."
+    >
+      <div class="mb-4 grid gap-3 sm:grid-cols-2">
+        <div class="flex flex-col gap-1.5">
+          <label for="adminTrendMember" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">Member</label>
+          <select
+            id="adminTrendMember"
+            appField
+            [ngModel]="trendMemberId()"
+            (ngModelChange)="onTrendMemberChange($event)"
+          >
+            <option value="">Select member…</option>
+            @for (member of members(); track member.userId) {
+              <option [value]="member.userId">{{ member.displayName || 'Unnamed member' }}</option>
+            }
+          </select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="adminTrendProject" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">Member project</label>
+          <select
+            id="adminTrendProject"
+            appField
+            [(ngModel)]="trendProjectId"
+            (ngModelChange)="loadAdminProjectTrend()"
+            [disabled]="!trendMemberId()"
+          >
+            <option value="">Select project…</option>
+            @for (project of trendMemberProjects(); track project.id) {
+              <option [value]="project.id">{{ project.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      @if (trendBusy()) {
+        <app-skeleton-share-list label="Loading member project trend" />
+      } @else if (trendWeeks().length === 0) {
+        <p class="py-3 text-sm text-muted">Choose a member and one of their projects to view the 12-week effort trend.</p>
+      } @else {
+        <div class="mb-5 flex flex-col gap-2">
+          @for (wk of trendWeeks(); track wk.weekStart) {
+            <div class="grid grid-cols-[10rem_1fr_5rem] items-center gap-3 text-xs">
+              <span class="truncate text-muted">
+                {{ wk.label }}
+                @if (wk.partial) {
+                  <span class="ms-1 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent-text">Partial</span>
+                }
+                @if (wk.unavailable) {
+                  <span class="ms-1 rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] text-muted">Unavailable</span>
+                }
+              </span>
+              <div class="h-3 overflow-hidden rounded-full bg-foreground/[0.06]">
+                @if (!wk.unavailable) {
+                  <div
+                    class="h-full rounded-full bg-accent transition-all"
+                    [style.width.%]="(wk.combinedSeconds / trendMaxSeconds()) * 100"
+                  ></div>
+                }
+              </div>
+              <span class="text-end font-mono tabular-nums text-foreground">
+                {{ wk.unavailable ? '—' : formatDuration(wk.combinedSeconds) }}
+              </span>
+            </div>
+          }
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[38rem] border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                <th scope="col" class="py-2.5 pe-4 font-medium">Week (Mon–Sun IST)</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Coding</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Meetings</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Manual</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Combined</th>
+                <th scope="col" class="py-2.5 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (wk of trendWeeks(); track wk.weekStart) {
+                <tr class="border-b border-glass-line/60 last:border-0">
+                  <td class="py-2.5 pe-4 font-mono text-xs text-foreground">{{ wk.label }}</td>
+                  <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.codingSeconds) }}
+                  </td>
+                  <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.meetingSeconds) }}
+                  </td>
+                  <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.manualSeconds) }}
+                  </td>
+                  <td class="py-2.5 pe-4 text-end font-mono font-medium tabular-nums text-foreground">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.combinedSeconds) }}
+                  </td>
+                  <td class="py-2.5 text-xs text-muted">
+                    @if (wk.unavailable) {
+                      Outside retained history (6 months)
+                    } @else if (wk.partial) {
+                      Partial (current week)
+                    } @else {
+                      Complete
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     </app-section-card>
   }
 </div>

@@ -6,7 +6,12 @@ import {
   ActivityAnalyticsService,
   MeetCallRow,
 } from '../../core/analytics/activity-analytics.service';
-import { formatPercent, share } from '../../core/analytics/dashboard-math';
+import { formatPercent, share, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import {
+  type ProjectEffortWeek,
+  buildProjectEffortTrend,
+} from '../../core/reports/manual-overlap';
+import { recentIstWeeks } from '../../core/reports/weekly-summary';
 import {
   ProjectRow,
   TeamDataService,
@@ -73,6 +78,7 @@ export class AdminReportsPage implements OnInit {
     return data.projects.map((row) => {
       const fraction = share(row.combinedSeconds, data.combinedSeconds);
       return {
+        id: row.projectId ?? 'unassigned',
         label: row.projectName,
         share: fraction,
         detail: `${formatDuration(row.combinedSeconds)} · ${formatPercent(fraction)}`,
@@ -88,6 +94,7 @@ export class AdminReportsPage implements OnInit {
     return (data.contributors ?? []).map((row) => {
       const fraction = share(row.combinedSeconds, data.combinedSeconds);
       return {
+        id: row.userId,
         label: row.displayName,
         share: fraction,
         detail: `${formatDuration(row.combinedSeconds)} · ${formatPercent(fraction)}`,
@@ -121,6 +128,55 @@ export class AdminReportsPage implements OnInit {
   protected assignProjectId = '';
   protected assignFrom = '';
   protected assignTo = '';
+
+  // Feature 5: Admin Project Effort Trends (owner-scoped by member + project ID, never merged by name)
+  protected readonly todayYmd = ymdInReportZone(new Date());
+  protected trendMemberId = signal('');
+  protected trendProjectId = '';
+  protected readonly trendBusy = signal(false);
+  protected readonly trendWeeks = signal<ProjectEffortWeek[]>([]);
+  protected readonly trendMemberProjects = computed(() => {
+    const memberId = this.trendMemberId();
+    if (!memberId) return [];
+    return this.projects().filter((p) => p.ownerUserId === memberId);
+  });
+  protected readonly trendMaxSeconds = computed(() =>
+    Math.max(1, ...this.trendWeeks().map((w) => w.combinedSeconds)),
+  );
+
+  protected onTrendMemberChange(memberId: string): void {
+    this.trendMemberId.set(memberId);
+    this.trendProjectId = '';
+    this.trendWeeks.set([]);
+  }
+
+  protected async loadAdminProjectTrend(): Promise<void> {
+    const memberId = this.trendMemberId();
+    if (!memberId || !this.trendProjectId) {
+      this.trendWeeks.set([]);
+      return;
+    }
+    this.trendBusy.set(true);
+    const weeks = recentIstWeeks(this.todayYmd, 12);
+    const oldest = weeks[weeks.length - 1];
+    const newest = weeks[0];
+    const res = await this.reports.fetchReport({
+      range: 'custom',
+      year: newest.year,
+      from: oldest.fromIso,
+      to: newest.toIso,
+      source: 'all',
+      scope: 'team',
+      memberUserId: memberId,
+      projectId: this.trendProjectId,
+    });
+    if (res.error) {
+      this.error.set(res.error);
+    } else {
+      this.trendWeeks.set(buildProjectEffortTrend(res.data?.timeline ?? [], this.todayYmd, 12, 6));
+    }
+    this.trendBusy.set(false);
+  }
 
   protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
     this.dateSelection.set(selection);

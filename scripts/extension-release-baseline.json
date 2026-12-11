@@ -1,0 +1,158 @@
+﻿{
+    "capturedAt":  "2026-12-10T16:43+05:30",
+    "branch":  "development",
+    "headCommit":  "0034ab5",
+    "portalVersion":  "0.1.28",
+    "activeVersions":  {
+                           "chrome":  "0.1.19",
+                           "editor":  "0.1.19",
+                           "visualStudio":  "0.1.5",
+                           "androidStudio":  "0.1.3"
+                       },
+    "artifacts":  [
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-android-studio-0.1.2.zip",
+                          "bytes":  1953179,
+                          "sha256":  "9DB91D8F72E29952D9807D03D25324A5FA5A86B50EF4EDE1F2CA0806386FBC61",
+                          "commit":  "d7274fa"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-android-studio-0.1.3.zip",
+                          "bytes":  1984345,
+                          "sha256":  "AEF563ABAA5FB27ADBD51DF44BD2E13DC5015188C7E566A478EE48135E2E9E3E",
+                          "commit":  "40b6c1d"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.0.zip",
+                          "bytes":  29567,
+                          "sha256":  "F1952B388EBC516732F3CAC4C02A999AFCBAA596ECA7C7F2A65C1B5D8126E2E1",
+                          "commit":  "7c3919c"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.12.zip",
+                          "bytes":  39410,
+                          "sha256":  "AC28A32CFCD54EC72773846D2E8CC0264677402BB59C21FD042DCC807DD9A4FB",
+                          "commit":  "7740b21"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.13.zip",
+                          "bytes":  40870,
+                          "sha256":  "0D11D08745979AB48EC10C3164B02DD3441C33CFCBFAFA950E900D1D2EF12C6E",
+                          "commit":  "385dc4d"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.14.zip",
+                          "bytes":  41680,
+                          "sha256":  "C38428798DBC9C52927E03F083755C7E6E12C07E75DCF6655188A51B59508FEC",
+                          "commit":  "3b92e48"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.15.zip",
+                          "bytes":  41680,
+                          "sha256":  "7599955FD1E45C8270525B9EEEF6B5F33DD305B3DD4C7542B9A38D81A9FAF6DC",
+                          "commit":  "42b9f90"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.16.zip",
+                          "bytes":  48316,
+                          "sha256":  "587D22513906D3F2C3F2C3ACA1F4BE3927590AF9E0D97E0A362147A04B82C7E9",
+                          "commit":  "59eb2fa"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.17.zip",
+                          "bytes":  47137,
+                          "sha256":  "7A842842E0F8BED0107848DF655A727AE9D4303B5BBE9168DC08AC48B71D119C",
+                          "commit":  "03e06c0"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.18.zip",
+                          "bytes":  48366,
+                          "sha256":  "1F176B3E3D751FBEFFF6461830E7C27327B025E0FC84A815FD0DDDE546D7F796",
+                          "commit":  "6f9a2c0"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-chrome-extension-0.1.19.zip",
+                          "bytes":  48428,
+                          "sha256":  "F05671AE7993B5B87AE13E0E3E3D2BB9961D8AB41EAA9059D5D6FF92DBEC496A",
+                          "commit":  "959cc48"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.10.vsix",
+                          "bytes":  19775,
+                          "sha256":  "054D63B5733E6DB4EF2D94559037C8AD01DB43A4DAC52A6B93BF926B22909B4A",
+                          "commit":  "34189db"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.11.vsix",
+                          "bytes":  19774,
+                          "sha256":  "0539ECAE62614A8BBD30F61A19645E76D0EFF8380054831A0F87A2BB202D474C",
+                          "commit":  "7df43d1"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.12.vsix",
+                          "bytes":  19775,
+                          "sha256":  "5E121624D7B6C1AC388314C1045FD1410E44816E4D247D8D18265B7B9B931B4E",
+                          "commit":  "7740b21"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.13.vsix",
+                          "bytes":  21244,
+                          "sha256":  "E6F5D466B9057708A13CBCBAC7874874450CABC85C105674A161B96C8663DD0E",
+                          "commit":  "385dc4d"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.14.vsix",
+                          "bytes":  21244,
+                          "sha256":  "3B397FAA9FB83C8E1CACBC7562B731F112E751F3A03F594790675F1A5B8D81CF",
+                          "commit":  "a7f81b1"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.15.vsix",
+                          "bytes":  21244,
+                          "sha256":  "82ED10115163991848658CBC55C996AACC2747DDDE1130BE3125644DA297C7C4",
+                          "commit":  "42b9f90"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.16.vsix",
+                          "bytes":  22660,
+                          "sha256":  "03E88C81D3122DC0E11FBC65D007CAA85898DE0D61517D285605D0818A38629C",
+                          "commit":  "59eb2fa"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.17.vsix",
+                          "bytes":  22660,
+                          "sha256":  "E811098BB1EFE8233FEB39AFE95F05726684B6A68C7298BBAFE4F21C15B30C6B",
+                          "commit":  "99a4237"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.18.vsix",
+                          "bytes":  23116,
+                          "sha256":  "66857C035E595C6A51262B3DB2D31FDE874E4A800B702F80EC8771C5EFD64D80",
+                          "commit":  "6f9a2c0"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.19.vsix",
+                          "bytes":  23118,
+                          "sha256":  "E4F661FCCE344E54BE26ED4540E92D06E6BAFD7C5CF625BFF04E8016AD469DC1",
+                          "commit":  "959cc48"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-editor-0.1.9.vsix",
+                          "bytes":  18862,
+                          "sha256":  "5B9DE603CBB06A7C3B94C2F3FED98C549A9766025292C47A96781D059A7E403C",
+                          "commit":  "7c3919c"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-visual-studio-0.1.4.vsix",
+                          "bytes":  307556,
+                          "sha256":  "1E4152588311208A2D5F9B327B3300D0E87232E36B18032C80D37A950263DC15",
+                          "commit":  "d7274fa"
+                      },
+                      {
+                          "path":  "apps/portal/public/downloads/runtime-visual-studio-0.1.5.vsix",
+                          "bytes":  319653,
+                          "sha256":  "FEA1659AD2DCC7E17B3AF759D3C73C9EA337534FA6AFE32C7246BDB88B41FA4A",
+                          "commit":  "e0b32ab"
+                      }
+                  ]
+}

@@ -2,8 +2,104 @@
   <app-page-header
     eyebrow="Connect"
     title="Devices"
-    description="Pair your editor and Google Meet extensions with this account. Codes expire quickly and work only once."
-  />
+    description="Pair your editor, Visual Studio, Android Studio, and Google Meet extensions with this account. Codes expire quickly and work only once."
+  >
+    <button appButton variant="secondary" type="button" (click)="runSetupCheck()" [disabled]="checkingSetup()">
+      @if (checkingSetup()) {
+        Checking…
+      } @else {
+        Check my setup
+      }
+    </button>
+  </app-page-header>
+
+  @if (showSetupCheck()) {
+    <app-section-card
+      title="Plugin connection check"
+      [description]="
+        checkedAt()
+          ? 'Derived from backend device and activity records. Last checked ' + (checkedAt() | date: 'shortTime') + '.'
+          : 'Derived from backend device and activity records.'
+      "
+    >
+      @if (connectionChecks().length === 0) {
+        <p class="text-sm text-muted">
+          No active installations found. Generate a pairing code below or sign in from an extension.
+        </p>
+      } @else {
+        <ul class="flex flex-col gap-3">
+          @for (check of connectionChecks(); track check.deviceId) {
+            <li class="flex flex-col gap-2 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-medium text-foreground">{{ check.label }}</h3>
+                  <span class="rounded-full border border-glass-line px-2.5 py-0.5 text-xs text-muted">
+                    {{ check.pluginName }}
+                  </span>
+                  <span class="rounded-full border border-glass-line px-2.5 py-0.5 font-mono text-xs text-muted">
+                    {{ check.reportedVersion ? 'v' + check.reportedVersion : 'Version unknown' }}
+                  </span>
+                </div>
+                <span
+                  class="rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                  [class]="
+                    check.state === 'tracking'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                      : check.state === 'unassigned' || check.state === 'stale'
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                        : 'border-accent/40 bg-accent/10 text-accent-text'
+                  "
+                >
+                  {{ check.statusHeadline }}
+                </span>
+              </div>
+
+              <dl class="grid gap-2 text-xs text-muted sm:grid-cols-3">
+                <div>
+                  <dt class="uppercase tracking-[0.08em]">Last contact</dt>
+                  <dd class="mt-0.5 font-mono text-foreground">
+                    {{ check.lastContactAt | date: 'medium' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="uppercase tracking-[0.08em]">Last accepted activity</dt>
+                  <dd class="mt-0.5 font-mono text-foreground">
+                    @if (check.lastAcceptedActivityAt; as lastAct) {
+                      {{ lastAct | date: 'medium' }}
+                    } @else {
+                      None yet
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt class="uppercase tracking-[0.08em]">Last detected project</dt>
+                  <dd class="mt-0.5 text-foreground">
+                    {{ check.lastDetectedProject ?? 'Unassigned / none' }}
+                  </dd>
+                </div>
+              </dl>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-glass-line/70 pt-2 text-xs">
+                <span class="text-foreground">
+                  Next step: {{ check.nextAction }}
+                </span>
+                @if (check.nextActionRoute; as targetRoute) {
+                  <a
+                    class="font-medium text-accent-text underline-offset-4 hover:underline"
+                    [routerLink]="targetRoute"
+                    [fragment]="check.nextActionFragment ?? undefined"
+                  >
+                    Open guide / review
+                  </a>
+                }
+              </div>
+              <p class="text-[11px] text-muted">{{ check.queueNote }}</p>
+            </li>
+          }
+        </ul>
+      }
+    </app-section-card>
+  }
 
   @if (error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
@@ -57,7 +153,7 @@
     </div>
 
     <div class="min-w-0 lg:col-span-7">
-      <app-section-card title="Your devices" [description]="devicesList.items().length + ' loaded'">
+      <app-section-card title="Your devices" [description]="activeViews().length + ' active'">
         @if (devicesList.loading() && devicesList.items().length === 0) {
           <div class="flex flex-col gap-3" role="status" aria-live="polite">
             <span class="sr-only">Loading your devices</span>
@@ -80,47 +176,77 @@
             description="Generate a code and enter it in an extension to link that device to your account."
           />
         } @else {
+          @if (activeViews().length === 0) {
+            <p class="mb-3 text-sm text-muted">No active devices. Generate a code to pair one.</p>
+          }
           <ul class="flex flex-col gap-3">
-            @for (device of devicesList.items(); track device.id) {
-              <li
-                class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div class="min-w-0">
+            @for (view of activeViews(); track view.device.id) {
+              <li class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-start sm:justify-between">
+                <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="truncate text-sm font-medium text-foreground">{{ device.label || device.source }}</h3>
-                    <span
-                      class="inline-flex items-center rounded-full border border-glass-line px-2.5 py-0.5 text-xs font-medium text-muted"
-                    >
-                      {{ device.source === 'meet' ? 'Google Meet' : 'Editor' }}
+                    <h3 class="truncate text-sm font-medium text-foreground">{{ view.device.label || view.device.source }}</h3>
+                    <span class="inline-flex items-center rounded-full border border-glass-line px-2.5 py-0.5 text-xs font-medium text-muted">
+                      {{ view.targetLabel }}
                     </span>
-                    @if (device.revokedAt) {
-                      <span
-                        class="inline-flex items-center rounded-full border border-danger/40 px-2.5 py-0.5 text-xs font-medium text-danger"
-                      >
-                        Revoked
-                      </span>
-                    }
                   </div>
                   <p class="mt-1 text-xs text-muted">
-                    Paired <time [attr.datetime]="device.createdAt">{{ device.createdAt | date: 'medium' }}</time>
+                    Paired <time [attr.datetime]="view.device.createdAt">{{ view.device.createdAt | date: 'medium' }}</time>
+                    · {{ lastSynced(view.device.lastActivityAt) }}
+                  </p>
+                  <p class="mt-1 text-xs text-muted">{{ installedText(view.status) }}</p>
+                  <p class="mt-1 text-xs">
+                    @switch (view.status.state) {
+                      @case ('update-available') {
+                        <span class="text-accent-text">
+                          {{ statusText(view.status) }} ·
+                          <a class="font-medium underline-offset-4 hover:underline" routerLink="/app/setup" [fragment]="view.guideAnchor">
+                            View update steps
+                          </a>
+                        </span>
+                      }
+                      @case ('unknown') {
+                        <span class="text-muted">
+                          {{ statusText(view.status) }}. Check the installed version in your editor's extension list.
+                        </span>
+                      }
+                      @default {
+                        <span class="text-muted">{{ statusText(view.status) }}</span>
+                      }
+                    }
                   </p>
                 </div>
-                @if (!device.revokedAt) {
-                  <button
-                    appButton
-                    variant="danger"
-                    type="button"
-                    (click)="revoke(device.id)"
-                    [disabled]="revokingId() === device.id"
-                    class="w-full sm:w-auto"
-                    [attr.aria-label]="'Revoke ' + (device.label || device.source)"
-                  >
-                    Revoke
-                  </button>
-                }
+                <button
+                  appButton
+                  variant="danger"
+                  type="button"
+                  (click)="revoke(view.device.id)"
+                  [disabled]="revokingId() === view.device.id"
+                  class="w-full sm:w-auto"
+                  [attr.aria-label]="'Revoke ' + (view.device.label || view.device.source)"
+                >
+                  Revoke
+                </button>
               </li>
             }
           </ul>
+
+          @if (revokedViews().length > 0) {
+            <details class="mt-4 rounded-2xl border border-glass-line px-4 py-3">
+              <summary class="cursor-pointer text-sm font-medium text-muted">
+                Revoked devices ({{ revokedViews().length }})
+              </summary>
+              <ul class="mt-3 flex flex-col gap-2">
+                @for (view of revokedViews(); track view.device.id) {
+                  <li class="flex flex-wrap items-center gap-2 text-sm text-muted">
+                    <span class="text-foreground">{{ view.device.label || view.device.source }}</span>
+                    <span>{{ view.targetLabel }}</span>
+                    <span class="text-xs">Revoked</span>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
+
           <app-load-more
             [hasMore]="devicesList.hasMore()"
             [loading]="devicesList.loading()"

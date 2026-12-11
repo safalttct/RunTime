@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en-IN" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <title>RunTime — Automatic Time Tracking for Developers</title>
@@ -9,23 +9,27 @@
     <meta name="theme-color" id="theme-color" content="#111111" />
     <meta
       name="description"
-      content="RunTime automatically tracks coding time in VS Code, Cursor, and Antigravity and meeting time in Google Meet by project, with team analytics and reports."
+      content="RunTime tracks coding time in VS Code, Cursor, Antigravity, Visual Studio, and Android Studio, and Google Meet time in Chrome, by project. Reports use Asia/Kolkata (India)."
     />
     <meta
       name="keywords"
-      content="RunTime, developer time tracking, automatic time tracker, coding time tracker, VS Code extension, Cursor extension, Antigravity extension, Google Meet time tracker, engineering productivity, project time tracking, team analytics"
+      content="RunTime, developer time tracking, automatic time tracker, coding time tracker, VS Code extension, Cursor extension, Antigravity extension, Visual Studio extension, Android Studio plugin, Google Meet time tracker, engineering productivity, project time tracking, team analytics, India, Asia/Kolkata"
     />
-    <meta name="author" content="RunTime" />
+    <meta name="author" content="Safal Naushad" />
     <meta name="robots" content="index, follow" />
+    <meta name="language" content="en-IN" />
+    <meta name="geo.region" content="IN" />
+    <meta name="geo.placename" content="India" />
     <link rel="canonical" href="https://myruntime.vercel.app/" />
 
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_IN" />
     <meta property="og:site_name" content="RunTime" />
     <meta property="og:url" content="https://myruntime.vercel.app/" />
     <meta property="og:title" content="RunTime — Automatic Time Tracking for Developers" />
     <meta
       property="og:description"
-      content="Know how you code, where you spend time, and improve your focus, automatically."
+      content="Know how you code, where you spend time, and improve your focus, automatically. Reports use Asia/Kolkata."
     />
     <meta property="og:image" content="https://myruntime.vercel.app/brand/social/og-dark.png" />
     <meta property="og:image:alt" content="RunTime — Automatic time tracking for developers" />
@@ -33,10 +37,49 @@
     <meta name="twitter:title" content="RunTime — Automatic Time Tracking for Developers" />
     <meta
       name="twitter:description"
-      content="Know how you code, where you spend time, and improve your focus, automatically."
+      content="Know how you code, where you spend time, and improve your focus, automatically. Reports use Asia/Kolkata."
     />
     <meta name="twitter:image" content="https://myruntime.vercel.app/brand/social/og-dark.png" />
     <meta name="twitter:image:alt" content="RunTime — Automatic time tracking for developers" />
+
+    <script type="application/ld+json" id="runtime-jsonld">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "RunTime",
+            "url": "https://myruntime.vercel.app/",
+            "inLanguage": "en-IN",
+            "description": "Automatic coding and Google Meet time tracking for developers, with reports in Asia/Kolkata."
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://myruntime.vercel.app/#organization",
+            "name": "RunTime",
+            "url": "https://myruntime.vercel.app/",
+            "logo": "https://myruntime.vercel.app/brand/icons/app-dark-512.png",
+            "areaServed": { "@type": "Country", "name": "India" },
+            "address": { "@type": "PostalAddress", "addressCountry": "IN" },
+            "founder": {
+              "@type": "Person",
+              "name": "Safal Naushad",
+              "url": "https://github.com/SafalNaushad"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "RunTime",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web, Chrome, Windows, VS Code, Cursor, Visual Studio, Android Studio",
+            "url": "https://myruntime.vercel.app/",
+            "image": "https://myruntime.vercel.app/brand/social/og-dark.png",
+            "inLanguage": "en-IN",
+            "description": "Tracks coding time and Google Meet time by project. Reports use Asia/Kolkata (India)."
+          }
+        ]
+      }
+    </script>
 
     <link rel="icon" href="brand/web/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="brand/web/favicon.ico" sizes="any" />

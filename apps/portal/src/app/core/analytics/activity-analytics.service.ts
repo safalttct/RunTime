@@ -159,6 +159,51 @@ export class ActivityAnalyticsService {
     };
   }
 
+  /** Activity events for a custom ISO timestamp range, ordered oldest-first. */
+  async rangeEvents(options: {
+    fromIso: string;
+    toIso: string;
+    ownerUserId?: string;
+    limit?: number;
+  }): Promise<AnalyticsResult<ActivityEvent[]>> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { data: [], error: 'Not signed in.' };
+    }
+
+    let query = client
+      .from('activity_events')
+      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
+      .gte('occurred_at', options.fromIso)
+      .lte('occurred_at', options.toIso)
+      .order('occurred_at', { ascending: true })
+      .limit(options.limit ?? 5000);
+
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: [], error: error.message };
+    }
+
+    const rows = (data ?? []) as ActivityRecord[];
+    return {
+      data: rows.map((row) => ({
+        key: `${row.device_id}:${row.id}`,
+        ownerUserId: row.owner_user_id,
+        source: row.source,
+        type: row.type,
+        occurredAt: row.occurred_at,
+        language: row.language,
+        projectId: row.project_id,
+        sessionId: row.session_id,
+      })),
+      error: null,
+    };
+  }
+
   /**
    * Meet calls derived from tracked session_id rows (join → leave/checkpoint).
    * Uses existing activity_events only — no extra tables.

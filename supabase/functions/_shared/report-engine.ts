@@ -1,6 +1,8 @@
 export const REPORT_TIME_ZONE = 'Asia/Kolkata';
 /** Align with WakaTime default keystroke timeout and editor IDLE_MS (15 minutes). */
 export const CODING_GAP_SECONDS = 15 * 60;
+/** WakaTime-style tail credit for the final heartbeat before idle or session end (2 minutes). */
+export const TAIL_CREDIT_SECONDS = 2 * 60;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -83,23 +85,37 @@ export type AdjRow = {
   ends_at: string;
 };
 
+export type ManualRow = {
+  id: string;
+  owner_user_id: string;
+  project_id: string;
+  starts_at: string;
+  ends_at: string;
+  note?: string | null;
+};
+
 type TimedInterval = {
   startMs: number;
   endMs: number;
   ownerId: string;
   projectId: string | null;
-  kind: 'coding' | 'meeting';
+  kind: 'coding' | 'meeting' | 'manual';
 };
 
 export type ReportPayload = {
   codingSeconds: number;
   meetingSeconds: number;
+  manualSeconds: number;
+  /** Gross WakaTime-style total: codingSeconds + meetingSeconds + manualSeconds (overlaps counted). */
+  trackedSeconds: number;
+  /** Net total with coding/meeting/manual overlap removed. */
   combinedSeconds: number;
   projects: {
     projectId: string | null;
     projectName: string;
     codingSeconds: number;
     meetingSeconds: number;
+    manualSeconds: number;
     combinedSeconds: number;
   }[];
   timeline: {
@@ -108,6 +124,7 @@ export type ReportPayload = {
     projectName: string;
     codingSeconds: number;
     meetingSeconds: number;
+    manualSeconds: number;
     combinedSeconds: number;
   }[];
   contributors: {
@@ -115,6 +132,7 @@ export type ReportPayload = {
     displayName: string;
     codingSeconds: number;
     meetingSeconds: number;
+    manualSeconds: number;
     combinedSeconds: number;
   }[];
   unassignedSeconds: number;
@@ -176,12 +194,20 @@ function buildEditorIntervals(
     for (let i = 0; i < list.length; i++) {
       const cur = list[i];
       if (cur.type === 'context_stop') continue;
-      const next = list[i + 1];
-      if (!next) continue;
       const startMs = new Date(cur.occurred_at).getTime();
-      const endMs = new Date(next.occurred_at).getTime();
-      const seconds = (endMs - startMs) / 1000;
-      if (seconds <= 0 || seconds > CODING_GAP_SECONDS) continue;
+      const next = list[i + 1];
+      let endMs: number;
+      if (next) {
+        const nextMs = new Date(next.occurred_at).getTime();
+        const seconds = (nextMs - startMs) / 1000;
+        if (seconds <= 0) continue;
+        // Within 15-min idle timeout: credit full gap (WakaTime rule).
+        // Beyond 15-min break: credit 2-min tail for the final heartbeat before the break.
+        endMs = seconds <= CODING_GAP_SECONDS ? nextMs : startMs + TAIL_CREDIT_SECONDS * 1000;
+      } else {
+        // Final heartbeat of the session: credit 2-min tail (WakaTime default).
+        endMs = startMs + TAIL_CREDIT_SECONDS * 1000;
+      }
       const projectId = applyAdjustments(cur.project_id, new Date(startMs), cur.owner_user_id, adjustments);
       if (projectFilter && projectId !== projectFilter) continue;
       pushInterval(intervals, {
@@ -245,6 +271,27 @@ function buildMeetIntervals(
   return intervals;
 }
 
+function buildManualIntervals(
+  entries: ManualRow[],
+  projectFilter?: string,
+): TimedInterval[] {
+  const intervals: TimedInterval[] = [];
+  for (const entry of entries) {
+    if (projectFilter && entry.project_id !== projectFilter) continue;
+    const startMs = new Date(entry.starts_at).getTime();
+    const endMs = new Date(entry.ends_at).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+    pushInterval(intervals, {
+      startMs,
+      endMs,
+      ownerId: entry.owner_user_id,
+      projectId: entry.project_id,
+      kind: 'manual',
+    });
+  }
+  return intervals;
+}
+
 function mergeOverlapping(intervals: TimedInterval[]): TimedInterval[] {
   if (intervals.length === 0) return [];
   const groups = new Map<string, TimedInterval[]>();
@@ -277,7 +324,10 @@ function mergeOverlapping(intervals: TimedInterval[]): TimedInterval[] {
  * developer using two IDEs during the same interval is never double-counted.
  * When two projects overlap, the most recently started interval wins that slice.
  */
-function resolveCodingOverlapsPerOwner(intervals: TimedInterval[]): TimedInterval[] {
+function resolveCodingOverlapsPerOwner(
+  intervals: TimedInterval[],
+  kind: 'coding' | 'manual' = 'coding',
+): TimedInterval[] {
   if (intervals.length === 0) return [];
   const byOwner = new Map<string, TimedInterval[]>();
   for (const iv of intervals) {
@@ -327,7 +377,7 @@ function resolveCodingOverlapsPerOwner(intervals: TimedInterval[]): TimedInterva
           endMs: segEnd,
           ownerId,
           projectId: winner.projectId,
-          kind: 'coding',
+          kind,
         };
       }
     }
@@ -370,17 +420,17 @@ function durationMs(iv: { startMs: number; endMs: number }): number {
   return Math.max(0, iv.endMs - iv.startMs);
 }
 
-function subtractMeetingOverlap(coding: TimedInterval[], meetings: TimedInterval[]): TimedInterval[] {
-  if (meetings.length === 0) return coding;
+function subtractOverlap(base: TimedInterval[], blockers: TimedInterval[]): TimedInterval[] {
+  if (blockers.length === 0) return base;
   const out: TimedInterval[] = [];
-  for (const code of coding) {
-    let segments: { startMs: number; endMs: number }[] = [{ startMs: code.startMs, endMs: code.endMs }];
-    for (const meet of meetings) {
-      if (meet.ownerId !== code.ownerId) continue;
+  for (const item of base) {
+    let segments: { startMs: number; endMs: number }[] = [{ startMs: item.startMs, endMs: item.endMs }];
+    for (const block of blockers) {
+      if (block.ownerId !== item.ownerId) continue;
       const nextSegments: { startMs: number; endMs: number }[] = [];
       for (const seg of segments) {
-        const overlapStart = Math.max(seg.startMs, meet.startMs);
-        const overlapEnd = Math.min(seg.endMs, meet.endMs);
+        const overlapStart = Math.max(seg.startMs, block.startMs);
+        const overlapEnd = Math.min(seg.endMs, block.endMs);
         if (overlapStart >= overlapEnd) {
           nextSegments.push(seg);
           continue;
@@ -399,9 +449,9 @@ function subtractMeetingOverlap(coding: TimedInterval[], meetings: TimedInterval
       pushInterval(out, {
         startMs: seg.startMs,
         endMs: seg.endMs,
-        ownerId: code.ownerId,
-        projectId: code.projectId,
-        kind: 'coding',
+        ownerId: item.ownerId,
+        projectId: item.projectId,
+        kind: item.kind,
       });
     }
   }
@@ -470,43 +520,65 @@ export function buildReport(
   displayName: Map<string, string>,
   from: Date,
   to: Date,
+  manualEntries: ManualRow[] = [],
 ): ReportPayload {
   let codingRaw = buildEditorIntervals(events, adjustments, projectFilter);
   let meetingRaw = buildMeetIntervals(events, adjustments, projectFilter);
+  let manualRaw = buildManualIntervals(manualEntries, projectFilter);
 
-  if (sourceFilter === 'editor') meetingRaw = [];
-  if (sourceFilter === 'meet') codingRaw = [];
+  if (sourceFilter === 'editor') {
+    meetingRaw = [];
+    manualRaw = [];
+  } else if (sourceFilter === 'meet') {
+    codingRaw = [];
+    manualRaw = [];
+  } else if (sourceFilter === 'manual') {
+    codingRaw = [];
+    meetingRaw = [];
+  }
 
-  codingRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(codingRaw));
+  codingRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(codingRaw), 'coding');
   meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
+  manualRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(manualRaw), 'manual');
 
   const codingYear = clipToRange(filterByReportYear(codingRaw, year), from, to);
   const meetingYear = clipToRange(filterByReportYear(meetingRaw, year), from, to);
+  const manualYear = clipToRange(filterByReportYear(manualRaw, year), from, to);
 
   const netCodingByOwner = new Map<string, TimedInterval[]>();
-  const owners = new Set([...codingYear, ...meetingYear].map((iv) => iv.ownerId));
+  const netManualByOwner = new Map<string, TimedInterval[]>();
+  const owners = new Set([...codingYear, ...meetingYear, ...manualYear].map((iv) => iv.ownerId));
 
   for (const ownerId of owners) {
     const coding = codingYear.filter((iv) => iv.ownerId === ownerId);
     const meetings = meetingYear.filter((iv) => iv.ownerId === ownerId);
-    netCodingByOwner.set(ownerId, subtractMeetingOverlap(coding, meetings));
+    const manual = manualYear.filter((iv) => iv.ownerId === ownerId);
+    netCodingByOwner.set(ownerId, subtractOverlap(coding, meetings));
+    netManualByOwner.set(ownerId, subtractOverlap(manual, [...meetings, ...coding]));
   }
 
   const allNetCoding = [...netCodingByOwner.values()].flat();
+  const allNetManual = [...netManualByOwner.values()].flat();
 
   const codingSeconds = sumSeconds(codingYear);
   const meetingSeconds = sumSeconds(meetingYear);
+  const manualSeconds = sumSeconds(manualYear);
 
   let combinedSeconds = 0;
-  const contributorMap = new Map<string, { coding: number; meeting: number; combined: number }>();
+  const contributorMap = new Map<
+    string,
+    { coding: number; meeting: number; manual: number; combined: number }
+  >();
 
   for (const ownerId of owners) {
     const cSec = sumSeconds(codingYear.filter((iv) => iv.ownerId === ownerId));
     const mSec = sumSeconds(meetingYear.filter((iv) => iv.ownerId === ownerId));
+    const manSec = sumSeconds(manualYear.filter((iv) => iv.ownerId === ownerId));
     const nSec = sumSeconds(netCodingByOwner.get(ownerId) ?? []);
-    const combined = nSec + mSec;
+    const nManSec = sumSeconds(netManualByOwner.get(ownerId) ?? []);
+    const combined = nSec + mSec + nManSec;
     combinedSeconds += combined;
-    contributorMap.set(ownerId, { coding: cSec, meeting: mSec, combined });
+    contributorMap.set(ownerId, { coding: cSec, meeting: mSec, manual: manSec, combined });
   }
 
   const projectKey = (ownerId: string, projectId: string | null) =>
@@ -514,6 +586,7 @@ export function buildReport(
 
   const codingByProj = new Map<string, number>();
   const meetingByProj = new Map<string, number>();
+  const manualByProj = new Map<string, number>();
   const combinedByProj = new Map<string, number>();
 
   for (const iv of codingYear) {
@@ -524,6 +597,10 @@ export function buildReport(
     const key = projectKey(iv.ownerId, iv.projectId);
     meetingByProj.set(key, (meetingByProj.get(key) ?? 0) + durationMs(iv) / 1000);
   }
+  for (const iv of manualYear) {
+    const key = projectKey(iv.ownerId, iv.projectId);
+    manualByProj.set(key, (manualByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+  }
   for (const iv of allNetCoding) {
     const key = projectKey(iv.ownerId, iv.projectId);
     combinedByProj.set(key, (combinedByProj.get(key) ?? 0) + durationMs(iv) / 1000);
@@ -532,9 +609,13 @@ export function buildReport(
     const key = projectKey(iv.ownerId, iv.projectId);
     combinedByProj.set(key, (combinedByProj.get(key) ?? 0) + durationMs(iv) / 1000);
   }
+  for (const iv of allNetManual) {
+    const key = projectKey(iv.ownerId, iv.projectId);
+    combinedByProj.set(key, (combinedByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+  }
 
   const projectIds = new Set<string | null>();
-  for (const key of new Set([...codingByProj.keys(), ...meetingByProj.keys()])) {
+  for (const key of new Set([...codingByProj.keys(), ...meetingByProj.keys(), ...manualByProj.keys()])) {
     const pid = key.split(':').slice(1).join(':');
     projectIds.add(pid === 'unassigned' ? null : pid);
   }
@@ -542,6 +623,7 @@ export function buildReport(
   const projects = [...projectIds].map((projectUuid) => {
     let coding = 0;
     let meeting = 0;
+    let manual = 0;
     let combined = 0;
     for (const [key, sec] of codingByProj) {
       const pid = key.split(':').slice(1).join(':');
@@ -553,6 +635,11 @@ export function buildReport(
       const id = pid === 'unassigned' ? null : pid;
       if (id === projectUuid) meeting += sec;
     }
+    for (const [key, sec] of manualByProj) {
+      const pid = key.split(':').slice(1).join(':');
+      const id = pid === 'unassigned' ? null : pid;
+      if (id === projectUuid) manual += sec;
+    }
     for (const [key, sec] of combinedByProj) {
       const pid = key.split(':').slice(1).join(':');
       const id = pid === 'unassigned' ? null : pid;
@@ -563,16 +650,17 @@ export function buildReport(
       projectName: projectUuid ? projectName.get(projectUuid) ?? 'Project' : 'Unassigned',
       codingSeconds: coding,
       meetingSeconds: meeting,
+      manualSeconds: manual,
       combinedSeconds: combined,
     };
   }).sort((a, b) => b.combinedSeconds - a.combinedSeconds);
 
   const timelineMap = new Map<
     string,
-    { date: string; projectId: string | null; coding: number; meeting: number; combined: number }
+    { date: string; projectId: string | null; coding: number; meeting: number; manual: number; combined: number }
   >();
 
-  const addTimeline = (iv: TimedInterval, field: 'coding' | 'meeting' | 'combined') => {
+  const addTimeline = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'combined') => {
     for (const part of splitAtKolkataMidnight(iv)) {
       if (Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
       const date = ymdInZone(new Date(part.startMs).toISOString());
@@ -582,6 +670,7 @@ export function buildReport(
         projectId: part.projectId,
         coding: 0,
         meeting: 0,
+        manual: 0,
         combined: 0,
       };
       const sec = durationMs(part) / 1000;
@@ -592,8 +681,10 @@ export function buildReport(
 
   for (const iv of codingYear) addTimeline(iv, 'coding');
   for (const iv of meetingYear) addTimeline(iv, 'meeting');
+  for (const iv of manualYear) addTimeline(iv, 'manual');
   for (const iv of allNetCoding) addTimeline(iv, 'combined');
   for (const iv of meetingYear) addTimeline(iv, 'combined');
+  for (const iv of allNetManual) addTimeline(iv, 'combined');
 
   const timeline = [...timelineMap.values()]
     .map((t) => ({
@@ -602,6 +693,7 @@ export function buildReport(
       projectName: t.projectId ? projectName.get(t.projectId) ?? 'Project' : 'Unassigned',
       codingSeconds: t.coding,
       meetingSeconds: t.meeting,
+      manualSeconds: t.manual,
       combinedSeconds: t.combined,
     }))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.projectName ?? '').localeCompare(b.projectName ?? ''));
@@ -611,6 +703,7 @@ export function buildReport(
     displayName: displayName.get(userId) ?? userId,
     codingSeconds: v.coding,
     meetingSeconds: v.meeting,
+    manualSeconds: v.manual,
     combinedSeconds: v.combined,
   }));
 
@@ -621,6 +714,8 @@ export function buildReport(
   return {
     codingSeconds,
     meetingSeconds,
+    manualSeconds,
+    trackedSeconds: codingSeconds + meetingSeconds + manualSeconds,
     combinedSeconds,
     projects,
     timeline,

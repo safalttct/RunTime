@@ -237,6 +237,7 @@ export class AdminHomePage implements OnInit, OnDestroy {
     const rows = this.projectRows();
     const total = rows.reduce((sum, row) => sum + row.combined, 0);
     return rows.map((row) => ({
+      id: row.key,
       label: row.label,
       share: share(row.combined, total),
       detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,

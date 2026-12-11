@@ -4,7 +4,7 @@ import {
   inject,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withInMemoryScrolling } from '@angular/router';
 import { routes } from './app.routes';
 import { AuthService } from './core/auth/auth.service';
 
@@ -16,7 +16,8 @@ function initializeAuth(): () => Promise<void> {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes),
+    // Fragment links (for example /app/setup#setup-visual-studio) scroll to their target element.
+    provideRouter(routes, withInMemoryScrolling({ anchorScrolling: 'enabled' })),
     {
       provide: APP_INITIALIZER,
       multi: true,

@@ -73,7 +73,7 @@ export function formatShortOrdinalDate(ymd: string): string {
           </div>
 
           <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] px-4 py-3">
-            <p class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Daily average</p>
+            <p class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Average per active day</p>
             @if (loading()) {
               <app-skeleton class="mt-2 h-6 w-24" />
               <app-skeleton class="mt-1.5 h-3.5 w-20" />

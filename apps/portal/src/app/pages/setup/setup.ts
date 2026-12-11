@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
   LucideCheck,
@@ -26,6 +27,13 @@ import {
 
 type PlatformTab = 'chrome' | 'ide' | 'visual-studio' | 'android-studio';
 
+const FRAGMENT_PLATFORMS: Record<string, PlatformTab> = {
+  'setup-chrome': 'chrome',
+  'setup-editor': 'ide',
+  'setup-visual-studio': 'visual-studio',
+  'setup-android-studio': 'android-studio',
+};
+
 @Component({
   selector: 'app-setup-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +58,12 @@ type PlatformTab = 'chrome' | 'ide' | 'visual-studio' | 'android-studio';
 })
 export class SetupPage {
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+
+  constructor() {
+    // Update notices deep-link to a plugin guide, for example /app/setup#setup-visual-studio.
+    this.route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => this.openFragment(fragment));
+  }
 
   protected readonly platformOptions: readonly SegmentOption[] = [
     { value: 'chrome', label: 'Chrome Extension' },
@@ -83,6 +97,16 @@ export class SetupPage {
     if (value === 'chrome' || value === 'ide' || value === 'visual-studio' || value === 'android-studio') {
       this.activePlatform.set(value);
     }
+  }
+
+  private openFragment(fragment: string | null): void {
+    const platform = fragment ? FRAGMENT_PLATFORMS[fragment] : undefined;
+    if (!platform || !fragment) {
+      return;
+    }
+    this.activePlatform.set(platform);
+    // Wait one render so the selected platform's guide exists before scrolling to it.
+    setTimeout(() => document.getElementById(fragment)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   protected jumpToGuide(platform: PlatformTab): void {

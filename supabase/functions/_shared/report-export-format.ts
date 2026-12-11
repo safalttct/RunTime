@@ -142,10 +142,12 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     ['To (UTC)', payload.to, false],
     ['Coding', formatDurationLabel(payload.codingSeconds), true],
     ['Meetings', formatDurationLabel(payload.meetingSeconds), true],
-    ['Combined', formatDurationLabel(payload.combinedSeconds), true],
+    ['Manual', formatDurationLabel(payload.manualSeconds), true],
+    ['Combined (overlap removed)', formatDurationLabel(payload.combinedSeconds), true],
     ['Unassigned (combined)', formatDurationLabel(payload.unassignedSeconds), false],
     ['Coding seconds', payload.codingSeconds, false],
     ['Meeting seconds', payload.meetingSeconds, false],
+    ['Manual seconds', payload.manualSeconds, false],
     ['Combined seconds', payload.combinedSeconds, false],
   ];
   summaryRows.forEach(([metric, value, highlight], idx) => {
@@ -169,20 +171,24 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
   });
   projects.columns = [
     { key: 'name', width: 32 },
-    { key: 'codingSec', width: 18 },
-    { key: 'codingFrac', width: 20 },
-    { key: 'meetingSec', width: 18 },
-    { key: 'meetingFrac', width: 20 },
-    { key: 'combinedSec', width: 20 },
-    { key: 'combinedFrac', width: 20 },
+    { key: 'codingSec', width: 16 },
+    { key: 'codingFrac', width: 18 },
+    { key: 'meetingSec', width: 16 },
+    { key: 'meetingFrac', width: 18 },
+    { key: 'manualSec', width: 16 },
+    { key: 'manualFrac', width: 18 },
+    { key: 'combinedSec', width: 18 },
+    { key: 'combinedFrac', width: 18 },
   ];
-  addSheetBanner(projects, 7, 'RunTime — Projects Breakdown', subtitle);
+  addSheetBanner(projects, 9, 'RunTime — Projects Breakdown', subtitle);
   styleTableHeader(projects, 4, [
     'Project',
     'Coding (s)',
     'Coding (h:mm:ss)',
     'Meetings (s)',
     'Meetings (h:mm:ss)',
+    'Manual (s)',
+    'Manual (h:mm:ss)',
     'Combined (s)',
     'Combined (h:mm:ss)',
   ]);
@@ -192,8 +198,9 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     projects.getCell(row, 1).value = p.projectName;
     applyDurationColumns(projects, 2, 3, row, p.codingSeconds);
     applyDurationColumns(projects, 4, 5, row, p.meetingSeconds);
-    applyDurationColumns(projects, 6, 7, row, p.combinedSeconds);
-    styleDataRow(projects, row, 7, idx % 2 === 1, 7);
+    applyDurationColumns(projects, 6, 7, row, p.manualSeconds);
+    applyDurationColumns(projects, 8, 9, row, p.combinedSeconds);
+    styleDataRow(projects, row, 9, idx % 2 === 1, 9);
     row++;
   });
 
@@ -205,16 +212,18 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
   timeline.columns = [
     { key: 'date', width: 14 },
     { key: 'project', width: 30 },
-    { key: 'codingSec', width: 18 },
-    { key: 'meetingSec', width: 18 },
+    { key: 'codingSec', width: 16 },
+    { key: 'meetingSec', width: 16 },
+    { key: 'manualSec', width: 16 },
     { key: 'combinedSec', width: 18 },
   ];
-  addSheetBanner(timeline, 5, 'RunTime — Daily Timeline', subtitle);
+  addSheetBanner(timeline, 6, 'RunTime — Daily Timeline', subtitle);
   styleTableHeader(timeline, 4, [
     'Date',
     'Project',
     'Coding (s)',
     'Meetings (s)',
+    'Manual (s)',
     'Combined (s)',
   ]);
   timeline.getRow(4).getCell(2).alignment = { horizontal: 'left', vertical: 'middle' };
@@ -228,9 +237,11 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     timeline.getCell(row, 3).numFmt = '#,##0';
     timeline.getCell(row, 4).value = t.meetingSeconds;
     timeline.getCell(row, 4).numFmt = '#,##0';
-    timeline.getCell(row, 5).value = t.combinedSeconds;
+    timeline.getCell(row, 5).value = t.manualSeconds;
     timeline.getCell(row, 5).numFmt = '#,##0';
-    styleDataRow(timeline, row, 5, idx % 2 === 1, 5);
+    timeline.getCell(row, 6).value = t.combinedSeconds;
+    timeline.getCell(row, 6).numFmt = '#,##0';
+    styleDataRow(timeline, row, 6, idx % 2 === 1, 6);
     row++;
   });
 
@@ -242,12 +253,13 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     });
     people.columns = [
       { key: 'name', width: 30 },
-      { key: 'codingSec', width: 18 },
-      { key: 'meetingSec', width: 18 },
+      { key: 'codingSec', width: 16 },
+      { key: 'meetingSec', width: 16 },
+      { key: 'manualSec', width: 16 },
       { key: 'combinedSec', width: 18 },
     ];
-    addSheetBanner(people, 4, 'RunTime — Team Contributors', subtitle);
-    styleTableHeader(people, 4, ['Member', 'Coding (s)', 'Meetings (s)', 'Combined (s)']);
+    addSheetBanner(people, 5, 'RunTime — Team Contributors', subtitle);
+    styleTableHeader(people, 4, ['Member', 'Coding (s)', 'Meetings (s)', 'Manual (s)', 'Combined (s)']);
 
     row = 5;
     payload.contributors.forEach((c, idx) => {
@@ -256,9 +268,11 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
       people.getCell(row, 2).numFmt = '#,##0';
       people.getCell(row, 3).value = c.meetingSeconds;
       people.getCell(row, 3).numFmt = '#,##0';
-      people.getCell(row, 4).value = c.combinedSeconds;
+      people.getCell(row, 4).value = c.manualSeconds;
       people.getCell(row, 4).numFmt = '#,##0';
-      styleDataRow(people, row, 4, idx % 2 === 1, 4);
+      people.getCell(row, 5).value = c.combinedSeconds;
+      people.getCell(row, 5).numFmt = '#,##0';
+      styleDataRow(people, row, 5, idx % 2 === 1, 5);
       row++;
     });
   }
@@ -280,9 +294,11 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
         esc(p.projectName),
         formatDurationLabel(p.codingSeconds),
         formatDurationLabel(p.meetingSeconds),
+        formatDurationLabel(p.manualSeconds),
         formatDurationLabel(p.combinedSeconds),
         String(Math.round(p.codingSeconds)),
         String(Math.round(p.meetingSeconds)),
+        String(Math.round(p.manualSeconds)),
         String(Math.round(p.combinedSeconds)),
       ]),
     )
@@ -290,16 +306,18 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
 
   const contributors =
     payload.contributors.length > 0
-      ? `<h2>Contributors</h2><table><thead><tr><th>Member</th><th>Coding</th><th>Meetings</th><th>Combined</th><th>Coding s</th><th>Meeting s</th><th>Combined s</th></tr></thead><tbody>${
+      ? `<h2>Contributors</h2><table><thead><tr><th>Member</th><th>Coding</th><th>Meetings</th><th>Manual</th><th>Combined</th><th>Coding s</th><th>Meeting s</th><th>Manual s</th><th>Combined s</th></tr></thead><tbody>${
         payload.contributors
           .map((c) =>
             rowHtml([
               esc(c.displayName),
               formatDurationLabel(c.codingSeconds),
               formatDurationLabel(c.meetingSeconds),
+              formatDurationLabel(c.manualSeconds),
               formatDurationLabel(c.combinedSeconds),
               String(Math.round(c.codingSeconds)),
               String(Math.round(c.meetingSeconds)),
+              String(Math.round(c.manualSeconds)),
               String(Math.round(c.combinedSeconds)),
             ]),
           )
@@ -369,15 +387,16 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
     <h1>RunTime Report</h1>
     <p class="meta">${esc(payload.timeZone)} · UTC ${esc(payload.from)} → ${esc(payload.to)}</p>
   </header>
-  <div class="totals">
+  <div class="totals" style="grid-template-columns: repeat(4, 1fr);">
     <div><strong>Coding</strong><span class="val">${formatDurationLabel(payload.codingSeconds)}</span><small>${Math.round(payload.codingSeconds)} s</small></div>
     <div><strong>Meetings</strong><span class="val">${formatDurationLabel(payload.meetingSeconds)}</span><small>${Math.round(payload.meetingSeconds)} s</small></div>
+    <div><strong>Manual</strong><span class="val">${formatDurationLabel(payload.manualSeconds)}</span><small>${Math.round(payload.manualSeconds)} s</small></div>
     <div><strong>Combined</strong><span class="val">${formatDurationLabel(payload.combinedSeconds)}</span><small>${Math.round(payload.combinedSeconds)} s</small></div>
   </div>
   <h2>Projects</h2>
   <table>
     <thead>
-      <tr><th>Project</th><th>Coding</th><th>Meetings</th><th>Combined</th><th>Coding s</th><th>Meeting s</th><th>Combined s</th></tr>
+      <tr><th>Project</th><th>Coding</th><th>Meetings</th><th>Manual</th><th>Combined</th><th>Coding s</th><th>Meeting s</th><th>Manual s</th><th>Combined s</th></tr>
     </thead>
     <tbody>${projects}</tbody>
   </table>
@@ -449,13 +468,14 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
   );
 
   // KPI cards row
-  const cardGap = 12;
-  const cardW = (contentW - cardGap * 2) / 3;
+  const cardGap = 10;
+  const cardW = (contentW - cardGap * 3) / 4;
   const cardY = 618;
   const cardH = 62;
   const kpis = [
     { label: 'CODING', value: formatDurationLabel(payload.codingSeconds), sub: `${Math.round(payload.codingSeconds)} s` },
     { label: 'MEETINGS', value: formatDurationLabel(payload.meetingSeconds), sub: `${Math.round(payload.meetingSeconds)} s` },
+    { label: 'MANUAL', value: formatDurationLabel(payload.manualSeconds), sub: `${Math.round(payload.manualSeconds)} s` },
     { label: 'COMBINED', value: formatDurationLabel(payload.combinedSeconds), sub: `${Math.round(payload.combinedSeconds)} s` },
   ];
   kpis.forEach((kpi, i) => {
@@ -472,7 +492,7 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
   const drawTable = (
     heading: string,
     col1Label: string,
-    rows: Array<{ name: string; coding: number; meeting: number; combined: number }>,
+    rows: Array<{ name: string; coding: number; meeting: number; manual: number; combined: number }>,
   ) => {
     if (y < 110) return;
     text(margin, y, heading, 11, C.ink, true);
@@ -483,9 +503,10 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
     const rowH = 19;
     rect(margin, y, contentW, rowH, C.ink);
     text(margin + 10, y + 6, col1Label, 8.5, C.cream, true);
-    text(margin + 250, y + 6, 'Coding', 8.5, C.cream, true);
-    text(margin + 345, y + 6, 'Meetings', 8.5, C.cream, true);
-    text(margin + 440, y + 6, 'Combined', 8.5, C.cream, true);
+    text(margin + 210, y + 6, 'Coding', 8.5, C.cream, true);
+    text(margin + 290, y + 6, 'Meetings', 8.5, C.cream, true);
+    text(margin + 370, y + 6, 'Manual', 8.5, C.cream, true);
+    text(margin + 450, y + 6, 'Combined', 8.5, C.cream, true);
     y -= rowH;
 
     if (rows.length === 0) {
@@ -503,10 +524,11 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
       }
       const r = rows[i];
       rect(margin, y, contentW, rowH, i % 2 === 1 ? C.creamSoft : C.white, C.border);
-      text(margin + 10, y + 6, truncate(r.name, 38), 8.5, C.ink);
-      text(margin + 250, y + 6, formatDurationLabel(r.coding), 8.5, C.muted);
-      text(margin + 345, y + 6, formatDurationLabel(r.meeting), 8.5, C.muted);
-      text(margin + 440, y + 6, formatDurationLabel(r.combined), 8.5, C.accentText, true);
+      text(margin + 10, y + 6, truncate(r.name, 32), 8.5, C.ink);
+      text(margin + 210, y + 6, formatDurationLabel(r.coding), 8.5, C.muted);
+      text(margin + 290, y + 6, formatDurationLabel(r.meeting), 8.5, C.muted);
+      text(margin + 370, y + 6, formatDurationLabel(r.manual), 8.5, C.muted);
+      text(margin + 450, y + 6, formatDurationLabel(r.combined), 8.5, C.accentText, true);
       y -= rowH;
     }
     y -= 18;
@@ -519,6 +541,7 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
       name: p.projectName,
       coding: p.codingSeconds,
       meeting: p.meetingSeconds,
+      manual: p.manualSeconds,
       combined: p.combinedSeconds,
     })),
   );
@@ -531,6 +554,7 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
         name: c.displayName,
         coding: c.codingSeconds,
         meeting: c.meetingSeconds,
+        manual: c.manualSeconds,
         combined: c.combinedSeconds,
       })),
     );

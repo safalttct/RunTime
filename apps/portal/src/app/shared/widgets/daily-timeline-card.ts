@@ -3,6 +3,7 @@ import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular'
 import { formatDuration } from '@runtime/tracking-core';
 import { ActivityAnalyticsService, ActivityEvent } from '../../core/analytics/activity-analytics.service';
 import { shiftYmd, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import { ManualWorkEntryRow, ReportService } from '../../core/reports/report.service';
 import { TeamDataService } from '../../core/team/team-data.service';
 import { formatShortOrdinalDate } from '../ui/activity-overview-hero';
 import { GlassCard } from '../ui/glass-card';
@@ -36,8 +37,10 @@ interface TimelineRow {
 }
 
 const MINUTES_PER_DAY = 1440;
-const MERGE_GAP_MIN = 2.5;
-const MIN_BLOCK_MIN = 1;
+/** Align with WakaTime idle timeout and report-engine CODING_GAP_SECONDS (15 min). */
+const CODING_GAP_MIN = 15;
+/** WakaTime-style tail credit after the final heartbeat of a session (2 min). */
+const TAIL_CREDIT_MIN = 2;
 
 const HOUR_TICKS = [
   '12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a',
@@ -68,10 +71,13 @@ function formatClock(minutes: number): string {
   return `${h12}:${String(m).padStart(2, '0')}${suffix}`;
 }
 
-interface EventPoint {
-  min: number;
+interface RawInterval {
+  startMin: number;
+  endMin: number;
+  projectKey: string;
+  projectLabel: string;
   language: string | null;
-  source: 'editor' | 'meet';
+  source: 'editor' | 'meet' | 'manual';
 }
 
 interface MergedRange {
@@ -82,27 +88,34 @@ interface MergedRange {
   eventCount: number;
 }
 
-function mergeEventPoints(points: EventPoint[]): MergedRange[] {
-  if (points.length === 0) {
+function sourceDisplayLabel(source: RawInterval['source']): string {
+  if (source === 'meet') return 'Google Meet';
+  if (source === 'manual') return 'Manual';
+  return 'IDE Editor';
+}
+
+/** Merge overlapping or touching intervals into contiguous visual blocks. */
+function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
+  if (intervals.length === 0) {
     return [];
   }
-  const sorted = [...points].sort((a, b) => a.min - b.min);
+  const sorted = [...intervals].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
   const ranges: MergedRange[] = [];
 
-  let start = sorted[0].min;
-  let end = Math.min(MINUTES_PER_DAY, start + MIN_BLOCK_MIN);
+  let start = sorted[0].startMin;
+  let end = sorted[0].endMin;
   let langs = new Set<string>(sorted[0].language ? [sorted[0].language] : []);
-  let srcs = new Set<string>([sorted[0].source === 'meet' ? 'Google Meet' : 'IDE Editor']);
+  let srcs = new Set<string>([sourceDisplayLabel(sorted[0].source)]);
   let count = 1;
 
   for (let i = 1; i < sorted.length; i += 1) {
-    const p = sorted[i];
-    if (p.min - end <= MERGE_GAP_MIN) {
-      end = Math.min(MINUTES_PER_DAY, Math.max(end, p.min + MIN_BLOCK_MIN));
-      if (p.language) {
-        langs.add(p.language);
+    const iv = sorted[i];
+    if (iv.startMin <= end + 0.01) {
+      end = Math.min(MINUTES_PER_DAY, Math.max(end, iv.endMin));
+      if (iv.language) {
+        langs.add(iv.language);
       }
-      srcs.add(p.source === 'meet' ? 'Google Meet' : 'IDE Editor');
+      srcs.add(sourceDisplayLabel(iv.source));
       count += 1;
     } else {
       ranges.push({
@@ -112,10 +125,10 @@ function mergeEventPoints(points: EventPoint[]): MergedRange[] {
         sources: [...srcs],
         eventCount: count,
       });
-      start = p.min;
-      end = Math.min(MINUTES_PER_DAY, p.min + MIN_BLOCK_MIN);
-      langs = new Set<string>(p.language ? [p.language] : []);
-      srcs = new Set<string>([p.source === 'meet' ? 'Google Meet' : 'IDE Editor']);
+      start = iv.startMin;
+      end = iv.endMin;
+      langs = new Set<string>(iv.language ? [iv.language] : []);
+      srcs = new Set<string>([sourceDisplayLabel(iv.source)]);
       count = 1;
     }
   }
@@ -162,6 +175,14 @@ function mergeEventPoints(points: EventPoint[]): MergedRange[] {
               <span class="font-normal text-muted"> on </span>
               <span class="text-accent-text underline decoration-accent/40 underline-offset-4">{{ dateLabel() }}</span>
             </h2>
+            @if (hasOverlap()) {
+              <span
+                class="rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-0.5 text-xs text-muted tabular-nums"
+                title="Net time after removing overlapping coding and meeting intervals"
+              >
+                Net {{ netLabel() }}
+              </span>
+            }
           }
 
           <button
@@ -295,10 +316,11 @@ function mergeEventPoints(points: EventPoint[]): MergedRange[] {
 })
 export class DailyTimelineCard {
   private readonly activity = inject(ActivityAnalyticsService);
+  private readonly reports = inject(ReportService);
   private readonly team = inject(TeamDataService);
 
   readonly ownerUserId = input<string | undefined>(undefined);
-  readonly source = input<'all' | 'editor' | 'meet'>('all');
+  readonly source = input<'all' | 'editor' | 'meet' | 'manual'>('all');
   readonly projectId = input<string | undefined>(undefined);
 
   protected readonly hourTicks = HOUR_TICKS;
@@ -306,11 +328,16 @@ export class DailyTimelineCard {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly rows = signal<TimelineRow[]>([]);
+  /** Gross WakaTime-style total (sum of rows). */
   protected readonly totalSeconds = signal(0);
+  /** Net total with overlapping coding/meeting minutes removed. */
+  protected readonly netSeconds = signal(0);
   protected readonly selectedDetail = signal<SelectedSegmentDetail | null>(null);
 
   protected readonly isToday = computed(() => this.selectedYmd() >= ymdInReportZone(new Date()));
   protected readonly totalLabel = computed(() => formatDuration(this.totalSeconds()));
+  protected readonly netLabel = computed(() => formatDuration(this.netSeconds()));
+  protected readonly hasOverlap = computed(() => Math.abs(this.totalSeconds() - this.netSeconds()) >= 60);
   protected readonly dateLabel = computed(() => {
     const ymd = this.selectedYmd();
     const year = ymd.slice(0, 4);
@@ -358,14 +385,24 @@ export class DailyTimelineCard {
   private async loadDay(
     ymd: string,
     ownerUserId: string | undefined,
-    source: 'all' | 'editor' | 'meet',
+    source: 'all' | 'editor' | 'meet' | 'manual',
     projectId: string | undefined,
   ): Promise<void> {
     const seq = ++this.loadSeq;
     this.loading.set(true);
     this.error.set(null);
 
-    const res = await this.activity.dayEvents({ ymd, ownerUserId, source, projectId });
+    const dayFromIso = `${ymd}T00:00:00+05:30`;
+    const dayToIso = `${ymd}T23:59:59.999+05:30`;
+
+    const [res, manualRes] = await Promise.all([
+      source === 'manual'
+        ? Promise.resolve({ data: [] as ActivityEvent[], error: null })
+        : this.activity.dayEvents({ ymd, ownerUserId, source, projectId }),
+      source === 'editor' || source === 'meet'
+        ? Promise.resolve({ data: [] as ManualWorkEntryRow[] })
+        : this.reports.listManualEntries({ fromIso: dayFromIso, toIso: dayToIso, ownerUserId }),
+    ]);
     if (seq !== this.loadSeq) {
       return;
     }
@@ -373,58 +410,169 @@ export class DailyTimelineCard {
       this.error.set(res.error);
       this.rows.set([]);
       this.totalSeconds.set(0);
+      this.netSeconds.set(0);
       this.loading.set(false);
       return;
     }
 
     const events = res.data;
-    const projectIds = events.map((e) => e.projectId).filter((id): id is string => Boolean(id));
+    const manualEntries = (manualRes.data ?? []).filter(
+      (entry) => !projectId || entry.projectId === projectId,
+    );
+    const projectIds = [
+      ...events.map((e) => e.projectId).filter((id): id is string => Boolean(id)),
+      ...manualEntries.map((m) => m.projectId),
+    ];
     const projectNames = await this.team.projectNamesFor(projectIds);
     if (seq !== this.loadSeq) {
       return;
     }
 
-    this.buildTimeline(ymd, events, projectNames);
+    this.buildTimeline(ymd, events, manualEntries, projectNames);
     this.loading.set(false);
   }
 
-  private buildTimeline(ymd: string, events: ActivityEvent[], projectNames: Map<string, string>): void {
+  private buildTimeline(
+    ymd: string,
+    events: ActivityEvent[],
+    manualEntries: ManualWorkEntryRow[],
+    projectNames: Map<string, string>,
+  ): void {
     const dayStartMs = Date.parse(`${ymd}T00:00:00+05:30`);
-    const grouped = new Map<string, { label: string; points: EventPoint[] }>();
-    const allPoints: EventPoint[] = [];
+    const allIntervals: RawInterval[] = [];
 
-    for (const event of events) {
-      const point: EventPoint = {
-        min: minuteOfIstDay(event.occurredAt, dayStartMs),
-        language: event.language ?? null,
-        source: event.source,
-      };
-      allPoints.push(point);
-
-      let key: string;
-      let label: string;
-      if (event.projectId) {
-        key = `p:${event.projectId}`;
-        label = projectNames.get(event.projectId) ?? 'Project';
-      } else if (event.source === 'meet') {
-        key = 'meet';
-        label = 'Google Meet';
-      } else {
-        key = 'unassigned';
-        label = 'Unassigned';
+    const resolveBucket = (ev: ActivityEvent): { projectKey: string; projectLabel: string } => {
+      if (ev.projectId) {
+        return { projectKey: `p:${ev.projectId}`, projectLabel: projectNames.get(ev.projectId) ?? 'Project' };
       }
+      if (ev.source === 'meet') {
+        return { projectKey: 'meet', projectLabel: 'Google Meet' };
+      }
+      return { projectKey: 'unassigned', projectLabel: 'Unassigned' };
+    };
 
-      const bucket = grouped.get(key);
+    // 1. Editor intervals: WakaTime 15-min idle timeout + 2-min tail credit.
+    const editorBySession = new Map<string, ActivityEvent[]>();
+    for (const ev of events) {
+      if (ev.source !== 'editor') continue;
+      const sid = `${ev.ownerUserId}:${ev.sessionId ?? ev.key}`;
+      const list = editorBySession.get(sid) ?? [];
+      list.push(ev);
+      editorBySession.set(sid, list);
+    }
+
+    for (const [, list] of editorBySession) {
+      list.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+      for (let i = 0; i < list.length; i += 1) {
+        const cur = list[i];
+        if (cur.type === 'context_stop') continue;
+        const startMin = minuteOfIstDay(cur.occurredAt, dayStartMs);
+        const next = list[i + 1];
+        let endMin: number;
+        if (next) {
+          const nextMin = minuteOfIstDay(next.occurredAt, dayStartMs);
+          const gap = nextMin - startMin;
+          if (gap <= 0) continue;
+          endMin = gap <= CODING_GAP_MIN ? nextMin : Math.min(MINUTES_PER_DAY, startMin + TAIL_CREDIT_MIN);
+        } else {
+          endMin = Math.min(MINUTES_PER_DAY, startMin + TAIL_CREDIT_MIN);
+        }
+        if (endMin <= startMin) continue;
+        const { projectKey, projectLabel } = resolveBucket(cur);
+        allIntervals.push({
+          startMin,
+          endMin,
+          projectKey,
+          projectLabel,
+          language: cur.language ?? null,
+          source: 'editor',
+        });
+      }
+    }
+
+    // 2. Meet intervals: pair meet_join -> meet_checkpoint -> meet_leave (matching report-engine).
+    const meetBySession = new Map<string, ActivityEvent[]>();
+    for (const ev of events) {
+      if (ev.source !== 'meet') continue;
+      const sid = `${ev.ownerUserId}:${ev.sessionId ?? ev.key}`;
+      const list = meetBySession.get(sid) ?? [];
+      list.push(ev);
+      meetBySession.set(sid, list);
+    }
+
+    for (const [, list] of meetBySession) {
+      list.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+      let open: ActivityEvent | null = null;
+      let emitted = false;
+      for (const ev of list) {
+        if (ev.type === 'meet_join' || (ev.type === 'meet_checkpoint' && !open)) {
+          open = ev;
+        }
+        if ((ev.type === 'meet_leave' || ev.type === 'meet_checkpoint') && open) {
+          const startMin = minuteOfIstDay(open.occurredAt, dayStartMs);
+          const endMin = minuteOfIstDay(ev.occurredAt, dayStartMs);
+          if (endMin > startMin) {
+            const { projectKey, projectLabel } = resolveBucket(open.projectId ? open : ev);
+            allIntervals.push({
+              startMin,
+              endMin,
+              projectKey,
+              projectLabel,
+              language: null,
+              source: 'meet',
+            });
+            emitted = true;
+          }
+          open = ev.type === 'meet_leave' ? null : ev;
+        }
+      }
+      // Single open meet_join without leave/checkpoint yet: credit 2-min tail so it is visible.
+      if (open && !emitted) {
+        const startMin = minuteOfIstDay(open.occurredAt, dayStartMs);
+        const endMin = Math.min(MINUTES_PER_DAY, startMin + TAIL_CREDIT_MIN);
+        if (endMin > startMin) {
+          const { projectKey, projectLabel } = resolveBucket(open);
+          allIntervals.push({
+            startMin,
+            endMin,
+            projectKey,
+            projectLabel,
+            language: null,
+            source: 'meet',
+          });
+        }
+      }
+    }
+
+    // 3. Manual work entries (clipped to this Asia/Kolkata day; clearly labeled Manual).
+    for (const entry of manualEntries) {
+      const startMin = minuteOfIstDay(entry.startsAt, dayStartMs);
+      const endMin = minuteOfIstDay(entry.endsAt, dayStartMs);
+      if (endMin <= startMin) continue;
+      const baseName = projectNames.get(entry.projectId) ?? 'Project';
+      allIntervals.push({
+        startMin,
+        endMin,
+        projectKey: `manual:${entry.projectId}`,
+        projectLabel: `${baseName} (Manual)`,
+        language: null,
+        source: 'manual',
+      });
+    }
+
+    const grouped = new Map<string, { label: string; intervals: RawInterval[] }>();
+    for (const iv of allIntervals) {
+      const bucket = grouped.get(iv.projectKey);
       if (bucket) {
-        bucket.points.push(point);
+        bucket.intervals.push(iv);
       } else {
-        grouped.set(key, { label, points: [point] });
+        grouped.set(iv.projectKey, { label: iv.projectLabel, intervals: [iv] });
       }
     }
 
     const built: TimelineRow[] = [];
     for (const [key, bucket] of grouped) {
-      const merged = mergeEventPoints(bucket.points);
+      const merged = mergeIntervals(bucket.intervals);
       const durationSeconds = Math.round(
         merged.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0),
       );
@@ -456,10 +604,13 @@ export class DailyTimelineCard {
 
     built.sort((a, b) => b.durationSeconds - a.durationSeconds);
 
-    const unionRanges = mergeEventPoints(allPoints);
-    const total = Math.round(unionRanges.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0));
+    // Gross WakaTime-style header equals the sum of rows; Net is the overlap-free union.
+    const grossTotal = built.reduce((sum, row) => sum + row.durationSeconds, 0);
+    const unionRanges = mergeIntervals(allIntervals);
+    const netTotal = Math.round(unionRanges.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0));
 
     this.rows.set(built);
-    this.totalSeconds.set(total);
+    this.totalSeconds.set(grossTotal);
+    this.netSeconds.set(netTotal);
   }
 }

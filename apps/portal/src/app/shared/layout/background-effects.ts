@@ -11,10 +11,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   template: `
     <div aria-hidden="true" class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div
-        class="absolute -bottom-40 -left-1/4 h-[55%] w-[150%] -rotate-[8deg] rounded-[50%] bg-linear-to-t from-accent/30 via-accent/10 to-transparent opacity-50 blur-2xl md:opacity-100 md:blur-3xl dark:from-accent/40"
+        class="ambient-drift absolute -bottom-40 -left-1/4 h-[55%] w-[150%] -rotate-[8deg] rounded-[50%] bg-linear-to-t from-accent/30 via-accent/10 to-transparent opacity-50 blur-2xl md:opacity-100 md:blur-3xl dark:from-accent/40"
       ></div>
       <div
-        class="absolute -top-32 -right-24 size-[24rem] rounded-full bg-accent/20 opacity-60 blur-3xl md:size-[34rem] md:opacity-100 dark:bg-accent/25"
+        class="ambient-drift-slow absolute -top-32 -right-24 size-[24rem] rounded-full bg-accent/20 opacity-60 blur-3xl md:size-[34rem] md:opacity-100 dark:bg-accent/25"
       ></div>
       <div
         class="absolute top-[38%] -left-[10%] hidden h-[38%] w-[120%] rotate-[7deg] rounded-[50%] border-t border-accent/25 md:block dark:border-accent/35"

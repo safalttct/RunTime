@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Your time · Asia/Kolkata"
     title="Reports"
-    description="Filter your tracked time, export it, and assign unassigned time to a project."
+    description="Review weekly summaries, assign unassigned sessions, log manual work, and track project effort trends."
   >
     <button appButton variant="secondary" type="button" (click)="export('xlsx')" [disabled]="exporting()">
       Export Excel
@@ -12,209 +12,681 @@
     </button>
   </app-page-header>
 
+  <app-segmented-control
+    groupLabel="Reports view"
+    [options]="tabOptions"
+    [value]="activeTab()"
+    (valueChange)="setTab($event)"
+  />
+
   @if (error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-2.5 text-sm text-danger">
       {{ message }}
     </p>
   }
 
-  <app-daily-timeline-card
-    [source]="filters.source"
-    [projectId]="filters.projectId || undefined"
-  />
+  @if (statusMessage(); as ok) {
+    <p role="status" class="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-300">
+      {{ ok }}
+    </p>
+  }
 
-  <!-- Single compact report filter card: date pills + filters on one row -->
-  <section
-    aria-label="Report filters"
-    class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
-  >
-    <div class="flex flex-wrap items-center gap-3">
-      <app-date-range-picker [fullWidth]="false" [compact]="true" [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
-      <div class="flex w-full flex-wrap items-center gap-3 sm:ms-auto sm:w-auto">
-        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-48">
-          <label for="memberType" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Type</label>
-          <select id="memberType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
-            <option value="all">All</option>
-            <option value="editor">Coding</option>
-            <option value="meet">Meetings</option>
-          </select>
+  <!-- ==================== TAB 1: OVERVIEW ==================== -->
+  @if (activeTab() === 'overview') {
+    <app-daily-timeline-card
+      [source]="filters.source"
+      [projectId]="filters.projectId || undefined"
+    />
+
+    <section
+      aria-label="Report filters"
+      class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <app-date-range-picker
+          [fullWidth]="false"
+          [compact]="true"
+          [preset]="dateSelection().preset"
+          (rangeChange)="onRangeChange($event)"
+        />
+        <div class="flex w-full flex-wrap items-center gap-3 sm:ms-auto sm:w-auto">
+          <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-48">
+            <label for="memberType" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Type</label>
+            <select id="memberType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
+              <option value="all">All</option>
+              <option value="editor">Coding</option>
+              <option value="meet">Meetings</option>
+              <option value="manual">Manual</option>
+            </select>
+          </div>
+          <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-64">
+            <label for="memberProject" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Project</label>
+            <select id="memberProject" appField [(ngModel)]="filters.projectId" (ngModelChange)="load()">
+              <option [ngValue]="undefined">All projects</option>
+              @for (project of projects(); track project.id) {
+                <option [value]="project.id">{{ project.name }}</option>
+              }
+            </select>
+          </div>
         </div>
-        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-64">
-          <label for="memberProject" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Project</label>
-          <select id="memberProject" appField [(ngModel)]="filters.projectId" (ngModelChange)="load()">
-            <option [ngValue]="undefined">All projects</option>
+      </div>
+    </section>
+
+    @if (busy() && !report()) {
+      <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+        <app-metric-card label="Coding" value="—" hint="Editor time" status="loading">
+          <svg icon lucideTimer [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Meetings" value="—" hint="Google Meet time" status="loading">
+          <svg icon lucideVideo [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Manual" value="—" hint="Work outside IDE" status="loading">
+          <svg icon lucideTimer [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Combined (net)" value="—" hint="Overlap removed" status="loading">
+          <svg icon lucideLayers [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Unassigned" value="—" hint="Time without a project" status="loading">
+          <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
+        </app-metric-card>
+      </section>
+    } @else if (report(); as data) {
+      <section aria-label="Report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+        <app-metric-card label="Coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time">
+          <svg icon lucideTimer [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time">
+          <svg icon lucideVideo [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
+          <svg icon lucideTimer [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card
+          label="Combined (net)"
+          [value]="formatDuration(data.combinedSeconds)"
+          [hint]="
+            data.codingSeconds + data.meetingSeconds + (data.manualSeconds ?? 0) > data.combinedSeconds
+              ? 'Overlap removed · Gross ' + formatDuration(data.codingSeconds + data.meetingSeconds + (data.manualSeconds ?? 0))
+              : 'Overlap removed'
+          "
+        >
+          <svg icon lucideLayers [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card
+          label="Unassigned"
+          [value]="formatDuration(data.unassignedSeconds)"
+          hint="Time without a project"
+        >
+          <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
+        </app-metric-card>
+      </section>
+
+      <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
+        <div class="min-w-0 lg:col-span-5">
+          <app-section-card title="By project" description="Combined time per project for this range.">
+            <app-share-list [rows]="projectShares()" emptyText="No project breakdown for this range." />
+          </app-section-card>
+        </div>
+
+        <div class="min-w-0 lg:col-span-7">
+          <app-section-card title="Daily timeline" description="Coding, meeting, and manual time per day and project.">
+            <div class="-mx-1 overflow-x-auto px-1">
+              <table class="w-full min-w-[34rem] border-collapse text-left text-sm">
+                <caption class="sr-only">Daily coding, meeting, and manual time per project</caption>
+                <thead>
+                  <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                    <th scope="col" class="py-3 pe-4 font-medium">Date</th>
+                    <th scope="col" class="py-3 pe-4 font-medium">Project</th>
+                    <th scope="col" class="py-3 pe-4 text-end font-medium">Coding</th>
+                    <th scope="col" class="py-3 pe-4 text-end font-medium">Meetings</th>
+                    <th scope="col" class="py-3 text-end font-medium">Manual</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of data.timeline; track row.date + (row.projectId ?? 'none')) {
+                    <tr class="border-b border-glass-line/60 last:border-0">
+                      <td class="py-3 pe-4 font-mono text-xs tabular-nums text-muted">{{ row.date }}</td>
+                      <td class="py-3 pe-4 text-foreground">{{ row.projectName }}</td>
+                      <td class="py-3 pe-4 text-end font-mono tabular-nums text-foreground">
+                        {{ formatDuration(row.codingSeconds) }}
+                      </td>
+                      <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.meetingSeconds) }}</td>
+                      <td class="py-3 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.manualSeconds ?? 0) }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" class="py-6 text-center text-sm text-muted">No timeline rows for this range.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </app-section-card>
+        </div>
+
+        <div class="min-w-0 lg:col-span-12">
+          <app-section-card
+            title="Meet calls"
+            description="Tracked Meet IDs from activity_events.session_id (opaque RunTime session keys)."
+          >
+            <div class="-mx-1 overflow-x-auto px-1">
+              <table class="w-full min-w-[36rem] border-collapse text-left text-sm">
+                <caption class="sr-only">Google Meet calls with Meet ID</caption>
+                <thead>
+                  <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                    <th scope="col" class="py-3 pe-4 font-medium">Meet ID</th>
+                    <th scope="col" class="py-3 pe-4 font-medium">Project</th>
+                    <th scope="col" class="py-3 pe-4 font-medium">Started</th>
+                    <th scope="col" class="py-3 text-end font-medium">Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (call of meetCallRows(); track call.meetId + call.startedAt) {
+                    <tr class="border-b border-glass-line/60 last:border-0">
+                      <td class="py-3 pe-4 font-mono text-xs text-foreground">{{ call.meetId }}</td>
+                      <td class="py-3 pe-4 text-foreground">{{ call.projectName }}</td>
+                      <td class="py-3 pe-4 font-mono text-xs tabular-nums text-muted">
+                        {{ call.startedAt | date: 'medium' }}
+                      </td>
+                      <td class="py-3 text-end font-mono tabular-nums text-foreground">
+                        {{ formatDuration(call.seconds) }}
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4" class="py-6 text-center text-sm text-muted">No Meet calls in this range.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </app-section-card>
+        </div>
+
+        <div id="unassigned-time" class="min-w-0 scroll-mt-6 lg:col-span-12">
+          <app-section-card
+            title="Unassigned time"
+            description="Map time without a project to a project for a date range. Or switch to Needs review for session-by-session assignment."
+          >
+            <form class="grid gap-4 md:grid-cols-2 xl:grid-cols-4 xl:items-end" (ngSubmit)="resolveUnassigned()">
+              <div class="flex min-w-0 flex-col gap-2">
+                <label for="assignProject" class="text-sm font-medium text-foreground">Project</label>
+                <select id="assignProject" appField [(ngModel)]="assignProjectId" name="assignProject">
+                  <option value="">Select project</option>
+                  @for (project of projects(); track project.id) {
+                    <option [value]="project.id">{{ project.name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="flex min-w-0 flex-col gap-2">
+                <label for="assignFrom" class="text-sm font-medium text-foreground">From</label>
+                <input id="assignFrom" appField type="datetime-local" [(ngModel)]="assignFrom" name="assignFrom" />
+              </div>
+              <div class="flex min-w-0 flex-col gap-2">
+                <label for="assignTo" class="text-sm font-medium text-foreground">To</label>
+                <input id="assignTo" appField type="datetime-local" [(ngModel)]="assignTo" name="assignTo" />
+              </div>
+              <button appButton type="submit" [disabled]="busy() || assigning()" class="w-full">Assign unassigned time</button>
+            </form>
+          </app-section-card>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- ==================== TAB 2: FRIDAY WORK SUMMARY ==================== -->
+  @if (activeTab() === 'weekly') {
+    <app-section-card
+      title="Weekly summary"
+      [description]="'Monday–Sunday in Asia/Kolkata · ' + selectedWeek().label + (selectedWeek().isCurrentWeek ? ' (current week)' : '')"
+    >
+      <div actions class="flex flex-wrap items-center gap-2">
+        <label for="weeklyPicker" class="sr-only">Select week</label>
+        <select
+          id="weeklyPicker"
+          appField
+          [ngModel]="selectedWeekStart()"
+          (ngModelChange)="selectWeek($event)"
+          class="w-56"
+        >
+          @for (wk of weekChoices; track wk.weekStart) {
+            <option [value]="wk.weekStart">
+              {{ wk.label }}{{ wk.isCurrentWeek ? ' (This week)' : '' }}
+            </option>
+          }
+        </select>
+        <button appButton variant="secondary" type="button" (click)="exportWeekly('xlsx')" [disabled]="exporting()">
+          Excel
+        </button>
+        <button appButton variant="secondary" type="button" (click)="exportWeekly('pdf')" [disabled]="exporting()">
+          PDF
+        </button>
+      </div>
+
+      @if (weeklyBusy() && !weeklyReport()) {
+        <app-skeleton-share-list label="Loading weekly summary" />
+      } @else if (weeklyReport(); as wkData) {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[44rem] border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                <th scope="col" class="py-3 pe-4 font-medium">Project</th>
+                <th scope="col" class="py-3 pe-4 text-end font-medium">Coding</th>
+                <th scope="col" class="py-3 pe-4 text-end font-medium">Meetings</th>
+                <th scope="col" class="py-3 pe-4 text-end font-medium">Manual</th>
+                <th scope="col" class="py-3 pe-4 text-end font-medium">Combined</th>
+                <th scope="col" class="py-3 font-medium">Delivery note (optional)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of wkData.projects; track row.projectId ?? 'unassigned') {
+                <tr class="border-b border-glass-line/60 last:border-0">
+                  <td class="py-3 pe-4 font-medium text-foreground">{{ row.projectName }}</td>
+                  <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.codingSeconds) }}</td>
+                  <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.meetingSeconds) }}</td>
+                  <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.manualSeconds ?? 0) }}</td>
+                  <td class="py-3 pe-4 text-end font-mono font-medium tabular-nums text-foreground">{{ formatDuration(row.combinedSeconds) }}</td>
+                  <td class="py-2">
+                    <div class="flex items-center gap-2">
+                      <input
+                        appField
+                        type="text"
+                        maxlength="280"
+                        placeholder="One-line delivery note…"
+                        [ngModel]="noteFor(row.projectId)"
+                        (ngModelChange)="setNoteDraft(row.projectId, $event)"
+                        [attr.aria-label]="'Delivery note for ' + row.projectName"
+                      />
+                      <button
+                        appButton
+                        variant="secondary"
+                        type="button"
+                        (click)="saveNote(row.projectId)"
+                        [disabled]="savingNoteKey() === (row.projectId ?? 'unassigned')"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="py-6 text-center text-sm text-muted">No tracked work in this week yet.</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="border-t border-glass-line font-medium">
+                <td class="py-3 pe-4 text-foreground">Weekly total (overlap removed)</td>
+                <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(wkData.codingSeconds) }}</td>
+                <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(wkData.meetingSeconds) }}</td>
+                <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(wkData.manualSeconds ?? 0) }}</td>
+                <td class="py-3 pe-4 text-end font-mono text-accent-text tabular-nums">{{ formatDuration(wkData.combinedSeconds) }}</td>
+                <td class="py-3 text-xs text-muted">Matches Excel &amp; PDF exports</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="mt-6 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-medium text-foreground">WhatsApp preview</h3>
+              <p class="text-xs text-muted">Plain text generated from the same report data. Copies only when clicked.</p>
+            </div>
+            <button appButton type="button" (click)="copyWhatsApp()">
+              @if (copiedWhatsApp()) {
+                Copied!
+              } @else {
+                Copy for WhatsApp
+              }
+            </button>
+          </div>
+          <pre class="mt-3 overflow-x-auto whitespace-pre-wrap rounded-xl border border-glass-line bg-black/20 p-3 font-mono text-xs leading-relaxed text-foreground">{{ whatsAppPreview() }}</pre>
+        </div>
+      }
+    </app-section-card>
+  }
+
+  <!-- ==================== TAB 3: WEEKLY REVIEW INBOX ==================== -->
+  @if (activeTab() === 'inbox') {
+    <app-section-card
+      title="Needs review"
+      [description]="'Unassigned coding sessions and meetings for ' + selectedWeek().label + '. Reassignment preserves your combined total.'"
+    >
+      <div actions class="flex flex-wrap items-center gap-2">
+        <select
+          appField
+          [ngModel]="selectedWeekStart()"
+          (ngModelChange)="selectWeek($event)"
+          aria-label="Review week"
+          class="w-56"
+        >
+          @for (wk of weekChoices; track wk.weekStart) {
+            <option [value]="wk.weekStart">{{ wk.label }}</option>
+          }
+        </select>
+      </div>
+
+      @if (inboxBusy()) {
+        <app-skeleton-share-list label="Loading unassigned sessions" />
+      } @else if (inboxItems().length === 0) {
+        <p class="py-4 text-sm text-muted">All coding sessions and meetings for this week are assigned to a project.</p>
+      } @else {
+        <div class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-glass-line bg-foreground/[0.03] p-3">
+          <span class="text-xs text-muted">{{ selectedInboxIds().size }} selected</span>
+          <select appField [(ngModel)]="bulkAssignProjectId" aria-label="Target project for bulk assignment" class="w-56">
+            <option value="">Choose project for bulk assign…</option>
             @for (project of projects(); track project.id) {
               <option [value]="project.id">{{ project.name }}</option>
             }
           </select>
+          <button
+            appButton
+            type="button"
+            (click)="assignBulkInboxItems()"
+            [disabled]="assigning() || selectedInboxIds().size === 0 || !bulkAssignProjectId"
+          >
+            Assign selected
+          </button>
         </div>
-      </div>
-    </div>
-  </section>
 
-  @if (busy() && !report()) {
-    <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <app-metric-card label="Coding" value="—" hint="Editor time" status="loading">
-        <svg icon lucideTimer [size]="20"></svg>
-      </app-metric-card>
-      <app-metric-card label="Meetings" value="—" hint="Google Meet time" status="loading">
-        <svg icon lucideVideo [size]="20"></svg>
-      </app-metric-card>
-      <app-metric-card label="Combined" value="—" hint="Overlap removed" status="loading">
-        <svg icon lucideLayers [size]="20"></svg>
-      </app-metric-card>
-      <app-metric-card label="Unassigned" value="—" hint="Time without a project" status="loading">
-        <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
-      </app-metric-card>
-    </section>
+        <ul class="flex flex-col gap-2.5">
+          @for (item of inboxItems(); track item.id) {
+            <li class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <label class="flex min-w-0 items-start gap-3">
+                <input
+                  type="checkbox"
+                  class="mt-1 size-4 accent-orange-500"
+                  [checked]="selectedInboxIds().has(item.id)"
+                  (change)="toggleInboxSelection(item.id)"
+                />
+                <span class="min-w-0">
+                  <span class="flex flex-wrap items-center gap-2">
+                    <span class="font-mono text-xs text-foreground">{{ item.date }}</span>
+                    <span class="text-sm font-medium text-foreground">{{ item.timeRangeLabel }}</span>
+                    <span class="rounded-full border border-glass-line px-2 py-0.5 text-xs text-muted">
+                      {{ item.sourceLabel }}
+                    </span>
+                    <span class="font-mono text-xs text-accent-text tabular-nums">
+                      {{ formatDuration(item.durationSeconds) }}
+                    </span>
+                  </span>
+                </span>
+              </label>
 
-    <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
-      <div class="min-w-0 lg:col-span-5">
-        <app-section-card title="By project" description="Combined time per project for this range.">
-          <app-skeleton-share-list label="Loading projects" />
-        </app-section-card>
-      </div>
-      <div class="min-w-0 lg:col-span-7">
-        <app-section-card title="Daily timeline" description="Coding and meeting time per day and project.">
-          <div class="flex flex-col" role="status" aria-live="polite">
-            <span class="sr-only">Loading daily timeline</span>
-            @for (i of [0, 1, 2, 3, 4]; track i) {
-              <div class="border-b border-glass-line/60 py-3 last:border-0" aria-hidden="true">
-                <app-skeleton class="h-5 w-full" />
+              <div class="flex flex-wrap items-center gap-2">
+                <select
+                  appField
+                  [(ngModel)]="rowAssignProject[item.id]"
+                  [attr.aria-label]="'Assign project for ' + item.date + ' ' + item.timeRangeLabel"
+                  class="w-48"
+                >
+                  <option value="">Select project…</option>
+                  @for (project of projects(); track project.id) {
+                    <option [value]="project.id">{{ project.name }}</option>
+                  }
+                </select>
+                <button
+                  appButton
+                  variant="secondary"
+                  type="button"
+                  (click)="assignSingleInboxItem(item)"
+                  [disabled]="assigning() || !rowAssignProject[item.id]"
+                >
+                  Assign
+                </button>
               </div>
-            }
-          </div>
-        </app-section-card>
-      </div>
-    </div>
-  } @else if (report(); as data) {
-    <section aria-label="Report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <app-metric-card label="Coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time">
-        <svg icon lucideTimer [size]="20"></svg>
-      </app-metric-card>
-      <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time">
-        <svg icon lucideVideo [size]="20"></svg>
-      </app-metric-card>
-      <app-metric-card label="Combined" [value]="formatDuration(data.combinedSeconds)" hint="Overlap removed">
-        <svg icon lucideLayers [size]="20"></svg>
-      </app-metric-card>
-      <app-metric-card
-        label="Unassigned"
-        [value]="formatDuration(data.unassignedSeconds)"
-        hint="Time without a project"
-      >
-        <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
-      </app-metric-card>
-    </section>
+            </li>
+          }
+        </ul>
+      }
 
+      @if (duplicateProjects().length > 0) {
+        <div class="mt-6 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4">
+          <h3 class="text-sm font-medium text-foreground">Possible duplicate project names</h3>
+          <p class="mt-1 text-xs text-muted">
+            These projects on your account have very similar names. Nothing is merged automatically — review them on your Projects page if you want to archive or rename one.
+          </p>
+          <ul class="mt-2 flex flex-col gap-1.5 text-xs text-foreground">
+            @for (group of duplicateProjects(); track group.normalizedKey) {
+              <li>
+                @for (p of group.projects; track p.id; let last = $last) {
+                  <span class="font-mono">{{ p.name }}</span>{{ last ? '' : ' · ' }}
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </app-section-card>
+  }
+
+  <!-- ==================== TAB 4: MANUAL WORK ENTRIES ==================== -->
+  @if (activeTab() === 'manual') {
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
       <div class="min-w-0 lg:col-span-5">
-        <app-section-card title="By project" description="Combined time per project for this range.">
-          <app-share-list [rows]="projectShares()" emptyText="No project breakdown for this range." />
-        </app-section-card>
-      </div>
-
-      <div class="min-w-0 lg:col-span-7">
-        <app-section-card title="Daily timeline" description="Coding and meeting time per day and project.">
-          <!-- The table scrolls inside its own container so the page never overflows horizontally. -->
-          <div class="-mx-1 overflow-x-auto px-1">
-            <table class="w-full min-w-[30rem] border-collapse text-left text-sm">
-              <caption class="sr-only">Daily coding and meeting time per project</caption>
-              <thead>
-                <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
-                  <th scope="col" class="py-3 pe-4 font-medium">Date</th>
-                  <th scope="col" class="py-3 pe-4 font-medium">Project</th>
-                  <th scope="col" class="py-3 pe-4 text-end font-medium">Coding</th>
-                  <th scope="col" class="py-3 text-end font-medium">Meetings</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of data.timeline; track row.date + (row.projectId ?? 'none')) {
-                  <tr class="border-b border-glass-line/60 last:border-0">
-                    <td class="py-3 pe-4 font-mono text-xs tabular-nums text-muted">{{ row.date }}</td>
-                    <td class="py-3 pe-4 text-foreground">{{ row.projectName }}</td>
-                    <td class="py-3 pe-4 text-end font-mono tabular-nums text-foreground">
-                      {{ formatDuration(row.codingSeconds) }}
-                    </td>
-                    <td class="py-3 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.meetingSeconds) }}</td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="4" class="py-6 text-center text-sm text-muted">No timeline rows for this range.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </app-section-card>
-      </div>
-
-      <div class="min-w-0 lg:col-span-12">
         <app-section-card
-          title="Meet calls"
-          description="Tracked Meet IDs from activity_events.session_id (opaque RunTime session keys)."
+          [title]="editingManualId() ? 'Edit manual entry' : 'Add manual work entry'"
+          description="Log work outside the IDE such as deployment support, physical-device testing, or project discussions."
         >
-          <div class="-mx-1 overflow-x-auto px-1">
-            <table class="w-full min-w-[36rem] border-collapse text-left text-sm">
-              <caption class="sr-only">Google Meet calls with Meet ID</caption>
-              <thead>
-                <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
-                  <th scope="col" class="py-3 pe-4 font-medium">Meet ID</th>
-                  <th scope="col" class="py-3 pe-4 font-medium">Project</th>
-                  <th scope="col" class="py-3 pe-4 font-medium">Started</th>
-                  <th scope="col" class="py-3 text-end font-medium">Duration</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (call of meetCallRows(); track call.meetId + call.startedAt) {
-                  <tr class="border-b border-glass-line/60 last:border-0">
-                    <td class="py-3 pe-4 font-mono text-xs text-foreground">{{ call.meetId }}</td>
-                    <td class="py-3 pe-4 text-foreground">{{ call.projectName }}</td>
-                    <td class="py-3 pe-4 font-mono text-xs tabular-nums text-muted">
-                      {{ call.startedAt | date: 'medium' }}
-                    </td>
-                    <td class="py-3 text-end font-mono tabular-nums text-foreground">
-                      {{ formatDuration(call.seconds) }}
-                    </td>
-                  </tr>
-                } @empty {
-                  <tr>
-                    <td colspan="4" class="py-6 text-center text-sm text-muted">No Meet calls in this range.</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </app-section-card>
-      </div>
-
-      <div class="min-w-0 lg:col-span-12">
-        <app-section-card
-          title="Unassigned time"
-          description="Map time without a project to a project for a date range. Totals refresh after you assign."
-        >
-          <form class="grid gap-4 md:grid-cols-2 xl:grid-cols-4 xl:items-end" (ngSubmit)="resolveUnassigned()">
-            <div class="flex min-w-0 flex-col gap-2">
-              <label for="assignProject" class="text-sm font-medium text-foreground">Project</label>
-              <select id="assignProject" appField [(ngModel)]="assignProjectId" name="assignProject">
+          <form class="flex flex-col gap-4" (ngSubmit)="saveManualEntry()">
+            <div class="flex flex-col gap-1.5">
+              <label for="manualProject" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">Project</label>
+              <select id="manualProject" appField [(ngModel)]="manualProjectId" name="manualProject">
                 <option value="">Select project</option>
                 @for (project of projects(); track project.id) {
                   <option [value]="project.id">{{ project.name }}</option>
                 }
               </select>
             </div>
-            <div class="flex min-w-0 flex-col gap-2">
-              <label for="assignFrom" class="text-sm font-medium text-foreground">From</label>
-              <input id="assignFrom" appField type="datetime-local" [(ngModel)]="assignFrom" name="assignFrom" />
+
+            <div class="grid grid-cols-3 gap-3">
+              <div class="flex flex-col gap-1.5">
+                <label for="manualDate" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">Date (IST)</label>
+                <input
+                  id="manualDate"
+                  appField
+                  type="date"
+                  [(ngModel)]="manualDate"
+                  (ngModelChange)="loadOverlapContext()"
+                  name="manualDate"
+                />
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="manualStart" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">Start</label>
+                <input id="manualStart" appField type="time" [(ngModel)]="manualStartTime" name="manualStart" />
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label for="manualEnd" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">End</label>
+                <input id="manualEnd" appField type="time" [(ngModel)]="manualEndTime" name="manualEnd" />
+              </div>
             </div>
-            <div class="flex min-w-0 flex-col gap-2">
-              <label for="assignTo" class="text-sm font-medium text-foreground">To</label>
-              <input id="assignTo" appField type="datetime-local" [(ngModel)]="assignTo" name="assignTo" />
+
+            <div class="flex flex-col gap-1.5">
+              <label for="manualNote" class="text-xs font-medium uppercase tracking-[0.1em] text-muted">Note (optional)</label>
+              <input
+                id="manualNote"
+                appField
+                type="text"
+                maxlength="280"
+                placeholder="e.g. Production deploy & physical device QA"
+                [(ngModel)]="manualNote"
+                name="manualNote"
+              />
             </div>
-            <button appButton type="submit" [disabled]="busy() || assigning()" class="w-full">Assign unassigned time</button>
+
+            @if (manualOverlapPreview(); as preview) {
+              <div class="rounded-xl border border-glass-line bg-foreground/[0.03] p-3 text-xs text-muted">
+                <p class="font-medium text-foreground">
+                  Overlap preview: {{ formatDuration(preview.entrySeconds) }} manual
+                  @if (preview.crossesMidnightIst) {
+                    · <span class="text-accent-text">Crosses midnight IST (split across both days)</span>
+                  }
+                </p>
+                @if (preview.overlapSeconds > 0) {
+                  <p class="mt-1">
+                    Overlaps {{ formatDuration(preview.overlapSeconds) }} with existing activity. Net added to combined total:
+                    <span class="font-mono text-foreground">{{ formatDuration(preview.netAddedSeconds) }}</span>
+                    (both records preserved).
+                  </p>
+                } @else {
+                  <p class="mt-1">No overlap with recorded activity on this date.</p>
+                }
+              </div>
+            }
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button appButton type="submit" [disabled]="manualSaving()">
+                {{ editingManualId() ? 'Save changes' : 'Add manual entry' }}
+              </button>
+              @if (editingManualId()) {
+                <button appButton variant="ghost" type="button" (click)="cancelManualEdit()">Cancel</button>
+              }
+            </div>
           </form>
         </app-section-card>
       </div>
+
+      <div class="min-w-0 lg:col-span-7">
+        <app-section-card title="Your manual entries" description="Clearly labeled Manual in timeline, summaries, and exports.">
+          @if (manualBusy()) {
+            <app-skeleton-share-list label="Loading manual entries" />
+          } @else if (manualEntries().length === 0) {
+            <p class="py-4 text-sm text-muted">No manual entries logged yet.</p>
+          } @else {
+            <ul class="flex flex-col gap-3">
+              @for (entry of manualEntries(); track entry.id) {
+                <li class="flex flex-col gap-2 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-medium text-foreground">{{ projectNameById(entry.projectId) }}</span>
+                      <span class="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent-text">
+                        Manual
+                      </span>
+                      <span class="font-mono text-xs text-foreground tabular-nums">
+                        {{ formatDuration(manualEntryDurationSeconds(entry)) }}
+                      </span>
+                    </div>
+                    <p class="mt-1 font-mono text-xs text-muted">
+                      {{ entry.startsAt | date: 'medium' }} – {{ entry.endsAt | date: 'shortTime' }}
+                    </p>
+                    @if (entry.note) {
+                      <p class="mt-1 text-xs text-foreground">{{ entry.note }}</p>
+                    }
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button appButton variant="secondary" type="button" (click)="editManualEntry(entry)">Edit</button>
+                    <button appButton variant="danger" type="button" (click)="deleteManualEntry(entry.id)">Delete</button>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </app-section-card>
+      </div>
     </div>
+  }
+
+  <!-- ==================== TAB 5: PROJECT EFFORT TRENDS ==================== -->
+  @if (activeTab() === 'trends') {
+    <app-section-card
+      title="Project effort trends"
+      description="Weekly coding, meetings, manual, and combined time for one of your projects (by project ID)."
+    >
+      <div actions class="flex items-center gap-2">
+        <label for="trendProject" class="sr-only">Project</label>
+        <select
+          id="trendProject"
+          appField
+          [(ngModel)]="trendProjectId"
+          (ngModelChange)="loadProjectTrend()"
+          class="w-60"
+        >
+          <option value="">Select project…</option>
+          @for (project of projects(); track project.id) {
+            <option [value]="project.id">{{ project.name }}</option>
+          }
+        </select>
+      </div>
+
+      @if (trendBusy()) {
+        <app-skeleton-share-list label="Loading project trend" />
+      } @else if (trendWeeks().length === 0) {
+        <p class="py-4 text-sm text-muted">Select a project to view its 12-week effort trend.</p>
+      } @else {
+        <!-- Visual trend bars -->
+        <div class="mb-6 flex flex-col gap-2">
+          @for (wk of trendWeeks(); track wk.weekStart) {
+            <div class="grid grid-cols-[10rem_1fr_5rem] items-center gap-3 text-xs">
+              <span class="truncate text-muted">
+                {{ wk.label }}
+                @if (wk.partial) {
+                  <span class="ms-1 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent-text">Partial</span>
+                }
+                @if (wk.unavailable) {
+                  <span class="ms-1 rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] text-muted">Unavailable</span>
+                }
+              </span>
+              <div class="h-3 overflow-hidden rounded-full bg-foreground/[0.06]">
+                @if (!wk.unavailable) {
+                  <div
+                    class="h-full rounded-full bg-accent transition-all"
+                    [style.width.%]="(wk.combinedSeconds / trendMaxSeconds()) * 100"
+                  ></div>
+                }
+              </div>
+              <span class="text-end font-mono tabular-nums text-foreground">
+                {{ wk.unavailable ? '—' : formatDuration(wk.combinedSeconds) }}
+              </span>
+            </div>
+          }
+        </div>
+
+        <!-- Exact values table -->
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[38rem] border-collapse text-left text-sm">
+            <thead>
+              <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                <th scope="col" class="py-2.5 pe-4 font-medium">Week (Mon–Sun IST)</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Coding</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Meetings</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Manual</th>
+                <th scope="col" class="py-2.5 pe-4 text-end font-medium">Combined</th>
+                <th scope="col" class="py-2.5 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (wk of trendWeeks(); track wk.weekStart) {
+                <tr class="border-b border-glass-line/60 last:border-0">
+                  <td class="py-2.5 pe-4 font-mono text-xs text-foreground">{{ wk.label }}</td>
+                  <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.codingSeconds) }}
+                  </td>
+                  <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.meetingSeconds) }}
+                  </td>
+                  <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.manualSeconds) }}
+                  </td>
+                  <td class="py-2.5 pe-4 text-end font-mono font-medium tabular-nums text-foreground">
+                    {{ wk.unavailable ? '—' : formatDuration(wk.combinedSeconds) }}
+                  </td>
+                  <td class="py-2.5 text-xs text-muted">
+                    @if (wk.unavailable) {
+                      Outside retained history (6 months)
+                    } @else if (wk.partial) {
+                      Partial (current week)
+                    } @else {
+                      Complete
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </app-section-card>
   }
 </div>

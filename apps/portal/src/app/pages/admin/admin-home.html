@@ -59,10 +59,18 @@
 
     <div class="min-w-0 lg:col-span-4">
       <app-section-card title="Project breakdown" description="Share of tracked time by project.">
+        @if (projectShares().length > 0) {
+          <span actions class="font-mono text-xs tabular-nums text-muted">{{ projectShares().length }}</span>
+        }
         @if (periodBusy() && !period()) {
           <app-skeleton-share-list label="Loading project breakdown" />
         } @else {
-          <app-share-list [rows]="projectShares()" emptyText="No project time in this period yet." />
+          <app-share-list
+            [rows]="projectShares()"
+            [previewCount]="6"
+            [searchable]="true"
+            emptyText="No project time in this period yet."
+          />
         }
       </app-section-card>
     </div>

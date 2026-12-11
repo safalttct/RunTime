@@ -90,3 +90,90 @@ body {
 :focus:not(:focus-visible) {
   outline: none;
 }
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, -2.5%, 0) scale(1.05);
+  }
+}
+
+@keyframes sidebar-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Pages inside the shell: stagger the routed page's own sections. */
+.route-enter:has(router-outlet) > router-outlet + * > * {
+  animation: rise-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Auth, about, and other frames: stagger this element's children. */
+.route-enter:not(:has(router-outlet)) > * {
+  animation: rise-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.route-enter:has(router-outlet) > router-outlet + * > *:nth-child(2),
+.route-enter:not(:has(router-outlet)) > *:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.route-enter:has(router-outlet) > router-outlet + * > *:nth-child(3),
+.route-enter:not(:has(router-outlet)) > *:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.route-enter:has(router-outlet) > router-outlet + * > *:nth-child(4),
+.route-enter:not(:has(router-outlet)) > *:nth-child(4) {
+  animation-delay: 0.15s;
+}
+
+.route-enter:has(router-outlet) > router-outlet + * > *:nth-child(5),
+.route-enter:not(:has(router-outlet)) > *:nth-child(5) {
+  animation-delay: 0.2s;
+}
+
+.route-enter:has(router-outlet) > router-outlet + * > *:nth-child(n + 6),
+.route-enter:not(:has(router-outlet)) > *:nth-child(n + 6) {
+  animation-delay: 0.24s;
+}
+
+.ambient-drift {
+  animation: drift 22s ease-in-out infinite;
+}
+
+.ambient-drift-slow {
+  animation: drift 30s ease-in-out infinite reverse;
+}
+
+.sidebar-enter {
+  animation: sidebar-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-enter:has(router-outlet) > router-outlet + * > *,
+  .route-enter:not(:has(router-outlet)) > *,
+  .ambient-drift,
+  .ambient-drift-slow,
+  .sidebar-enter {
+    animation: none;
+  }
+}

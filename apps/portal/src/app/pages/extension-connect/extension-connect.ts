@@ -15,19 +15,17 @@ import { GlassCard } from '../../shared/ui/glass-card';
 type ConnectStatus = 'working' | 'connected' | 'error';
 type ConnectTarget = 'chrome' | 'editor' | 'loopback';
 
-/** Keep in sync with apps/visual-studio-extension and apps/android-studio-plugin versions. */
-const DEFAULT_CLIENT_VERSIONS: Record<'visual_studio' | 'android_studio', string> = {
-  visual_studio: '0.1.5',
-  android_studio: '0.1.3',
-};
-
 function parseLoopbackClientApp(raw: string | null): 'visual_studio' | 'android_studio' {
   return raw?.trim().toLowerCase() === 'android_studio' ? 'android_studio' : 'visual_studio';
 }
 
-function parseSafeClientVersion(raw: string | null, fallback: string): string {
+/**
+ * Returns the version the IDE reported, or null when it is missing or malformed.
+ * Never substitute the portal's published version: that would record a version the device may not have.
+ */
+function parseSafeClientVersion(raw: string | null): string | null {
   const v = raw?.trim() ?? '';
-  return /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v) ? v : fallback;
+  return /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(v) ? v : null;
 }
 
 /**
@@ -315,10 +313,7 @@ export class ExtensionConnectPage implements OnInit {
     const callback = this.loopbackCallback;
     const clientApp = this.loopbackApp;
     const ideName = clientApp === 'android_studio' ? 'Android Studio' : 'Visual Studio';
-    const clientVersion = parseSafeClientVersion(
-      this.route.snapshot.queryParamMap.get('clientVersion'),
-      DEFAULT_CLIENT_VERSIONS[clientApp],
-    );
+    const clientVersion = parseSafeClientVersion(this.route.snapshot.queryParamMap.get('clientVersion'));
     const state = this.route.snapshot.queryParamMap.get('state')?.trim() ?? '';
     const label =
       this.route.snapshot.queryParamMap.get('label')?.trim() || `${ideName} @ Runtime`;
@@ -330,9 +325,10 @@ export class ExtensionConnectPage implements OnInit {
     }
 
     try {
+      // Omit clientVersion when the IDE did not send one, so the device stays "version unknown".
       const enrolled = await this.enrollDevice('editor', label, {
         clientApp,
-        clientVersion,
+        ...(clientVersion ? { clientVersion } : {}),
       });
       if (!enrolled) {
         return;

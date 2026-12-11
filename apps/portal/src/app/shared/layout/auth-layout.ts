@@ -4,6 +4,7 @@ import { LucideChartColumn, LucideLayers, LucideZap } from '@lucide/angular';
 import { BrandLogo } from '../ui/brand-logo';
 import { ThemeToggle } from '../ui/theme-toggle';
 import { BackgroundEffects } from './background-effects';
+import { RouteEnter } from '../ui/route-enter';
 
 /**
  * Shared frame for /login and /signup: floating glass header, marketing hero, and a
@@ -14,7 +15,7 @@ import { BackgroundEffects } from './background-effects';
   selector: 'app-auth-layout',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, BackgroundEffects, BrandLogo, ThemeToggle, LucideChartColumn, LucideLayers, LucideZap],
+  imports: [RouterLink, BackgroundEffects, BrandLogo, ThemeToggle, LucideChartColumn, LucideLayers, LucideZap, RouteEnter],
   template: `
     <app-background-effects variant="auth" />
 
@@ -33,7 +34,7 @@ import { BackgroundEffects } from './background-effects';
           <app-theme-toggle />
         </header>
 
-        <main class="grid flex-1 items-center gap-10 py-8 lg:grid-cols-2 lg:gap-16 lg:py-12">
+        <main appRouteEnter class="grid flex-1 items-center gap-10 py-8 lg:grid-cols-2 lg:gap-16 lg:py-12">
           <section aria-labelledby="hero-heading" class="order-2 min-w-0 lg:order-1">
             <p
               class="inline-flex items-center gap-2 rounded-full border border-glass-line bg-glass px-3 py-1.5 text-sm text-muted shadow-glass backdrop-blur-md supports-[backdrop-filter:blur(1px)]:bg-glass"

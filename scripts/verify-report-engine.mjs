@@ -206,4 +206,65 @@ const idleWakeReport = buildReport(
 );
 assert(idleWakeReport.codingSeconds === 360, `Idle+wake expected 360s, got ${idleWakeReport.codingSeconds}`);
 
-console.log('Pass: report-engine year, AT-4 overlap, meeting preemption, midnight IST split, project switch, and idle+wake checks');
+// 7. Manual entry overlap: coding 14:00-14:30 IST (30m) + manual 14:20-14:40 IST (20m) -> combined 40m (2400s)
+const manualOverlapEvents = [
+  { id: 'mo-1', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'context_start', occurred_at: '2026-12-09T14:00:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-2', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:15:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-3', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'context_stop',  occurred_at: '2026-12-09T14:30:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+];
+const manualOverlapEntries = [
+  {
+    id: 'man-1',
+    owner_user_id: overlapFixture.ownerUserId,
+    project_id: overlapFixture.projectA,
+    starts_at: '2026-12-09T14:20:00+05:30',
+    ends_at: '2026-12-09T14:40:00+05:30',
+    note: 'Deployment support',
+  },
+];
+const manualOverlapReport = buildReport(
+  manualOverlapEvents,
+  [],
+  2026,
+  undefined,
+  'all',
+  new Map([[overlapFixture.projectA, 'Project A']]),
+  new Map([[overlapFixture.ownerUserId, 'Dev One']]),
+  new Date(overlapFixture.from),
+  new Date(overlapFixture.to),
+  manualOverlapEntries,
+);
+assert(manualOverlapReport.codingSeconds === 1800, `Manual overlap coding expected 1800s, got ${manualOverlapReport.codingSeconds}`);
+assert(manualOverlapReport.manualSeconds === 1200, `Manual overlap manual expected 1200s, got ${manualOverlapReport.manualSeconds}`);
+assert(manualOverlapReport.combinedSeconds === 2400, `Manual overlap combined expected 2400s (40m), got ${manualOverlapReport.combinedSeconds}`);
+
+// 8. Manual entry crossing midnight IST: 23:40 Dec 9 -> 00:30 Dec 10 (20m on Dec 9, 30m on Dec 10)
+const midnightManual = [
+  {
+    id: 'man-mid',
+    owner_user_id: overlapFixture.ownerUserId,
+    project_id: overlapFixture.projectA,
+    starts_at: '2026-12-09T23:40:00+05:30',
+    ends_at: '2026-12-10T00:30:00+05:30',
+    note: 'Late release check',
+  },
+];
+const midnightManualReport = buildReport(
+  [],
+  [],
+  2026,
+  undefined,
+  'all',
+  new Map([[overlapFixture.projectA, 'Project A']]),
+  new Map([[overlapFixture.ownerUserId, 'Dev One']]),
+  new Date('2026-12-09T00:00:00+05:30'),
+  new Date('2026-12-10T23:59:59.999+05:30'),
+  midnightManual,
+);
+const manualDec9Row = midnightManualReport.timeline.find((r) => r.date === '2026-12-09');
+const manualDec10Row = midnightManualReport.timeline.find((r) => r.date === '2026-12-10');
+assert(manualDec9Row?.manualSeconds === 1200, `Midnight manual Dec 9 expected 1200s, got ${manualDec9Row?.manualSeconds}`);
+assert(manualDec10Row?.manualSeconds === 1800, `Midnight manual Dec 10 expected 1800s, got ${manualDec10Row?.manualSeconds}`);
+assert(midnightManualReport.combinedSeconds === 3000, `Midnight manual total expected 3000s, got ${midnightManualReport.combinedSeconds}`);
+
+console.log('Pass: report-engine year, AT-4 overlap, meeting preemption, midnight IST split, project switch, idle+wake, manual overlap, and midnight manual checks');

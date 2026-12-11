@@ -1,109 +1,108 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { type DeviceRow, TeamDataService } from '../team/team-data.service';
+import { PUBLISHED_EXTENSIONS } from './extension-catalog';
 import {
-  CHROME_EXTENSION_UPDATED_IN_RELEASE,
-  CHROME_EXTENSION_VERSION,
-  EDITOR_EXTENSION_UPDATED_IN_RELEASE,
-  EDITOR_EXTENSION_VERSION,
-} from '../../pages/setup/extension-versions';
+  type DeviceForUpdate,
+  type DeviceUpdateStatus,
+  type UpdateNotice,
+  buildUpdateNotices,
+  classifyDevices,
+  visibleNotices,
+} from './extension-update-policy';
 
-export interface ExtensionUpdateItem {
-  kind: 'chrome' | 'editor';
-  name: string;
-  version: string;
+const DISMISSED_PREFIX = 'runtime:ext-update-dismissed:';
+
+/** Maps a devices row to the policy input. Shared by the dashboard and the Devices page. */
+export function toUpdateInput(device: DeviceRow): DeviceForUpdate {
+  return {
+    id: device.id,
+    label: device.label,
+    source: device.source,
+    clientApp: device.clientApp,
+    clientVersion: device.clientVersion,
+    revokedAt: device.revokedAt,
+  };
 }
 
-interface ReadState {
-  chrome?: string;
-  editor?: string;
-}
-
-const STORAGE_PREFIX = 'runtime:ext-update-read:';
-
-function readStoredState(userId: string): ReadState | null {
+function readDismissed(userId: string): Set<string> {
   try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${userId}`);
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object') {
-      return null;
-    }
-    return parsed as ReadState;
+    const raw = localStorage.getItem(`${DISMISSED_PREFIX}${userId}`);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []);
   } catch {
-    return null;
+    return new Set();
   }
 }
 
-function writeStoredState(userId: string, state: ReadState): void {
+function writeDismissed(userId: string, keys: ReadonlySet<string>): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${userId}`, JSON.stringify(state));
+    localStorage.setItem(`${DISMISSED_PREFIX}${userId}`, JSON.stringify([...keys]));
   } catch {
-    // Ignore storage quota or private-mode errors.
+    // Storage can be unavailable (private mode or quota). The notice then simply shows again.
   }
 }
 
 /**
- * Tracks whether the signed-in member has an unread Chrome or IDE extension update.
- * Admins are intentionally excluded — only regular members see the dashboard alert.
+ * Member-only update notices for installed RunTime extensions.
+ *
+ * Notices come only from each device's reported client version compared with the latest
+ * published version of the same plugin. Portal releases never create notices. Dismissals are
+ * stored per member, per plugin, and per published version.
  */
 @Injectable({ providedIn: 'root' })
 export class ExtensionUpdateAlertService {
   private readonly auth = inject(AuthService);
-  private readonly revision = signal(0);
+  private readonly team = inject(TeamDataService);
 
-  readonly updates = computed<readonly ExtensionUpdateItem[]>(() => {
-    // Re-evaluate after markAsRead().
-    this.revision();
+  private readonly devices = signal<readonly DeviceRow[]>([]);
+  private readonly dismissedKeys = signal<ReadonlySet<string>>(new Set());
 
-    const user = this.auth.user();
-    const membership = this.auth.membership();
-    if (!user || membership?.role !== 'member') {
+  /** Statuses for every device, including revoked and unknown. */
+  readonly statuses = computed<readonly DeviceUpdateStatus[]>(() =>
+    classifyDevices(this.devices().map(toUpdateInput), PUBLISHED_EXTENSIONS),
+  );
+
+  /** Every outdated plugin, before dismissal. */
+  readonly allNotices = computed<readonly UpdateNotice[]>(() => {
+    if (!this.isMember()) {
       return [];
     }
-
-    const stored = readStoredState(user.id);
-    if (stored === null) {
-      // First visit: only alert if an extension actually changed in this deploy.
-      // Otherwise seed the baseline so future extension version bumps are detected.
-      const items: ExtensionUpdateItem[] = [];
-      if (CHROME_EXTENSION_UPDATED_IN_RELEASE) {
-        items.push({ kind: 'chrome', name: 'Chrome Extension', version: CHROME_EXTENSION_VERSION });
-      }
-      if (EDITOR_EXTENSION_UPDATED_IN_RELEASE) {
-        items.push({ kind: 'editor', name: 'VS Code / Cursor / Antigravity Extension', version: EDITOR_EXTENSION_VERSION });
-      }
-      if (items.length === 0) {
-        writeStoredState(user.id, {
-          chrome: CHROME_EXTENSION_VERSION,
-          editor: EDITOR_EXTENSION_VERSION,
-        });
-      }
-      return items;
-    }
-
-    const items: ExtensionUpdateItem[] = [];
-    if (stored.chrome !== CHROME_EXTENSION_VERSION) {
-      items.push({ kind: 'chrome', name: 'Chrome Extension', version: CHROME_EXTENSION_VERSION });
-    }
-    if (stored.editor !== EDITOR_EXTENSION_VERSION) {
-      items.push({ kind: 'editor', name: 'VS Code / Cursor / Antigravity Extension', version: EDITOR_EXTENSION_VERSION });
-    }
-    return items;
+    return buildUpdateNotices(this.statuses(), PUBLISHED_EXTENSIONS);
   });
+
+  /** Notices the member has not dismissed. Shown in the single compact dashboard card. */
+  readonly updates = computed<readonly UpdateNotice[]>(() =>
+    visibleNotices(this.allNotices(), this.dismissedKeys()),
+  );
 
   readonly hasUpdates = computed(() => this.updates().length > 0);
 
-  markAsRead(): void {
+  /** Loads the member's devices and restores this user's dismissals. Safe to call repeatedly. */
+  async refresh(): Promise<void> {
+    const user = this.auth.user();
+    if (!user || !this.isMember()) {
+      this.devices.set([]);
+      return;
+    }
+    this.dismissedKeys.set(readDismissed(user.id));
+    const { devices } = await this.team.listOwnDevicesForUpdates();
+    this.devices.set(devices);
+  }
+
+  /** Hides one plugin's notice for its current published version. Other plugins are unaffected. */
+  dismiss(notice: UpdateNotice): void {
     const user = this.auth.user();
     if (!user) {
       return;
     }
-    writeStoredState(user.id, {
-      chrome: CHROME_EXTENSION_VERSION,
-      editor: EDITOR_EXTENSION_VERSION,
-    });
-    this.revision.update((n) => n + 1);
+    const next = new Set(this.dismissedKeys());
+    next.add(notice.key);
+    writeDismissed(user.id, next);
+    this.dismissedKeys.set(next);
+  }
+
+  private isMember(): boolean {
+    return this.auth.membership()?.role === 'member';
   }
 }

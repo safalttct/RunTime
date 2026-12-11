@@ -1,7 +1,12 @@
 User-agent: *
+Allow: /
+Allow: /about
 Allow: /login
 Allow: /signup
 Disallow: /app/
 Disallow: /admin/
 Disallow: /extension/
+Disallow: /dashboard
 Disallow: /config-error
+
+Sitemap: https://myruntime.vercel.app/sitemap.xml

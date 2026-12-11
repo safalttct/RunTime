@@ -32,8 +32,20 @@ export interface TeamMemberRow {
 export interface ProjectRow {
   id: string;
   name: string;
+  ownerUserId?: string;
   archivedAt: string | null;
   aliases: string[];
+}
+
+/** Columns selected from public.devices for member device lists. */
+interface DeviceDbRow {
+  id: string;
+  source: 'editor' | 'meet';
+  label: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  client_app: string | null;
+  client_version: string | null;
 }
 
 export interface DeviceRow {
@@ -42,6 +54,16 @@ export interface DeviceRow {
   label: string | null;
   createdAt: string;
   revokedAt: string | null;
+  /** Null for devices paired before the client was reported (editor and Chrome today). */
+  clientApp: string | null;
+  /** Version the device reported when it was paired. Null when not reported. */
+  clientVersion: string | null;
+  /** Newest synced event for this device. Null until the first activity syncs. */
+  lastActivityAt: string | null;
+  /** Project ID from the newest synced event for this device, if any. */
+  lastProjectId: string | null;
+  /** Resolved project name for lastProjectId, if any. */
+  lastProjectName: string | null;
 }
 
 export type TeamDeviceStatus = 'active' | 'inactive' | 'revoked';
@@ -151,7 +173,7 @@ export class TeamDataService {
 
     const { data, error } = await client
       .from('projects')
-      .select('id, name, archived_at, project_aliases(alias)')
+      .select('id, name, owner_user_id, archived_at, project_aliases(alias)')
       .eq('team_id', teamId)
       .order('name');
 
@@ -164,6 +186,7 @@ export class TeamDataService {
       return {
         id: row.id as string,
         name: row.name as string,
+        ownerUserId: (row.owner_user_id as string | undefined) ?? undefined,
         archivedAt: (row.archived_at as string | null) ?? null,
         aliases: aliases.map((a) => a.alias),
       };
@@ -413,7 +436,7 @@ export class TeamDataService {
 
     let query = client
       .from('devices')
-      .select('id, source, label, created_at, revoked_at')
+      .select('id, source, label, created_at, revoked_at, client_app, client_version')
       .eq('owner_user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(size + 1);
@@ -426,14 +449,68 @@ export class TeamDataService {
       return errorPage(error?.message ?? 'Could not load devices.');
     }
 
-    const rows = data.map((row) => ({
-      id: row.id as string,
-      source: row.source as 'editor' | 'meet',
-      label: (row.label as string | null) ?? null,
-      createdAt: row.created_at as string,
-      revokedAt: (row.revoked_at as string | null) ?? null,
-    }));
+    const pageRows = data.slice(0, size);
+    const detailsByDevice = await this.lastActivityDetailsByDevice(pageRows.map((row) => row.id as string));
+    const projectIds = [...detailsByDevice.values()]
+      .map((d) => d.projectId)
+      .filter((id): id is string => Boolean(id));
+    const projectNames = await this.projectNamesFor(projectIds);
+    const rows = data.map((row) => {
+      const detail = detailsByDevice.get(row.id as string);
+      const lastProjectId = detail?.projectId ?? null;
+      return this.toDeviceRow(row, {
+        lastActivityAt: detail?.occurredAt ?? null,
+        lastProjectId,
+        lastProjectName: lastProjectId ? (projectNames.get(lastProjectId) ?? 'Project') : null,
+      });
+    });
     return { error: null, ...pageFromRows(rows, size, (row) => row.createdAt) };
+  }
+
+  /**
+   * Every device of the signed-in member (revoked included), newest first. Used by the dashboard
+   * update notice, which needs the full set to compare installed versions. Members rarely exceed a
+   * few devices, so one bounded query is enough.
+   */
+  async listOwnDevicesForUpdates(limit = 200): Promise<{ devices: DeviceRow[]; error: string | null }> {
+    const client = this.auth.getClient();
+    const user = this.auth.user();
+    if (!client || !user) {
+      return { devices: [], error: 'Not signed in.' };
+    }
+    const { data, error } = await client
+      .from('devices')
+      .select('id, source, label, created_at, revoked_at, client_app, client_version')
+      .eq('owner_user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error || !data) {
+      return { devices: [], error: error?.message ?? 'Could not load devices.' };
+    }
+    return {
+      devices: data.map((row) =>
+        this.toDeviceRow(row, { lastActivityAt: null, lastProjectId: null, lastProjectName: null }),
+      ),
+      error: null,
+    };
+  }
+
+  private toDeviceRow(
+    row: DeviceDbRow,
+    activity: { lastActivityAt: string | null; lastProjectId: string | null; lastProjectName: string | null },
+  ): DeviceRow {
+    return {
+      id: row.id,
+      source: row.source,
+      label: row.label ?? null,
+      createdAt: row.created_at,
+      revokedAt: row.revoked_at ?? null,
+      clientApp: row.client_app ?? null,
+      clientVersion: row.client_version ?? null,
+      lastActivityAt: activity.lastActivityAt,
+      lastProjectId: activity.lastProjectId,
+      lastProjectName: activity.lastProjectName,
+    };
   }
 
   async startPairing(): Promise<{ code?: string; expiresAt?: string; error?: string }> {
@@ -576,8 +653,19 @@ export class TeamDataService {
   }
 
   private async lastActivityByDevice(deviceIds: readonly string[]): Promise<Map<string, string>> {
-    const client = this.auth.getClient();
+    const details = await this.lastActivityDetailsByDevice(deviceIds);
     const result = new Map<string, string>();
+    for (const [id, detail] of details) {
+      result.set(id, detail.occurredAt);
+    }
+    return result;
+  }
+
+  private async lastActivityDetailsByDevice(
+    deviceIds: readonly string[],
+  ): Promise<Map<string, { occurredAt: string; projectId: string | null }>> {
+    const client = this.auth.getClient();
+    const result = new Map<string, { occurredAt: string; projectId: string | null }>();
     if (!client || deviceIds.length === 0) {
       return result;
     }
@@ -586,18 +674,22 @@ export class TeamDataService {
       deviceIds.map(async (deviceId) => {
         const { data } = await client
           .from('activity_events')
-          .select('occurred_at')
+          .select('occurred_at, project_id')
           .eq('device_id', deviceId)
           .order('occurred_at', { ascending: false })
           .limit(1)
           .maybeSingle();
-        return { deviceId, occurredAt: (data?.occurred_at as string | undefined) ?? null };
+        return {
+          deviceId,
+          occurredAt: (data?.occurred_at as string | undefined) ?? null,
+          projectId: (data?.project_id as string | null | undefined) ?? null,
+        };
       }),
     );
 
-    for (const { deviceId, occurredAt } of lookups) {
+    for (const { deviceId, occurredAt, projectId } of lookups) {
       if (occurredAt) {
-        result.set(deviceId, occurredAt);
+        result.set(deviceId, { occurredAt, projectId });
       }
     }
     return result;

@@ -1,30 +1,53 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { LucideLayers, LucideTimer, LucideTriangleExclamationPoint, LucideVideo } from '@lucide/angular';
 import {
   ActivityAnalyticsService,
   MeetCallRow,
 } from '../../core/analytics/activity-analytics.service';
-import { formatPercent, share } from '../../core/analytics/dashboard-math';
+import { formatPercent, share, ymdInReportZone } from '../../core/analytics/dashboard-math';
 import { AuthService } from '../../core/auth/auth.service';
-import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import {
+  type ProjectEffortWeek,
+  type TimeSpan,
+  buildProjectEffortTrend,
+  previewManualOverlap,
+} from '../../core/reports/manual-overlap';
+import {
+  type DuplicateProjectGroup,
+  type UnassignedSessionItem,
+  buildUnassignedInbox,
+  findDuplicateProjectNames,
+} from '../../core/reports/review-inbox';
+import {
+  type ManualWorkEntryRow,
   ReportFilters,
   ReportPayload,
   ReportService,
   formatDuration,
 } from '../../core/reports/report.service';
+import {
+  type IstWeekBounds,
+  formatWhatsAppSummary,
+  recentIstWeeks,
+} from '../../core/reports/weekly-summary';
+import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { FieldDirective } from '../../shared/ui/field.directive';
 import { MetricCard } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
+import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
 import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
+
+type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends';
 
 @Component({
   selector: 'app-member-reports',
@@ -43,6 +66,7 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
     MetricCard,
     PageHeader,
     SectionCard,
+    SegmentedControl,
     ShareList,
     Skeleton,
     SkeletonShareList,
@@ -54,24 +78,111 @@ export class MemberReportsPage implements OnInit {
   private readonly team = inject(TeamDataService);
   private readonly auth = inject(AuthService);
   private readonly analytics = inject(ActivityAnalyticsService);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly formatDuration = formatDuration;
   protected readonly projects = signal<ProjectRow[]>([]);
   protected readonly report = signal<ReportPayload | null>(null);
   protected readonly meetCalls = signal<MeetCallRow[]>([]);
   protected readonly error = signal<string | null>(null);
+  protected readonly statusMessage = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly assigning = signal(false);
   protected readonly exporting = signal(false);
 
+  protected readonly tabOptions: readonly SegmentOption[] = [
+    { value: 'overview', label: 'Overview' },
+    { value: 'weekly', label: 'Weekly summary' },
+    { value: 'inbox', label: 'Needs review' },
+    { value: 'manual', label: 'Manual entries' },
+    { value: 'trends', label: 'Project trends' },
+  ];
+  protected readonly activeTab = signal<ReportsTab>('overview');
+
+  // --- Feature 1: Friday Work Summary ---
+  protected readonly todayYmd = ymdInReportZone(new Date());
+  protected readonly weekChoices: readonly IstWeekBounds[] = recentIstWeeks(this.todayYmd, 12);
+  protected readonly selectedWeekStart = signal<string>(this.weekChoices[0].weekStart);
+  protected readonly selectedWeek = computed(
+    () => this.weekChoices.find((w) => w.weekStart === this.selectedWeekStart()) ?? this.weekChoices[0],
+  );
+  protected readonly weeklyReport = signal<ReportPayload | null>(null);
+  protected readonly weeklyBusy = signal(false);
+  protected readonly weeklyNotes = signal<Record<string, string>>({});
+  protected readonly savingNoteKey = signal<string | null>(null);
+  protected readonly copiedWhatsApp = signal(false);
+
+  protected readonly whatsAppPreview = computed(() => {
+    const data = this.weeklyReport();
+    const wk = this.selectedWeek();
+    const notesMap = new Map(Object.entries(this.weeklyNotes()));
+    const metadata = this.auth.user()?.user_metadata as Record<string, unknown> | undefined;
+    const memberName =
+      typeof metadata?.['display_name'] === 'string' ? metadata['display_name'].trim() : undefined;
+    return formatWhatsAppSummary({
+      weekLabel: wk.label,
+      memberName,
+      rows: (data?.projects ?? []).map((p) => ({
+        projectId: p.projectId,
+        projectName: p.projectName,
+        codingSeconds: p.codingSeconds,
+        meetingSeconds: p.meetingSeconds,
+        manualSeconds: p.manualSeconds ?? 0,
+        combinedSeconds: p.combinedSeconds,
+      })),
+      notesByProjectKey: notesMap,
+      totalCombinedSeconds: data?.combinedSeconds ?? 0,
+    });
+  });
+
+  // --- Feature 2: Weekly Review Inbox ---
+  protected readonly inboxItems = signal<UnassignedSessionItem[]>([]);
+  protected readonly inboxBusy = signal(false);
+  protected readonly selectedInboxIds = signal<ReadonlySet<string>>(new Set());
+  protected bulkAssignProjectId = '';
+  protected readonly rowAssignProject: Record<string, string> = {};
+  protected readonly duplicateProjects = computed<DuplicateProjectGroup[]>(() =>
+    findDuplicateProjectNames(this.projects().filter((p) => !p.archivedAt)),
+  );
+
+  // --- Feature 4: Manual Work Entries ---
+  protected readonly manualEntries = signal<ManualWorkEntryRow[]>([]);
+  protected readonly manualBusy = signal(false);
+  protected readonly manualSaving = signal(false);
+  protected readonly editingManualId = signal<string | null>(null);
+  protected manualProjectId = '';
+  protected manualDate = this.todayYmd;
+  protected manualStartTime = '14:00';
+  protected manualEndTime = '14:30';
+  protected manualNote = '';
+  protected readonly overlapReferenceSpans = signal<TimeSpan[]>([]);
+
+  protected readonly manualOverlapPreview = computed(() => {
+    const range = this.computeManualIsoRange();
+    if (!range) return null;
+    return previewManualOverlap(
+      Date.parse(range.startsAt),
+      Date.parse(range.endsAt),
+      this.overlapReferenceSpans(),
+    );
+  });
+
+  // --- Feature 5: Project Effort Trends ---
+  protected trendProjectId = '';
+  protected readonly trendBusy = signal(false);
+  protected readonly trendWeeks = signal<ProjectEffortWeek[]>([]);
+  protected readonly trendMaxSeconds = computed(() =>
+    Math.max(1, ...this.trendWeeks().map((w) => w.combinedSeconds)),
+  );
+
+  // --- Existing Overview state ---
   protected readonly projectShares = computed<ShareRow[]>(() => {
     const data = this.report();
-    if (!data) {
-      return [];
-    }
+    if (!data) return [];
     return data.projects.map((row) => {
       const fraction = share(row.combinedSeconds, data.combinedSeconds);
       return {
+        id: row.projectId ?? 'unassigned',
         label: row.projectName,
         share: fraction,
         detail: `${formatDuration(row.combinedSeconds)} · ${formatPercent(fraction)}`,
@@ -95,22 +206,58 @@ export class MemberReportsPage implements OnInit {
     source: 'all',
   };
 
+  protected assignProjectId = '';
+  protected assignFrom = '';
+  protected assignTo = '';
+
+  constructor() {
+    this.route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => {
+      if (fragment === 'needs-review') {
+        this.setTab('inbox');
+      } else if (fragment === 'weekly-summary') {
+        this.setTab('weekly');
+      } else if (fragment === 'manual-entries') {
+        this.setTab('manual');
+      }
+    });
+  }
+
+  async ngOnInit(): Promise<void> {
+    const list = await this.team.listProjects();
+    this.projects.set(list);
+    const active = list.filter((p) => !p.archivedAt);
+    if (active.length > 0) {
+      this.manualProjectId = active[0].id;
+      this.trendProjectId = active[0].id;
+    }
+    await Promise.all([this.load(), this.loadWeeklySummary(), this.loadInbox(), this.loadManualEntries()]);
+    if (this.trendProjectId) {
+      await this.loadProjectTrend();
+    }
+  }
+
+  protected setTab(value: string): void {
+    if (
+      value === 'overview' ||
+      value === 'weekly' ||
+      value === 'inbox' ||
+      value === 'manual' ||
+      value === 'trends'
+    ) {
+      this.activeTab.set(value);
+      this.statusMessage.set(null);
+      if (value === 'manual') {
+        void this.loadOverlapContext();
+      }
+    }
+  }
+
   protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
     this.dateSelection.set(selection);
     this.filters.range = selection.range;
     this.filters.year = selection.year;
     this.filters.from = selection.from;
     this.filters.to = selection.to;
-    await this.load();
-  }
-
-  protected assignProjectId = '';
-  protected assignFrom = '';
-  protected assignTo = '';
-
-
-  async ngOnInit(): Promise<void> {
-    this.projects.set(await this.team.listProjects());
     await this.load();
   }
 
@@ -159,10 +306,340 @@ export class MemberReportsPage implements OnInit {
     }
   }
 
-  protected async resolveUnassigned(): Promise<void> {
-    if (this.assigning()) {
+  // --- Feature 1: Friday Work Summary methods ---
+
+  protected async selectWeek(weekStart: string): Promise<void> {
+    this.selectedWeekStart.set(weekStart);
+    await Promise.all([this.loadWeeklySummary(), this.loadInbox()]);
+  }
+
+  protected async loadWeeklySummary(): Promise<void> {
+    const wk = this.selectedWeek();
+    this.weeklyBusy.set(true);
+    const [reportRes, notesRes] = await Promise.all([
+      this.reports.fetchReport({
+        range: 'custom',
+        year: wk.year,
+        from: wk.fromIso,
+        to: wk.toIso,
+        source: 'all',
+        scope: 'self',
+      }),
+      this.reports.listWeeklyNotes(wk.weekStart),
+    ]);
+
+    if (reportRes.error) {
+      this.error.set(reportRes.error);
+    } else {
+      this.weeklyReport.set(reportRes.data ?? null);
+    }
+
+    const noteMap: Record<string, string> = {};
+    for (const row of notesRes.data) {
+      noteMap[row.projectId ?? 'unassigned'] = row.note;
+    }
+    this.weeklyNotes.set(noteMap);
+    this.weeklyBusy.set(false);
+  }
+
+  protected noteFor(projectId: string | null): string {
+    return this.weeklyNotes()[projectId ?? 'unassigned'] ?? '';
+  }
+
+  protected setNoteDraft(projectId: string | null, value: string): void {
+    const key = projectId ?? 'unassigned';
+    this.weeklyNotes.update((current) => ({ ...current, [key]: value }));
+  }
+
+  protected async saveNote(projectId: string | null): Promise<void> {
+    const key = projectId ?? 'unassigned';
+    this.savingNoteKey.set(key);
+    this.error.set(null);
+    this.statusMessage.set(null);
+    const result = await this.reports.saveWeeklyNote(
+      this.selectedWeek().weekStart,
+      projectId,
+      this.noteFor(projectId),
+    );
+    this.savingNoteKey.set(null);
+    if (result.error) {
+      this.error.set(result.error);
       return;
     }
+    this.statusMessage.set('Weekly delivery note saved.');
+  }
+
+  protected async copyWhatsApp(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.whatsAppPreview());
+      this.copiedWhatsApp.set(true);
+      setTimeout(() => this.copiedWhatsApp.set(false), 2000);
+    } catch {
+      this.error.set('Could not access clipboard. Select and copy the preview text manually.');
+    }
+  }
+
+  protected async exportWeekly(format: 'xlsx' | 'pdf'): Promise<void> {
+    const wk = this.selectedWeek();
+    this.exporting.set(true);
+    this.error.set(null);
+    const result = await this.reports.exportReport(
+      {
+        range: 'custom',
+        year: wk.year,
+        from: wk.fromIso,
+        to: wk.toIso,
+        source: 'all',
+        scope: 'self',
+      },
+      format,
+    );
+    this.exporting.set(false);
+    if (result.error) {
+      this.error.set(result.error);
+    }
+  }
+
+  // --- Feature 2: Weekly Review Inbox methods ---
+
+  protected async loadInbox(): Promise<void> {
+    const userId = this.auth.user()?.id;
+    if (!userId) return;
+    const wk = this.selectedWeek();
+    this.inboxBusy.set(true);
+    const [eventsRes, adjustments] = await Promise.all([
+      this.analytics.rangeEvents({ fromIso: wk.fromIso, toIso: wk.toIso, ownerUserId: userId }),
+      this.reports.listTimeAdjustments(userId),
+    ]);
+    if (eventsRes.error) {
+      this.error.set(eventsRes.error);
+    }
+    this.inboxItems.set(buildUnassignedInbox(eventsRes.data, adjustments));
+    this.selectedInboxIds.set(new Set());
+    this.inboxBusy.set(false);
+  }
+
+  protected toggleInboxSelection(id: string): void {
+    this.selectedInboxIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  protected async assignSingleInboxItem(item: UnassignedSessionItem): Promise<void> {
+    const projectId = this.rowAssignProject[item.id];
+    if (!projectId) {
+      this.error.set('Choose a project for that session first.');
+      return;
+    }
+    this.assigning.set(true);
+    this.error.set(null);
+    const res = await this.reports.assignUnassigned({
+      toProjectId: projectId,
+      startsAt: item.startIso,
+      endsAt: item.endIso,
+      reason: 'Weekly review inbox',
+    });
+    this.assigning.set(false);
+    if (res.error) {
+      this.error.set(res.error);
+      return;
+    }
+    this.statusMessage.set('Session assigned. Inbox and weekly summary refreshed.');
+    await Promise.all([this.loadInbox(), this.loadWeeklySummary(), this.load()]);
+  }
+
+  protected async assignBulkInboxItems(): Promise<void> {
+    const selected = this.inboxItems().filter((i) => this.selectedInboxIds().has(i.id));
+    if (selected.length === 0 || !this.bulkAssignProjectId) {
+      this.error.set('Select at least one unassigned session and a target project.');
+      return;
+    }
+    this.assigning.set(true);
+    this.error.set(null);
+    for (const item of selected) {
+      const res = await this.reports.assignUnassigned({
+        toProjectId: this.bulkAssignProjectId,
+        startsAt: item.startIso,
+        endsAt: item.endIso,
+        reason: 'Weekly review inbox (bulk)',
+      });
+      if (res.error) {
+        this.assigning.set(false);
+        this.error.set(res.error);
+        return;
+      }
+    }
+    this.assigning.set(false);
+    this.statusMessage.set(`Assigned ${selected.length} session(s). Totals refreshed.`);
+    await Promise.all([this.loadInbox(), this.loadWeeklySummary(), this.load()]);
+  }
+
+  // --- Feature 4: Manual Work Entries methods ---
+
+  protected async loadManualEntries(): Promise<void> {
+    this.manualBusy.set(true);
+    const res = await this.reports.listManualEntries();
+    if (!res.error) {
+      this.manualEntries.set(res.data);
+    }
+    this.manualBusy.set(false);
+    await this.loadOverlapContext();
+  }
+
+  protected async loadOverlapContext(): Promise<void> {
+    const userId = this.auth.user()?.id;
+    if (!userId || !this.manualDate) return;
+    const dayFrom = `${this.manualDate}T00:00:00+05:30`;
+    // Include next day in case the entry crosses midnight in Asia/Kolkata.
+    const nextDay = new Date(Date.parse(dayFrom) + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const [eventsRes, manualRes] = await Promise.all([
+      this.analytics.rangeEvents({ fromIso: dayFrom, toIso: nextDay, ownerUserId: userId }),
+      this.reports.listManualEntries({ fromIso: dayFrom, toIso: nextDay, ownerUserId: userId }),
+    ]);
+
+    const spans: TimeSpan[] = [];
+    const bySession = new Map<string, typeof eventsRes.data>();
+    for (const ev of eventsRes.data) {
+      const key = `${ev.source}:${ev.sessionId ?? ev.key}`;
+      const list = bySession.get(key) ?? [];
+      list.push(ev);
+      bySession.set(key, list);
+    }
+    for (const [, list] of bySession) {
+      list.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+      for (let i = 0; i < list.length - 1; i += 1) {
+        const s = Date.parse(list[i].occurredAt);
+        const e = Date.parse(list[i + 1].occurredAt);
+        if (e > s && e - s <= 15 * 60_000) {
+          spans.push({ startMs: s, endMs: e });
+        }
+      }
+    }
+    const editId = this.editingManualId();
+    for (const entry of manualRes.data) {
+      if (entry.id === editId) continue;
+      spans.push({ startMs: Date.parse(entry.startsAt), endMs: Date.parse(entry.endsAt) });
+    }
+    this.overlapReferenceSpans.set(spans);
+  }
+
+  protected computeManualIsoRange(): { startsAt: string; endsAt: string } | null {
+    if (!this.manualDate || !this.manualStartTime || !this.manualEndTime) return null;
+    const startMs = Date.parse(`${this.manualDate}T${this.manualStartTime}:00+05:30`);
+    let endMs = Date.parse(`${this.manualDate}T${this.manualEndTime}:00+05:30`);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+    // Handle entries crossing local midnight in Asia/Kolkata (e.g. 23:40 -> 00:30).
+    if (endMs <= startMs) {
+      endMs += 24 * 60 * 60 * 1000;
+    }
+    return { startsAt: new Date(startMs).toISOString(), endsAt: new Date(endMs).toISOString() };
+  }
+
+  protected async saveManualEntry(): Promise<void> {
+    const range = this.computeManualIsoRange();
+    if (!this.manualProjectId || !range) {
+      this.error.set('Choose a project, date, start time, and end time.');
+      return;
+    }
+    this.manualSaving.set(true);
+    this.error.set(null);
+    this.statusMessage.set(null);
+
+    const editId = this.editingManualId();
+    const res = editId
+      ? await this.reports.updateManualEntry(editId, {
+          projectId: this.manualProjectId,
+          startsAt: range.startsAt,
+          endsAt: range.endsAt,
+          note: this.manualNote,
+        })
+      : await this.reports.createManualEntry({
+          projectId: this.manualProjectId,
+          startsAt: range.startsAt,
+          endsAt: range.endsAt,
+          note: this.manualNote,
+        });
+
+    this.manualSaving.set(false);
+    if (res.error) {
+      this.error.set(res.error);
+      return;
+    }
+    this.editingManualId.set(null);
+    this.manualNote = '';
+    this.statusMessage.set(editId ? 'Manual entry updated.' : 'Manual entry saved.');
+    await Promise.all([this.loadManualEntries(), this.loadWeeklySummary(), this.load(), this.loadProjectTrend()]);
+  }
+
+  protected editManualEntry(entry: ManualWorkEntryRow): void {
+    this.editingManualId.set(entry.id);
+    this.manualProjectId = entry.projectId;
+    const startIst = new Date(Date.parse(entry.startsAt) + 5.5 * 60 * 60 * 1000);
+    const endIst = new Date(Date.parse(entry.endsAt) + 5.5 * 60 * 60 * 1000);
+    this.manualDate = `${startIst.getUTCFullYear()}-${String(startIst.getUTCMonth() + 1).padStart(2, '0')}-${String(startIst.getUTCDate()).padStart(2, '0')}`;
+    this.manualStartTime = `${String(startIst.getUTCHours()).padStart(2, '0')}:${String(startIst.getUTCMinutes()).padStart(2, '0')}`;
+    this.manualEndTime = `${String(endIst.getUTCHours()).padStart(2, '0')}:${String(endIst.getUTCMinutes()).padStart(2, '0')}`;
+    this.manualNote = entry.note;
+    void this.loadOverlapContext();
+  }
+
+  protected cancelManualEdit(): void {
+    this.editingManualId.set(null);
+    this.manualNote = '';
+  }
+
+  protected async deleteManualEntry(id: string): Promise<void> {
+    this.error.set(null);
+    const res = await this.reports.deleteManualEntry(id);
+    if (res.error) {
+      this.error.set(res.error);
+      return;
+    }
+    this.statusMessage.set('Manual entry deleted.');
+    await Promise.all([this.loadManualEntries(), this.loadWeeklySummary(), this.load(), this.loadProjectTrend()]);
+  }
+
+  protected projectNameById(id: string): string {
+    return this.projects().find((p) => p.id === id)?.name ?? 'Project';
+  }
+
+  protected manualEntryDurationSeconds(entry: ManualWorkEntryRow): number {
+    return Math.max(0, Math.round((Date.parse(entry.endsAt) - Date.parse(entry.startsAt)) / 1000));
+  }
+
+  // --- Feature 5: Project Effort Trends methods ---
+
+  protected async loadProjectTrend(): Promise<void> {
+    if (!this.trendProjectId) {
+      this.trendWeeks.set([]);
+      return;
+    }
+    this.trendBusy.set(true);
+    const weeks = recentIstWeeks(this.todayYmd, 12);
+    const oldest = weeks[weeks.length - 1];
+    const newest = weeks[0];
+    const res = await this.reports.fetchReport({
+      range: 'custom',
+      year: newest.year,
+      from: oldest.fromIso,
+      to: newest.toIso,
+      source: 'all',
+      projectId: this.trendProjectId,
+      scope: 'self',
+    });
+    if (res.error) {
+      this.error.set(res.error);
+    } else {
+      this.trendWeeks.set(buildProjectEffortTrend(res.data?.timeline ?? [], this.todayYmd, 12, 6));
+    }
+    this.trendBusy.set(false);
+  }
+
+  protected async resolveUnassigned(): Promise<void> {
+    if (this.assigning()) return;
     this.assigning.set(true);
     try {
       await this.assignTime();
@@ -186,7 +663,6 @@ export class MemberReportsPage implements OnInit {
       this.error.set(result.error);
       return;
     }
-    await this.load();
+    await Promise.all([this.load(), this.loadInbox(), this.loadWeeklySummary()]);
   }
 }
-

@@ -1,0 +1,25 @@
+# RunTime
+
+> Automatic time tracking for developers. Coding sessions and Google Meet calls are grouped by project. Reports use Asia/Kolkata (India).
+
+RunTime is a web portal plus open plugins. It records active coding time from VS Code, Cursor, Antigravity, Visual Studio, and Android Studio, and Google Meet time from a Chrome extension. It does not take screenshots or log keystrokes.
+
+## Public pages
+
+- [Home](https://myruntime.vercel.app/): product entry
+- [About](https://myruntime.vercel.app/about): how tracking works, mission, and creator
+- [Sign in](https://myruntime.vercel.app/login)
+- [Create account](https://myruntime.vercel.app/signup)
+
+Signed-in dashboards (`/app`, `/admin`) are private and should not be indexed.
+
+## Creator
+
+Safal Naushad, India. https://github.com/SafalNaushad
+
+## Plugins
+
+- Chrome: Google Meet sessions
+- VS Code, Cursor, and Antigravity: editor heartbeats
+- Visual Studio: Windows .NET
+- Android Studio: Flutter and Android
