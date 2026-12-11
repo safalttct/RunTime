@@ -154,7 +154,7 @@
         viewBox="0 0 880 280"
         class="h-auto w-full min-w-[640px]"
         role="img"
-        aria-label="Animated diagram showing IDE and Chrome extensions streaming activity heartbeats through RunTime Sync into the RunTime Portal"
+        aria-label="Animated diagram showing IDE and Meet extensions streaming activity heartbeats through RunTime Sync into the RunTime Portal"
       >
         <defs>
           <linearGradient id="rt-flow-grad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -281,13 +281,13 @@
           <image href="/images/antigravity-logo.png" x="174" y="60" width="20" height="20" />
         </g>
 
-        <!-- Node 2: Chrome Extension -->
+        <!-- Node 2: Meet extension -->
         <g
-          transform="translate(16, 156)"
+          transform="translate(16, 148)"
           class="cursor-pointer outline-none"
           tabindex="0"
           role="button"
-          aria-label="Chrome Extension timing details"
+          aria-label="Meet extension timing details"
           (mouseenter)="hoveredNode.set('chrome')"
           (mouseleave)="hoveredNode.set(null)"
           (focus)="hoveredNode.set('chrome')"
@@ -296,7 +296,7 @@
         >
           <rect
             width="220"
-            height="88"
+            height="104"
             rx="18"
             class="transition-all duration-200"
             [attr.fill]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'"
@@ -305,11 +305,18 @@
             [attr.stroke-opacity]="hoveredNode() === 'chrome' ? '0.65' : '0.16'"
             stroke-width="1.4"
           />
-          <rect x="14" y="22" width="38" height="38" rx="10" class="fill-foreground/[0.06]" />
-          <image href="/images/chrome-logo.png" x="21" y="29" width="24" height="24" />
-          <text x="64" y="39" class="fill-foreground text-[13px] font-medium">Chrome Extension</text>
-          <text x="64" y="56" class="fill-muted text-[11px]">Google Meet</text>
-          <text x="16" y="74" class="fill-muted text-[10px]">Auto-detects active meetings</text>
+          <text x="16" y="24" class="fill-foreground text-[13px] font-medium">Meet extension</text>
+          <text x="16" y="39" class="fill-muted text-[10px]">Chrome · Edge · Brave · Opera · Yandex</text>
+          <rect x="16" y="52" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/chrome-logo.png" x="22" y="58" width="20" height="20" />
+          <rect x="54" y="52" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/edge-logo.png" x="60" y="58" width="20" height="20" />
+          <rect x="92" y="52" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/brave-logo.png" x="98" y="58" width="20" height="20" />
+          <rect x="130" y="52" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/opera-logo.png" x="136" y="58" width="20" height="20" />
+          <rect x="168" y="52" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
+          <image href="/images/yandex-logo.png" x="174" y="58" width="20" height="20" />
         </g>
 
         <!-- Node 3: RunTime Sync Hub -->
@@ -387,7 +394,7 @@
           role="tooltip"
           class="pointer-events-none absolute bottom-4 left-4 z-20 w-72 rounded-2xl border border-accent/40 bg-background/95 p-3.5 text-xs leading-relaxed text-muted shadow-glass backdrop-blur-xl sm:left-[28%]"
         >
-          <p class="font-medium text-accent-text">Chrome Extension · Time calculation</p>
+          <p class="font-medium text-accent-text">Meet extension · Time calculation</p>
           <ul class="mt-2 flex flex-col gap-1.5">
             <li><strong class="text-foreground">Lobby detection</strong> starts only when you join a Google Meet call</li>
             <li><strong class="text-foreground">Live heartbeats</strong> track active call duration until you leave</li>
@@ -479,7 +486,7 @@
         <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Plugins</p>
         <p class="mt-2 text-sm leading-relaxed text-muted sm:text-base">
           Install the RunTime extension for Cursor or VS Code to track coding time automatically. Add the
-          Chrome extension to log Google Meet calls and choose a project when you join. Your dashboard brings
+          Meet extension in Chrome, Edge, Brave, Opera, or Yandex Browser to log Google Meet calls and choose a project when you join. Your dashboard brings
           both together so you can see how much time you spend on each project.
         </p>
       </div>
@@ -491,7 +498,7 @@
       }
     </div>
 
-    <ul class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Supported plugins">
+    <ul class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Supported plugins">
       @for (plugin of plugins; track plugin.name) {
         <li>
           <a

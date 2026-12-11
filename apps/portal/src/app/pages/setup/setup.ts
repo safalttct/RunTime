@@ -66,7 +66,7 @@ export class SetupPage {
   }
 
   protected readonly platformOptions: readonly SegmentOption[] = [
-    { value: 'chrome', label: 'Chrome Extension' },
+    { value: 'chrome', label: 'Meet browsers' },
     { value: 'ide', label: 'VS Code, Cursor & Antigravity' },
     { value: 'visual-studio', label: 'Visual Studio' },
     { value: 'android-studio', label: 'Android Studio' },

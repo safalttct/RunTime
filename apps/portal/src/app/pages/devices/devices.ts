@@ -27,7 +27,7 @@ const TARGET_LABELS: Record<ExtensionTarget, string> = {
   visual_studio: 'Visual Studio',
   android_studio: 'Android Studio',
   editor: 'VS Code / Cursor / Antigravity',
-  chrome: 'Chrome (Google Meet)',
+  chrome: 'Meet (Chrome, Edge, Brave, Opera, Yandex)',
 };
 
 export interface DeviceView {

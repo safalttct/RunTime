@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Manage · Devices"
     title="Team devices"
-    description="See which editor and Chrome extensions are active, went quiet (likely removed), or were revoked."
+    description="See which editor and Meet extensions are active, went quiet (likely removed), or were revoked."
   >
     <button appButton variant="secondary" type="button" [disabled]="busy()" (click)="reload()">Refresh</button>
   </app-page-header>
@@ -46,7 +46,7 @@
       class="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-foreground"
     >
       {{ inactiveCount() }} device{{ inactiveCount() === 1 ? '' : 's' }} stopped reporting. That usually means the
-      editor or Chrome extension was removed, signed out, or has been offline.
+      editor or Meet extension was removed, signed out, or has been offline.
     </p>
   }
 
@@ -104,7 +104,7 @@
     } @else if (filtered().length === 0) {
       <app-empty-state
         title="No devices match"
-        description="When members pair the editor or Chrome extension, they show up here with live status."
+        description="When members pair the editor or Meet extension, they show up here with live status."
       />
     } @else {
       <ul class="flex flex-col gap-3">

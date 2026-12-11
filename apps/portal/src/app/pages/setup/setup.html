@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Plugins · Setup & Downloads"
     title="Plugins"
-    description="Open source plugins for automatic programming metrics. Download the Chrome and IDE extensions, load them in a few clicks, and pair your workspace."
+    description="Open source plugins for automatic programming metrics. Download the Meet and IDE extensions, load them in a few clicks, and pair your workspace."
   >
     <a appButton variant="secondary" [routerLink]="devicesPath()">
       <svg lucideKeyRound [size]="16" class="shrink-0"></svg>
@@ -15,17 +15,31 @@
     <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
       <div class="flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3">
-          <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-            <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
-          </span>
+          <div class="flex items-center gap-2">
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/edge-logo.png" alt="Microsoft Edge" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/brave-logo.png" alt="Brave" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/opera-logo.png" alt="Opera" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/yandex-logo.png" alt="Yandex Browser" class="size-full object-contain" />
+            </span>
+          </div>
           <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
             v{{ chromeVersion }} · Manifest V3
           </span>
         </div>
         <div>
-          <h2 class="font-heading text-lg font-medium text-foreground">Chrome Extension (Google Meet)</h2>
+          <h2 class="font-heading text-lg font-medium text-foreground">Meet extension</h2>
           <p class="mt-1 text-sm leading-relaxed text-muted">
-            Tracks confirmed Google Meet calls with lobby detection, searchable project assignment, and offline queue recovery.
+            Tracks confirmed Google Meet calls in Chrome, Edge, Brave, Opera, and Yandex Browser, with lobby detection, searchable project assignment, and offline queue recovery.
           </p>
         </div>
       </div>
@@ -235,31 +249,19 @@
               <span class="inline-flex w-fit items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-xs font-medium text-accent-text">
                 Step 02
               </span>
-              <h3 class="font-heading text-lg font-medium text-foreground">Open chrome://extensions &amp; enable Developer mode</h3>
+              <h3 class="font-heading text-lg font-medium text-foreground">Open the extensions page &amp; enable Developer mode</h3>
               <p class="text-sm leading-relaxed text-muted">
-                Open a new Chrome tab, paste the address below into the address bar, and switch on
-                <strong class="font-medium text-foreground">Developer mode</strong> in the top-right corner.
+                The same unpacked package loads in <strong class="font-medium text-foreground">Chrome, Edge, Brave, Opera, and Yandex Browser</strong>.
+                Open the extensions page for your browser and switch on
+                <strong class="font-medium text-foreground">Developer mode</strong>.
               </p>
-              <div class="flex items-center gap-2">
-                <code class="flex-1 truncate rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2.5 font-mono text-xs text-foreground">
-                  chrome://extensions
-                </code>
-                <button
-                  appButton
-                  variant="secondary"
-                  type="button"
-                  (click)="copyText('chrome-url', 'chrome://extensions')"
-                  aria-label="Copy chrome://extensions"
-                >
-                  @if (copiedKey() === 'chrome-url') {
-                    <svg lucideCheck [size]="15" class="text-success"></svg>
-                    Copied
-                  } @else {
-                    <svg lucideCopy [size]="15"></svg>
-                    Copy
-                  }
-                </button>
-              </div>
+              <ul class="flex flex-col gap-1.5 font-mono text-xs text-foreground">
+                <li class="rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2">chrome://extensions</li>
+                <li class="rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2">edge://extensions</li>
+                <li class="rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2">brave://extensions</li>
+                <li class="rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2">opera://extensions</li>
+                <li class="rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-2">browser://extensions</li>
+              </ul>
             </div>
 
             <div class="lg:col-span-7">
@@ -537,7 +539,7 @@
                 /
                 <kbd class="rounded border border-glass-line bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs text-foreground">Cmd+Shift+P</kbd>),
                 run <strong class="font-medium text-foreground">Runtime: Sign In</strong>, then finish login in the browser —
-                the same portal login used by the Chrome extension.
+                the same portal login used by the Meet extension.
               </p>
               <p class="text-xs leading-relaxed text-muted">
                 Your device stays signed in across updates until you sign out or revoke it from Devices. You can also use a one-time pairing code as a fallback
@@ -831,7 +833,7 @@
       <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
         <h3 class="text-sm font-medium text-foreground">Keep the Chrome folder</h3>
         <p class="mt-1.5 text-xs leading-relaxed text-muted">
-          Because the Chrome extension is loaded unpacked, deleting or moving the extracted folder will disable it in Chrome.
+          Because the Meet extension is loaded unpacked, deleting or moving the extracted folder disables it in Chrome, Edge, Brave, Opera, and Yandex Browser.
         </p>
       </div>
       <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">

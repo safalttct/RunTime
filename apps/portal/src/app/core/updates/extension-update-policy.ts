@@ -213,6 +213,6 @@ function defaultLabelFor(target: ExtensionTarget): string {
     case 'editor':
       return 'VS Code / Cursor / Antigravity';
     case 'chrome':
-      return 'Chrome (Google Meet)';
+      return 'Meet (Chrome, Edge, Brave, Opera, Yandex)';
   }
 }
