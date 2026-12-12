@@ -83,7 +83,7 @@
     "build": "node scripts/build.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node scripts/test-timer.mjs && node scripts/test-queue.mjs",
+    "test": "node scripts/test-timer.mjs && node scripts/test-queue.mjs && node scripts/test-agent-tracker.mjs",
     "package": "npm run build && node scripts/package.mjs"
   },
   "devDependencies": {

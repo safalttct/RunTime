@@ -21,6 +21,7 @@ import {
 } from './api';
 import { ActivityCollector } from './collector';
 import { CodingTimer, formatTimerLabel } from './codingTimer';
+import { ensureCursorAgentHooksInstalled } from './cursorHooks';
 import { EventQueue } from './queue';
 import { ProjectResolver } from './projectResolver';
 import { StatusBarController } from './statusBar';
@@ -233,6 +234,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
 
   statusBar.setSignedIn(signedIn);
+  if (vscode.env.appName.toLowerCase().includes('cursor')) {
+    ensureCursorAgentHooksInstalled();
+  }
   if (signedIn) {
     void refreshCatalog(true);
     queue.scheduleFlush(500);

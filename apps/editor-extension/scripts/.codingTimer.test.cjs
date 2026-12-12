@@ -75,6 +75,13 @@ var CodingTimer = class {
   get active() {
     return this.sessionStartedAt !== null;
   }
+  /** Seconds in the open live session only (0 when idle). */
+  liveElapsedSeconds(now = Date.now()) {
+    if (this.sessionStartedAt === null) {
+      return 0;
+    }
+    return Math.max(0, Math.floor((now - this.sessionStartedAt) / 1e3));
+  }
   get dayKey() {
     return this.loadedDay;
   }

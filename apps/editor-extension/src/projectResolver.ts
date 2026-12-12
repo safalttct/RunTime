@@ -198,6 +198,8 @@ export class ProjectResolver {
   /**
    * Resolve from an open document, or fall back to the first workspace folder
    * so the status bar can show/create a project without waiting for keystrokes.
+   * Out-of-workspace files without their own git repo (e.g. ~/.cursor/plans/*.plan.md)
+   * fall back to the active workspace folder instead of becoming filename projects.
    */
   resolveBest(doc?: vscode.TextDocument): ResolvedProject {
     if (doc && doc.uri.scheme === 'file') {
@@ -230,16 +232,24 @@ export class ProjectResolver {
           folderOrFilePath === f.uri.fsPath ||
           folderOrFilePath.startsWith(`${f.uri.fsPath}${path.sep}`),
       );
-    const workspacePath = folder?.uri.fsPath ?? folderOrFilePath;
-    const startPath = fs.existsSync(folderOrFilePath) && fs.statSync(folderOrFilePath).isFile()
-      ? path.dirname(folderOrFilePath)
-      : folderOrFilePath;
+    const isFile =
+      fs.existsSync(folderOrFilePath) && fs.statSync(folderOrFilePath).isFile();
+    const startPath = isFile ? path.dirname(folderOrFilePath) : folderOrFilePath;
+    const workspacePath = folder?.uri.fsPath ?? (isFile ? undefined : folderOrFilePath);
 
-    const gitRepo = tryGitExtensionRepo(startPath) ?? tryGitExtensionRepo(workspacePath);
+    const gitRepo =
+      tryGitExtensionRepo(startPath) ??
+      (workspacePath ? tryGitExtensionRepo(workspacePath) : undefined);
     const gitRoot =
       gitRepo?.rootUri.fsPath ??
       findGitRootSync(startPath) ??
-      findGitRootSync(workspacePath);
+      (workspacePath ? findGitRootSync(workspacePath) : undefined);
+
+    // Never turn an out-of-workspace file (such as ~/.cursor/plans/*.plan.md) into a project name.
+    if (isFile && !folder && !gitRoot) {
+      return { ...UNASSIGNED };
+    }
+
     const repoName =
       resolveRepoName(gitRoot, gitRepo) ??
       (workspacePath ? path.basename(workspacePath) || undefined : undefined) ??
