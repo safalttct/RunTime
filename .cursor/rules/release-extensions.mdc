@@ -1,0 +1,30 @@
+---
+description: When the user says "release version", release every extension whose sources changed (Chrome, VS Code/Cursor editor, Visual Studio, Android Studio) to the public download channel. Extensions stay beta-only until then.
+alwaysApply: true
+---
+
+# Release version (extensions)
+
+Extensions are **beta-only on this machine** until the user explicitly says **release version**. Local testing installs (unpacked Chrome folder, local VSIX, Visual Studio, Android Studio debug builds) are beta and must not change `package.json` versions or `apps/portal/public/downloads/` by themselves.
+
+When the user says **release version** (or "release extensions" / "release newest extensions"):
+
+1. **Find changed extensions.** An extension is "changed" only if its own sources changed since its last version commit:
+   - Chrome: `apps/chrome-extension/` (and shared `packages/tracking-core/`, Chrome brand icons).
+   - Editor (VS Code / Cursor): `apps/editor-extension/` (and shared `packages/tracking-core/`).
+   - Visual Studio: `apps/visual-studio-extension/`.
+   - Android Studio: `apps/android-studio-plugin/`.
+   - Use `git log -G '"version"\s*:' -- <path>` or the deploy script's change detection. Report each as changed or unchanged.
+2. **Remove beta noise first.** Do not ship build artifacts, `obj/`, `dist/` output, local test caches, or `.codingTimer.test.cjs`. Keep release commits limited to real source changes.
+3. **Commit and push** the extension source changes that are being released (follow repo commit style; no `--force` / `--no-verify`).
+4. **Release changed extensions with the existing script:**
+   - Run `npm run deploy` from the repo root without `DEPLOY_SKIP_EXTENSIONS`. The script patch-bumps only extensions whose sources changed, packages them into `apps/portal/public/downloads/`, and syncs `extension-versions.ts` and `versions.json`.
+   - Do not set `DEPLOY_BUMP_ALL=1` unless the user asks for every extension.
+   - Never bump an unchanged extension. Never pick the highest file in `downloads/` for Setup. Setup must match each `package.json` version.
+   - If the script aborts on the unchanged-version guard, restore the version first; do not bypass it.
+5. **Follow-up:** commit and push the version and download bumps as a separate commit.
+6. **Verify:** `https://myruntime.vercel.app/downloads/versions.json` matches the committed `package.json` versions for every changed extension. Each advertised download URL returns HTTP 200.
+7. **Stable Chrome ID:** the Chrome `manifest.json` keeps the `"key"` field so the extension ID stays `akbobpfoimnpefdpgjnlpiohfallecbl`. Never remove it.
+8. **Report** each extension as **bumped (X → Y)** or **unchanged (version X)**, plus the commit SHAs, the portal version if it also changed, and the download URLs.
+
+Note: `npm run deploy` always patch-bumps and deploys the portal too, because `Setup` and `versions.json` are served by the portal. A release therefore also ships a portal version. Do not run Supabase migrations or Edge Function deploys as part of a release unless the user also says deploy.

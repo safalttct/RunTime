@@ -1,37 +1,34 @@
 ---
-description: When the user says deploy, commit, push, bump versions, and deploy the portal to Vercel
+description: When the user says deploy, commit, push, bump the portal version, deploy the portal to Vercel, and deploy Supabase. Extensions are NOT released by deploy.
 alwaysApply: true
 ---
 
-# Vercel deploy
+# Deploy (portal + Supabase only)
 
-When the user explicitly says **deploy** (or "deploy to vercel" / "deploy portal"):
+When the user explicitly says **deploy** (or "deploy portal" / "deploy supabase"):
+
+**Scope:** portal (Vercel) and Supabase only. Chrome and IDE extensions, Visual Studio, and Android Studio are **never** packaged, bumped, or published by deploy. They stay in beta on this machine until the user says **release version** (see `release-extensions.mdc`).
 
 1. **Commit and push first** (authorized by this deploy request — do not ask again):
-   - Stage relevant project files (exclude secrets: `.env*`, `environment.generated.ts`, credentials).
+   - Stage only portal / Supabase / root project files that belong to the deploy. Exclude secrets (`.env*`, `environment.generated.ts`, credentials), extension source changes that are not being released, and build artifacts (`obj/`, `dist/`, `*.vsix`, `.codingTimer.test.cjs`).
    - Create a commit for the pending work (follow the repo commit-message style; include the deploy intent).
    - Push the current branch to `origin` with upstream if needed (`git push -u origin HEAD` when first push).
    - Do **not** use `--force` / `--no-verify` unless the user explicitly asks.
-2. Run `npm run deploy` from the repo root:
-   - Always patch-bumps **portal** (+ root / brand / tracking-core), rebuilds portal, deploys to Vercel production.
-   - **Chrome** and **IDE** extensions: patch-bump **only if** their sources changed since that package’s last version commit (plus shared `tracking-core` / Chrome brand icons). Unchanged extensions keep their version — do not bump or republish zip/VSIX.
-   - When an extension *does* bump, package it into `apps/portal/public/downloads/` and sync `extension-versions.ts` for Setup downloads.
+2. **Supabase (migrations and Edge Functions).** Deploy requests include Supabase:
+   - Apply pending migrations: `npx supabase db push --remote --yes` (project ref `zqoxnpsyylpwsxdpusuj`). Show `npx supabase migration list --remote` first if unsure what is pending.
+   - Deploy changed Edge Functions only (the ones touched in the deploy commit), for example `npx supabase functions deploy <name> --remote=zqoxnpsyylpwsxdpusuj --yes`.
+   - Do not change Supabase Auth settings.
+3. **Portal:** run `npm run deploy` from the repo root with extensions skipped, so only the portal bumps:
+   - The command is `DEPLOY_SKIP_EXTENSIONS=1 npm run deploy` (PowerShell: `$env:DEPLOY_SKIP_EXTENSIONS='1'; npm run deploy`).
+   - Never set `DEPLOY_BUMP_ALL=1` on deploy.
+   - The script patch-bumps portal (+ root / brand / tracking-core), rebuilds, and deploys to Vercel production.
+4. If the deploy script changes version files, **commit and push those bumps** as a follow-up commit.
+5. Verify: `https://myruntime.vercel.app/downloads/versions.json` still shows the unchanged Chrome and IDE values, and the portal serves the new version.
+6. Do **not** treat Angular "build" / "take a build" as deploy — that is the separate Angular release-build rule.
+7. Report the commit SHA(s), branch, portal version, Supabase migrations and functions deployed, Vercel deployment URL, and extension versions as **unchanged (version X)**.
 
 ### Extension version policy (MANDATORY reminder on every deployment)
 
 Say this reminder out loud at the start of every deploy, before running anything:
 
-> **Extension versions are independent of portal hosting.** Only the portal (`0.1.x` of `apps/portal`) may bump on deploy. Chrome, VS Code/Cursor (editor), Visual Studio, and Android Studio versions must NOT change unless **that extension's own sources** changed. Never change an extension version because the portal is being deployed, because a file exists in `downloads/`, or because the user asked to deploy only another extension.
-
-Concretely, for every deploy:
-
-- Do not set `DEPLOY_BUMP_ALL=1` unless the user explicitly asks to bump every extension.
-- Use `DEPLOY_SKIP_EXTENSIONS=1` when the user asks to deploy one extension's artifact or the portal only, so Chrome and IDE stay exactly as they are.
-- Never pick "the highest version in `apps/portal/public/downloads`" for Setup. Setup must match each package's `package.json` version. Stray or unpublished artifacts (for example a `0.1.20` zip with no matching source) must be moved out of the repo, not used.
-- The deploy script aborts if an unchanged extension's version differs from `HEAD`. If it aborts, restore the version first; do not bypass the guard.
-- Before reporting success, check `https://myruntime.vercel.app/downloads/versions.json` and confirm the Chrome and IDE values match the committed `package.json` versions, and that each advertised download URL returns 200.
-- Report each extension as **unchanged (version X)** or **bumped (X → Y)** in the final summary.
-3. If the deploy script changes version files / downloads, **commit and push those bumps** as a follow-up commit after a successful deploy.
-4. Do **not** treat Angular "build" / "take a build" as deploy — that is the separate Angular release-build rule.
-5. Do **not** deploy Supabase Edge Functions or production Supabase Auth/migrations unless the user also approves those explicitly.
-6. Report the commit SHA(s), branch, portal version, each extension version (bumped vs unchanged), and the Vercel deployment URL when finished.
+> **Deploy releases the portal and Supabase only.** Extension versions do not change on deploy. Chrome, VS Code/Cursor (editor), Visual Studio, and Android Studio stay in beta on this machine until the user says "release version." Never change an extension version because the portal is being deployed.

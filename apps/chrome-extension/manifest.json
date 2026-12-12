@@ -3,6 +3,7 @@
   "name": "Runtime Meet",
   "description": "Tracks Google Meet time for Runtime with offline queue and project assignment.",
   "version": "0.1.19",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxlQ5zPjdCW+ubrzNbuPXZRR9QUn8RBrOh0Yhyzu87bkWQD90m2MwU9wsP2aiDl/3YF1XWVXf7oiRy6y0qydIeHlWZ3JRqQoa0+6SOfN0MzcbPpV2VRibvaRVSKRBM3dGzwbNDnYbh4jqcxuxPBSTgQYQHk5tUtQehajiAeiWIXLt2zEJ13GsqwH5/8o7yCZ7cbd3fx0moYdS8vx9a1xBwl6fusizziGjkBM6covATCKG+pkgNe78/z7uVEqzXSAYfmfjvVDyubfJSgAYgS+IjsNVgXLvTYaT5DUOtmsW41XFzLa4YMwEgqkGUdpfjFu3ge1O9LszoOX4mgFl2AHOlQIDAQAB",
   "action": {
     "default_title": "Runtime Meet",
     "default_popup": "popup.html",
