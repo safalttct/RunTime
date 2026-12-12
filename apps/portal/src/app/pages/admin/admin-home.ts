@@ -21,6 +21,7 @@ import {
 import {
   formatPercent,
   formatYmd,
+  hintForDuplicateLabels,
   mondayIndex,
   netCodingSeconds,
   projectTotals,
@@ -31,6 +32,7 @@ import {
   ymdInReportZone,
 } from '../../core/analytics/dashboard-math';
 import { AuthService } from '../../core/auth/auth.service';
+import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { PagedList } from '../../core/pagination/paged-list';
 import { ReportContributor, ReportPayload, ReportService } from '../../core/reports/report.service';
 import {
@@ -39,7 +41,7 @@ import {
   buildWeekendMemberRows,
   recentIstWeekends,
 } from '../../core/reports/weekend-support';
-import { TeamDataService, TeamMemberRow } from '../../core/team/team-data.service';
+import { ProjectRow, TeamDataService, TeamMemberRow } from '../../core/team/team-data.service';
 import { ActivityFeed, FeedItem } from '../../shared/widgets/activity-feed';
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
 import { DonutChart, DonutSegment } from '../../shared/widgets/donut-chart';
@@ -55,6 +57,7 @@ import { ActivityOverviewHero, formatShortOrdinalDate } from '../../shared/ui/ac
 import { Avatar } from '../../shared/ui/avatar';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
+import { EmptyState } from '../../shared/ui/empty-state';
 import { LoadMore } from '../../shared/ui/load-more';
 import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
@@ -88,6 +91,7 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     Avatar,
     ButtonDirective,
     DateRangePicker,
+    EmptyState,
     LoadMore,
     LucideFolderKanban,
     LucideLayers,
@@ -114,6 +118,8 @@ export class AdminHomePage implements OnInit, OnDestroy {
   private readonly team = inject(TeamDataService);
   private readonly activity = inject(ActivityAnalyticsService);
   private readonly auth = inject(AuthService);
+  private readonly settings = inject(TeamSettingsService);
+  protected readonly reportZone = computed(() => this.settings.settings().reportTimeZone);
 
   private activityChannel: RealtimeChannel | null = null;
   private liveReloadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -255,12 +261,19 @@ export class AdminHomePage implements OnInit, OnDestroy {
     () => this.projectRows().filter((row) => row.key !== 'unassigned' && row.combined > 0).length,
   );
 
+  protected readonly projects = signal<ProjectRow[]>([]);
+
   protected readonly projectShares = computed<ShareRow[]>(() => {
     const rows = this.projectRows();
     const total = rows.reduce((sum, row) => sum + row.combined, 0);
+    const hints = hintForDuplicateLabels(
+      rows.map((row) => ({ id: row.key, label: row.label })),
+      new Map(this.projects().map((project) => [project.id, project.aliases])),
+    );
     return rows.map((row) => ({
       id: row.key,
       label: row.label,
+      hint: hints.get(row.key),
       share: share(row.combined, total),
       detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,
     }));
@@ -554,9 +567,10 @@ export class AdminHomePage implements OnInit, OnDestroy {
     this.supplementaryBusy.set(true);
 
     const sinceIso = new Date(Date.now() - SEVEN_DAYS_MS).toISOString();
-    const [recent, languages] = await Promise.all([
+    const [recent, languages, projects] = await Promise.all([
       this.activity.recentEvents({ limit: 50 }),
       this.activity.languageShares({ sinceIso }),
+      this.team.listProjects(),
     ]);
     const projectIds = recent.data.map((event) => event.projectId).filter((id): id is string => Boolean(id));
     const [projectNames, ownerNames] = await Promise.all([
@@ -566,6 +580,7 @@ export class AdminHomePage implements OnInit, OnDestroy {
 
     this.events.set(recent.data);
     this.languages.set(languages.data);
+    this.projects.set(projects);
     this.projectNames.set(projectNames);
     this.memberNames.update((current) => new Map([...current, ...ownerNames]));
     this.error.set(recent.error ?? languages.error ?? this.error());

@@ -8,7 +8,16 @@ import {
   ActivityAnalyticsService,
   MeetCallRow,
 } from '../../core/analytics/activity-analytics.service';
-import { formatPercent, share, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import {
+  formatPercent,
+  hintForDuplicateLabels,
+  share,
+  ymdInReportZone,
+  zonedDateTimeMs,
+  zonedDayStartMs,
+  zonedParts,
+} from '../../core/analytics/dashboard-math';
+import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { AuthService } from '../../core/auth/auth.service';
 import {
   type ProjectEffortWeek,
@@ -36,6 +45,7 @@ import {
 } from '../../core/reports/weekly-summary';
 import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import { ButtonDirective } from '../../shared/ui/button.directive';
+import { EmptyState } from '../../shared/ui/empty-state';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { FieldDirective } from '../../shared/ui/field.directive';
 import { MetricCard } from '../../shared/ui/metric-card';
@@ -58,6 +68,7 @@ type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends';
     ButtonDirective,
     DateRangePicker,
     DailyTimelineCard,
+    EmptyState,
     FieldDirective,
     LucideLayers,
     LucideTimer,
@@ -79,6 +90,9 @@ export class MemberReportsPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly analytics = inject(ActivityAnalyticsService);
   private readonly route = inject(ActivatedRoute);
+  private readonly settings = inject(TeamSettingsService);
+
+  protected readonly reportZone = computed(() => this.settings.settings().reportTimeZone);
 
   protected readonly formatDuration = formatDuration;
   protected readonly projects = signal<ProjectRow[]>([]);
@@ -179,15 +193,32 @@ export class MemberReportsPage implements OnInit {
   protected readonly projectShares = computed<ShareRow[]>(() => {
     const data = this.report();
     if (!data) return [];
+    const hints = this.projectHints();
     return data.projects.map((row) => {
       const fraction = share(row.combinedSeconds, data.combinedSeconds);
+      const id = row.projectId ?? 'unassigned';
       return {
-        id: row.projectId ?? 'unassigned',
+        id,
         label: row.projectName,
+        hint: hints.get(id),
         share: fraction,
         detail: `${formatDuration(row.combinedSeconds)} · ${formatPercent(fraction)}`,
       };
     });
+  });
+
+  protected readonly projectHints = computed(() => {
+    const data = this.report();
+    const aliases = new Map(this.projects().map((project) => [project.id, project.aliases]));
+    const rows = [
+      ...(data?.projects ?? []).map((row) => ({ id: row.projectId ?? 'unassigned', label: row.projectName })),
+      ...(data?.timeline ?? []).map((row) => ({ id: row.projectId ?? 'unassigned', label: row.projectName })),
+      ...this.meetCallRows().map((call) => ({
+        id: call.projectId ?? 'unassigned',
+        label: call.projectName,
+      })),
+    ];
+    return hintForDuplicateLabels(rows, aliases);
   });
 
   protected readonly meetCallRows = computed(() => {
@@ -492,9 +523,8 @@ export class MemberReportsPage implements OnInit {
   protected async loadOverlapContext(): Promise<void> {
     const userId = this.auth.user()?.id;
     if (!userId || !this.manualDate) return;
-    const dayFrom = `${this.manualDate}T00:00:00+05:30`;
-    // Include next day in case the entry crosses midnight in Asia/Kolkata.
-    const nextDay = new Date(Date.parse(dayFrom) + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const dayFrom = new Date(zonedDayStartMs(this.manualDate)).toISOString();
+    const nextDay = new Date(zonedDayStartMs(this.manualDate) + 2 * 24 * 60 * 60 * 1000).toISOString();
     const [eventsRes, manualRes] = await Promise.all([
       this.analytics.rangeEvents({ fromIso: dayFrom, toIso: nextDay, ownerUserId: userId }),
       this.reports.listManualEntries({ fromIso: dayFrom, toIso: nextDay, ownerUserId: userId }),
@@ -528,8 +558,8 @@ export class MemberReportsPage implements OnInit {
 
   protected computeManualIsoRange(): { startsAt: string; endsAt: string } | null {
     if (!this.manualDate || !this.manualStartTime || !this.manualEndTime) return null;
-    const startMs = Date.parse(`${this.manualDate}T${this.manualStartTime}:00+05:30`);
-    let endMs = Date.parse(`${this.manualDate}T${this.manualEndTime}:00+05:30`);
+    const startMs = zonedDateTimeMs(this.manualDate, this.manualStartTime);
+    let endMs = zonedDateTimeMs(this.manualDate, this.manualEndTime);
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
     // Handle entries crossing local midnight in Asia/Kolkata (e.g. 23:40 -> 00:30).
     if (endMs <= startMs) {
@@ -577,11 +607,11 @@ export class MemberReportsPage implements OnInit {
   protected editManualEntry(entry: ManualWorkEntryRow): void {
     this.editingManualId.set(entry.id);
     this.manualProjectId = entry.projectId;
-    const startIst = new Date(Date.parse(entry.startsAt) + 5.5 * 60 * 60 * 1000);
-    const endIst = new Date(Date.parse(entry.endsAt) + 5.5 * 60 * 60 * 1000);
-    this.manualDate = `${startIst.getUTCFullYear()}-${String(startIst.getUTCMonth() + 1).padStart(2, '0')}-${String(startIst.getUTCDate()).padStart(2, '0')}`;
-    this.manualStartTime = `${String(startIst.getUTCHours()).padStart(2, '0')}:${String(startIst.getUTCMinutes()).padStart(2, '0')}`;
-    this.manualEndTime = `${String(endIst.getUTCHours()).padStart(2, '0')}:${String(endIst.getUTCMinutes()).padStart(2, '0')}`;
+    const startLocal = zonedParts(Date.parse(entry.startsAt));
+    const endLocal = zonedParts(Date.parse(entry.endsAt));
+    this.manualDate = startLocal.ymd;
+    this.manualStartTime = startLocal.hm;
+    this.manualEndTime = endLocal.hm;
     this.manualNote = entry.note;
     void this.loadOverlapContext();
   }

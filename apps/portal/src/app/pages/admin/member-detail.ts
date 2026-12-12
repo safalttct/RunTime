@@ -22,6 +22,7 @@ import {
 } from '../../core/analytics/activity-analytics.service';
 import {
   formatPercent,
+  hintForDuplicateLabels,
   mondayIndex,
   netCodingSeconds,
   projectTotals,
@@ -155,9 +156,14 @@ export class AdminMemberDetailPage implements OnInit {
   protected readonly projectShares = computed<ShareRow[]>(() => {
     const rows = this.projectRows();
     const total = rows.reduce((sum, row) => sum + row.combined, 0);
+    const hints = hintForDuplicateLabels(
+      rows.map((row) => ({ id: row.key, label: row.label })),
+      new Map(this.projects().map((project) => [project.id, project.aliases])),
+    );
     return rows.map((row) => ({
       id: row.key,
       label: row.label,
+      hint: hints.get(row.key),
       share: share(row.combined, total),
       detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,
     }));

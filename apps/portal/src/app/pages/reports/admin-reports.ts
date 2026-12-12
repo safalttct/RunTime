@@ -6,7 +6,8 @@ import {
   ActivityAnalyticsService,
   MeetCallRow,
 } from '../../core/analytics/activity-analytics.service';
-import { formatPercent, share, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import { formatPercent, hintForDuplicateLabels, share, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import {
   type ProjectEffortWeek,
   buildProjectEffortTrend,
@@ -58,6 +59,8 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 export class AdminReportsPage implements OnInit {
   private readonly reports = inject(ReportService);
   private readonly team = inject(TeamDataService);
+  private readonly settings = inject(TeamSettingsService);
+  protected readonly reportZone = computed(() => this.settings.settings().reportTimeZone);
   private readonly analytics = inject(ActivityAnalyticsService);
 
   protected readonly formatDuration = formatDuration;
@@ -75,11 +78,18 @@ export class AdminReportsPage implements OnInit {
     if (!data) {
       return [];
     }
+    const aliases = new Map(this.projects().map((project) => [project.id, project.aliases]));
+    const hints = hintForDuplicateLabels(
+      data.projects.map((row) => ({ id: row.projectId ?? 'unassigned', label: row.projectName })),
+      aliases,
+    );
     return data.projects.map((row) => {
       const fraction = share(row.combinedSeconds, data.combinedSeconds);
+      const id = row.projectId ?? 'unassigned';
       return {
-        id: row.projectId ?? 'unassigned',
+        id,
         label: row.projectName,
+        hint: hints.get(id),
         share: fraction,
         detail: `${formatDuration(row.combinedSeconds)} · ${formatPercent(fraction)}`,
       };

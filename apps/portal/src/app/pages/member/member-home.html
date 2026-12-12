@@ -1,9 +1,11 @@
 <div class="flex flex-col gap-6 lg:gap-8">
-  <app-page-header eyebrow="Your time · Asia/Kolkata" [title]="greeting()" [description]="periodDescription()">
+  <app-page-header [eyebrow]="'Your time · ' + reportZone()" [title]="greeting()" [description]="periodDescription()">
     <a appButton variant="secondary" [routerLink]="projectsPath">Projects</a>
   </app-page-header>
 
   <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
+
+  <app-daily-timeline-card />
 
   <app-activity-overview-hero
     [loading]="periodBusy() && !period()"
@@ -95,7 +97,10 @@
             [rows]="projectShares()"
             [previewCount]="6"
             [searchable]="true"
-            emptyText="No project time in this period yet."
+            emptyText="No project time in this period yet"
+            emptyDescription="Pair a device and coding or meeting time will land on this list."
+            emptyActionLabel="Pair a device"
+            [emptyActionLink]="devicesPath"
           />
           @if (unassignedSeconds() > 0) {
             <p class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-glass-line pt-3 text-sm text-muted">
@@ -125,6 +130,10 @@
             [centerValue]="combinedValue()"
             centerLabel="Combined"
             ariaLabel="Coding and meeting time distribution"
+            emptyText="No time in this period yet"
+            emptyDescription="Pair a device and the split between coding and meetings shows up here."
+            emptyActionLabel="Pair a device"
+            [emptyActionLink]="devicesPath"
           />
         }
       </app-section-card>
@@ -145,7 +154,10 @@
           <app-bar-chart
             [data]="weekBars()"
             [ariaLabel]="'Daily ' + metricLabel() + ' time this week'"
-            emptyText="No tracked time this week yet."
+            emptyText="No tracked time this week yet"
+            emptyDescription="Pair a device and each day of the week fills in after you work."
+            emptyActionLabel="Pair a device"
+            [emptyActionLink]="devicesPath"
           />
         }
       </app-section-card>
@@ -163,6 +175,7 @@
             description="Each day you code becomes a square here, darker for more time."
           >
             <svg icon lucideTimer [size]="20"></svg>
+            <a appButton variant="secondary" [routerLink]="devicesPath">Pair a device</a>
           </app-empty-state>
         }
       </app-section-card>
@@ -175,7 +188,10 @@
         } @else {
           <app-share-list
             [rows]="languageRows()"
-            emptyText="No language data in the last 7 days."
+            emptyText="No language data in the last 7 days"
+            emptyDescription="Editor languages appear after a paired IDE syncs activity."
+            emptyActionLabel="Pair a device"
+            [emptyActionLink]="devicesPath"
           />
         }
       </app-section-card>
@@ -186,7 +202,13 @@
         @if (supplementaryBusy() && events().length === 0) {
           <app-skeleton-activity-feed label="Loading recent activity" />
         } @else {
-          <app-activity-feed [items]="feedItems()" emptyText="No activity has synced yet." />
+          <app-activity-feed
+            [items]="feedItems()"
+            emptyText="No activity has synced yet"
+            emptyDescription="Events from a paired editor or Meet extension show up here."
+            emptyActionLabel="Pair a device"
+            [emptyActionLink]="devicesPath"
+          />
         }
       </app-section-card>
     </div>

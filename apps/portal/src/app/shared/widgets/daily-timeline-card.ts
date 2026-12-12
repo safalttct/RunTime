@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular';
 import { formatDuration } from '@runtime/tracking-core';
 import { ActivityAnalyticsService, ActivityEvent } from '../../core/analytics/activity-analytics.service';
-import { shiftYmd, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import { reportTimeZone, shiftYmd, ymdInReportZone, zonedDayStartMs } from '../../core/analytics/dashboard-math';
+import { describeDay } from '../../core/reports/day-story';
+import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { isIstWeekend } from '../../core/reports/weekend-support';
 import { ManualWorkEntryRow, ReportService } from '../../core/reports/report.service';
 import { TeamDataService } from '../../core/team/team-data.service';
@@ -179,7 +181,7 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
             @if (isWeekendDay()) {
               <span
                 class="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-text"
-                title="Saturday or Sunday in Asia/Kolkata"
+                title="Saturday or Sunday"
               >
                 Weekend support
               </span>
@@ -205,8 +207,12 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
           </button>
         </div>
 
-        <span class="text-xs text-muted">24-hour activity · Asia/Kolkata</span>
+        <span class="text-xs text-muted">24-hour activity · {{ zoneLabel() }}</span>
       </div>
+
+      @if (!loading() && story()) {
+        <p class="mt-3 max-w-3xl text-sm leading-relaxed text-foreground">{{ story() }}</p>
+      }
 
       @if (error(); as message) {
         <p role="alert" class="mt-4 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -327,6 +333,7 @@ export class DailyTimelineCard {
   private readonly activity = inject(ActivityAnalyticsService);
   private readonly reports = inject(ReportService);
   private readonly team = inject(TeamDataService);
+  private readonly settings = inject(TeamSettingsService);
 
   readonly ownerUserId = input<string | undefined>(undefined);
   readonly source = input<'all' | 'editor' | 'meet' | 'manual'>('all');
@@ -341,7 +348,9 @@ export class DailyTimelineCard {
   protected readonly totalSeconds = signal(0);
   /** Net total with overlapping coding/meeting minutes removed. */
   protected readonly netSeconds = signal(0);
+  protected readonly story = signal('');
   protected readonly selectedDetail = signal<SelectedSegmentDetail | null>(null);
+  protected readonly zoneLabel = computed(() => this.settings.settings().reportTimeZone || reportTimeZone());
 
   protected readonly isToday = computed(() => this.selectedYmd() >= ymdInReportZone(new Date()));
   protected readonly isWeekendDay = computed(() => isIstWeekend(this.selectedYmd()));
@@ -362,6 +371,7 @@ export class DailyTimelineCard {
       const ownerUserId = this.ownerUserId();
       const source = this.source();
       const projectId = this.projectId();
+      this.settings.settings().reportTimeZone;
       void this.loadDay(ymd, ownerUserId, source, projectId);
     });
   }
@@ -419,6 +429,7 @@ export class DailyTimelineCard {
     if (res.error) {
       this.error.set(res.error);
       this.rows.set([]);
+      this.story.set('');
       this.totalSeconds.set(0);
       this.netSeconds.set(0);
       this.loading.set(false);
@@ -448,7 +459,7 @@ export class DailyTimelineCard {
     manualEntries: ManualWorkEntryRow[],
     projectNames: Map<string, string>,
   ): void {
-    const dayStartMs = Date.parse(`${ymd}T00:00:00+05:30`);
+    const dayStartMs = zonedDayStartMs(ymd);
     const allIntervals: RawInterval[] = [];
 
     const resolveBucket = (ev: ActivityEvent): { projectKey: string; projectLabel: string } => {
@@ -622,5 +633,16 @@ export class DailyTimelineCard {
     this.rows.set(built);
     this.totalSeconds.set(grossTotal);
     this.netSeconds.set(netTotal);
+    this.story.set(
+      describeDay(
+        built.flatMap((row) =>
+          row.segments.map((segment) => ({
+            label: row.label,
+            startMin: segment.startMin,
+            endMin: segment.endMin,
+          })),
+        ),
+      ),
+    );
   }
 }

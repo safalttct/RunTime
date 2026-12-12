@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
+import { zonedDayEndMs, zonedDayStartMs } from './dashboard-math';
 
 export type ActivitySource = 'editor' | 'meet';
 
@@ -108,7 +109,7 @@ export class ActivityAnalyticsService {
     };
   }
 
-  /** All activity events for a single Asia/Kolkata calendar day (YYYY-MM-DD), ordered oldest-first. */
+  /** All activity events for one report-timezone calendar day (YYYY-MM-DD), ordered oldest-first. */
   async dayEvents(options: {
     ymd: string;
     ownerUserId?: string;
@@ -123,8 +124,8 @@ export class ActivityAnalyticsService {
     let query = client
       .from('activity_events')
       .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
-      .gte('occurred_at', `${options.ymd}T00:00:00+05:30`)
-      .lte('occurred_at', `${options.ymd}T23:59:59+05:30`)
+      .gte('occurred_at', new Date(zonedDayStartMs(options.ymd)).toISOString())
+      .lte('occurred_at', new Date(zonedDayEndMs(options.ymd)).toISOString())
       .order('occurred_at', { ascending: true })
       .limit(5000);
 

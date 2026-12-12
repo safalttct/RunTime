@@ -46,6 +46,19 @@ interface DeviceDbRow {
   revoked_at: string | null;
   client_app: string | null;
   client_version: string | null;
+  queue_depth?: number | null;
+  oldest_queued_at?: string | null;
+  queue_auth_blocked?: boolean | null;
+  queue_reported_at?: string | null;
+}
+
+const DEVICE_COLUMNS =
+  'id, source, label, created_at, revoked_at, client_app, client_version, queue_depth, oldest_queued_at, queue_auth_blocked, queue_reported_at';
+const DEVICE_COLUMNS_WITHOUT_QUEUE =
+  'id, source, label, created_at, revoked_at, client_app, client_version';
+
+function missingQueueColumn(message: string | undefined): boolean {
+  return /queue_/i.test(message ?? '');
 }
 
 export interface DeviceRow {
@@ -64,6 +77,11 @@ export interface DeviceRow {
   lastProjectId: string | null;
   /** Resolved project name for lastProjectId, if any. */
   lastProjectName: string | null;
+  /** Events still on the device. Null until the client reports a queue. */
+  queueDepth: number | null;
+  oldestQueuedAt: string | null;
+  queueAuthBlocked: boolean;
+  queueReportedAt: string | null;
 }
 
 export type TeamDeviceStatus = 'active' | 'inactive' | 'revoked';
@@ -79,6 +97,10 @@ export interface TeamDeviceRow {
   revokedAt: string | null;
   lastActivityAt: string | null;
   status: TeamDeviceStatus;
+  queueDepth: number | null;
+  oldestQueuedAt: string | null;
+  queueAuthBlocked: boolean;
+  queueReportedAt: string | null;
 }
 
 /** Default inactive threshold when team settings are unavailable. */
@@ -406,6 +428,26 @@ export class TeamDataService {
     return { error: error?.message ?? null };
   }
 
+  async restoreProject(projectId: string): Promise<{ error: string | null }> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { error: 'Not signed in.' };
+    }
+    const { error } = await client.from('projects').update({ archived_at: null }).eq('id', projectId);
+    this.projectsCache.invalidate();
+    return { error: error?.message ?? null };
+  }
+
+  async mergeProjects(sourceId: string, targetId: string): Promise<{ error: string | null }> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { error: 'Not signed in.' };
+    }
+    const { error } = await client.rpc('merge_projects', { source_id: sourceId, target_id: targetId });
+    this.projectsCache.invalidate();
+    return { error: error?.message ?? null };
+  }
+
   async archiveProject(projectId: string): Promise<{ error: string | null }> {
     const client = this.auth.getClient();
     if (!client) {
@@ -436,7 +478,7 @@ export class TeamDataService {
 
     let query = client
       .from('devices')
-      .select('id, source, label, created_at, revoked_at, client_app, client_version')
+      .select(DEVICE_COLUMNS)
       .eq('owner_user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(size + 1);
@@ -444,7 +486,21 @@ export class TeamDataService {
       query = query.lt('created_at', after);
     }
 
-    const { data, error } = await query;
+    let { data, error } = await query;
+    if (error && missingQueueColumn(error.message)) {
+      let retry = client
+        .from('devices')
+        .select(DEVICE_COLUMNS_WITHOUT_QUEUE)
+        .eq('owner_user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(size + 1);
+      if (after !== null) {
+        retry = retry.lt('created_at', after);
+      }
+      const fallback = await retry;
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
     if (error || !data) {
       return errorPage(error?.message ?? 'Could not load devices.');
     }
@@ -478,12 +534,22 @@ export class TeamDataService {
     if (!client || !user) {
       return { devices: [], error: 'Not signed in.' };
     }
-    const { data, error } = await client
+    let { data, error } = await client
       .from('devices')
-      .select('id, source, label, created_at, revoked_at, client_app, client_version')
+      .select(DEVICE_COLUMNS)
       .eq('owner_user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(limit);
+    if (error && missingQueueColumn(error.message)) {
+      const fallback = await client
+        .from('devices')
+        .select(DEVICE_COLUMNS_WITHOUT_QUEUE)
+        .eq('owner_user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
     if (error || !data) {
       return { devices: [], error: error?.message ?? 'Could not load devices.' };
     }
@@ -507,6 +573,10 @@ export class TeamDataService {
       revokedAt: row.revoked_at ?? null,
       clientApp: row.client_app ?? null,
       clientVersion: row.client_version ?? null,
+      queueDepth: row.queue_depth ?? null,
+      oldestQueuedAt: row.oldest_queued_at ?? null,
+      queueAuthBlocked: row.queue_auth_blocked === true,
+      queueReportedAt: row.queue_reported_at ?? null,
       lastActivityAt: activity.lastActivityAt,
       lastProjectId: activity.lastProjectId,
       lastProjectName: activity.lastProjectName,
@@ -572,11 +642,23 @@ export class TeamDataService {
     const settings = await this.teamSettings.ensureLoaded();
     const inactiveAfterMs = settings.deviceInactiveHours * 60 * 60 * 1000;
 
-    const { data, error } = await client
+    let { data, error } = await client
       .from('devices')
-      .select('id, owner_user_id, source, label, created_at, revoked_at')
+      .select(
+        'id, owner_user_id, source, label, created_at, revoked_at, queue_depth, oldest_queued_at, queue_auth_blocked, queue_reported_at',
+      )
       .eq('team_id', membership.teamId)
       .order('created_at', { ascending: false });
+
+    if (error && missingQueueColumn(error.message)) {
+      const fallback = await client
+        .from('devices')
+        .select('id, owner_user_id, source, label, created_at, revoked_at')
+        .eq('team_id', membership.teamId)
+        .order('created_at', { ascending: false });
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
 
     if (error || !data) {
       return { devices: [], error: error?.message ?? 'Could not load team devices.' };
@@ -610,6 +692,10 @@ export class TeamDataService {
         revokedAt,
         lastActivityAt,
         status,
+        queueDepth: (row.queue_depth as number | null | undefined) ?? null,
+        oldestQueuedAt: (row.oldest_queued_at as string | null | undefined) ?? null,
+        queueAuthBlocked: row.queue_auth_blocked === true,
+        queueReportedAt: (row.queue_reported_at as string | null | undefined) ?? null,
       };
     });
 

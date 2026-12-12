@@ -29,7 +29,9 @@
     <app-empty-state
       title="No tracked time yet"
       description="This member has not synced coding or meeting activity for the selected range."
-    />
+    >
+      <a appButton variant="secondary" routerLink="/admin/reports">Open reports</a>
+    </app-empty-state>
   }
 
   <section aria-label="Key figures" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -83,7 +85,10 @@
           <app-bar-chart
             [data]="weekBars()"
             [ariaLabel]="'Daily ' + metricLabel() + ' time this week'"
-            emptyText="No tracked time this week yet."
+            emptyText="No tracked time this week yet"
+            emptyDescription="This member’s daily totals appear after activity syncs."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
           />
         }
       </app-section-card>
@@ -94,7 +99,13 @@
         @if (supplementaryBusy() && events().length === 0) {
           <app-skeleton-activity-feed label="Loading recent activity" />
         } @else {
-          <app-activity-feed [items]="feedItems()" emptyText="No recent events." />
+          <app-activity-feed
+            [items]="feedItems()"
+            emptyText="No recent events"
+            emptyDescription="This member’s latest coding and meeting events show up here."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
+          />
         }
       </app-section-card>
     </div>
@@ -111,7 +122,10 @@
             [centerValue]="distributionCenter()"
             centerLabel="Combined"
             ariaLabel="Member coding and meeting time distribution"
-            emptyText="No time in this period."
+            emptyText="No time in this period"
+            emptyDescription="Coding and meetings split this chart once this member has activity."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
           />
         }
       </app-section-card>
@@ -128,7 +142,10 @@
             [rows]="projectShares()"
             [previewCount]="6"
             [searchable]="true"
-            emptyText="No project breakdown yet."
+            emptyText="No project breakdown yet"
+            emptyDescription="Projects appear here once this member has time in the selected range."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
           />
         }
       </app-section-card>
@@ -139,7 +156,13 @@
     @if (supplementaryBusy() && languageRows().length === 0) {
       <app-skeleton-share-list label="Loading languages" />
     } @else {
-      <app-share-list [rows]="languageRows()" emptyText="No language activity yet." />
+      <app-share-list
+        [rows]="languageRows()"
+        emptyText="No language activity yet"
+        emptyDescription="Editor languages appear after this member’s IDE syncs."
+        emptyActionLabel="Open reports"
+        emptyActionLink="/admin/reports"
+      />
     }
   </app-section-card>
 </div>

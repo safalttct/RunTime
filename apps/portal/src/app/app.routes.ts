@@ -51,7 +51,7 @@ export const routes: Routes = [
         { group: 'Personal', label: 'Reports', path: '/app/reports', icon: 'reports' },
         { group: 'Personal', label: 'Projects', path: '/app/projects', icon: 'projects' },
         { group: 'Connect', label: 'Devices', path: '/app/devices', icon: 'devices' },
-        { group: 'Connect', label: 'Setup & Downloads', path: '/app/setup', icon: 'download' },
+        { group: 'Connect', label: 'Plugins', path: '/app/setup', icon: 'download' },
         { group: 'Connect', label: 'About', path: '/app/about', icon: 'info' },
       ],
     },
@@ -75,7 +75,7 @@ export const routes: Routes = [
       },
       {
         path: 'setup',
-        title: 'Setup & Downloads · RunTime',
+        title: 'Plugins · RunTime',
         loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupPage),
       },
       {
@@ -104,7 +104,7 @@ export const routes: Routes = [
         { group: 'Team', label: 'Projects in use', path: '/admin/projects', icon: 'projects' },
         { group: 'Manage', label: 'Devices', path: '/admin/devices', icon: 'devices' },
         { group: 'Manage', label: 'Settings', path: '/admin/settings', icon: 'settings' },
-        { group: 'Manage', label: 'Setup & Downloads', path: '/admin/setup', icon: 'download' },
+        { group: 'Manage', label: 'Plugins', path: '/admin/setup', icon: 'download' },
         { group: 'Manage', label: 'About', path: '/admin/about', icon: 'info' },
       ],
     },
@@ -147,7 +147,7 @@ export const routes: Routes = [
       },
       {
         path: 'setup',
-        title: 'Setup & Downloads · RunTime',
+        title: 'Plugins · RunTime',
         loadComponent: () => import('./pages/setup/setup').then((m) => m.SetupPage),
       },
       {

@@ -1,5 +1,5 @@
 <div class="flex flex-col gap-6 lg:gap-8">
-  <app-page-header eyebrow="Team · Asia/Kolkata" title="Team dashboard" [description]="periodDescription()">
+  <app-page-header [eyebrow]="'Team · ' + reportZone()" title="Team dashboard" [description]="periodDescription()">
     <a appButton variant="secondary" routerLink="/admin/projects">Projects in use</a>
   </app-page-header>
 
@@ -38,7 +38,10 @@
           <app-bar-chart
             [data]="weekBars()"
             [ariaLabel]="'Daily team ' + metricLabel() + ' time this week'"
-            emptyText="No tracked team time this week yet."
+            emptyText="No tracked team time this week yet"
+            emptyDescription="Team totals appear after members sync coding or meeting time."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
           />
         }
       </app-section-card>
@@ -52,7 +55,13 @@
         @if (supplementaryBusy() && events().length === 0) {
           <app-skeleton-activity-feed label="Loading recent team activity" />
         } @else {
-          <app-activity-feed [items]="feedItems()" emptyText="No team activity has synced yet." />
+          <app-activity-feed
+            [items]="feedItems()"
+            emptyText="No team activity has synced yet"
+            emptyDescription="Events from every member device show up here after they sync."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
+          />
         }
       </app-section-card>
     </div>
@@ -69,7 +78,10 @@
             [rows]="projectShares()"
             [previewCount]="6"
             [searchable]="true"
-            emptyText="No project time in this period yet."
+            emptyText="No project time in this period yet"
+            emptyDescription="Project shares appear once the team has tracked time in this range."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
           />
         }
       </app-section-card>
@@ -80,7 +92,13 @@
         @if (periodBusy() && !period()) {
           <app-skeleton-share-list label="Loading top contributors" />
         } @else {
-          <app-share-list [rows]="topContributors()" emptyText="No contributor time in this period yet." />
+          <app-share-list
+            [rows]="topContributors()"
+            emptyText="No contributor time in this period yet"
+            emptyDescription="Members rank here after they track time in this range."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
+          />
         }
       </app-section-card>
     </div>
@@ -90,7 +108,13 @@
         @if (supplementaryBusy() && languageRows().length === 0) {
           <app-skeleton-share-list label="Loading languages" />
         } @else {
-          <app-share-list [rows]="languageRows()" emptyText="No language data in the last 7 days." />
+          <app-share-list
+            [rows]="languageRows()"
+            emptyText="No language data in the last 7 days"
+            emptyDescription="Editor languages appear after a paired IDE syncs activity."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
+          />
         }
       </app-section-card>
     </div>
@@ -194,21 +218,26 @@
         @if (memberList.loading() && memberList.items().length === 0) {
           <div role="status" aria-live="polite">
             <span class="sr-only">Loading team members</span>
-            <div class="flex flex-col gap-3 md:hidden" aria-hidden="true">
+            <div class="flex flex-col gap-3 xl:hidden" aria-hidden="true">
               @for (i of [0, 1, 2]; track i) {
                 <app-skeleton class="h-36 w-full" />
               }
             </div>
-            <div class="hidden flex-col gap-3 md:flex" aria-hidden="true">
+            <div class="hidden flex-col gap-3 xl:flex" aria-hidden="true">
               @for (i of [0, 1, 2, 3, 4]; track i) {
                 <app-skeleton class="h-14 w-full" />
               }
             </div>
           </div>
+        } @else if (memberRows().length === 0) {
+          <app-empty-state
+            title="No team members yet"
+            description="Members show up here after they join the team."
+          />
         } @else {
-        <!-- Wide screens: a table with its own horizontal scroll area. -->
-        <div class="hidden overflow-x-auto md:block">
-          <table class="w-full min-w-[42rem] border-collapse text-left text-sm">
+        <!-- Wide screens: a table. Narrow screens use one card per member. -->
+        <div class="hidden xl:block">
+          <table class="w-full border-collapse text-left text-sm">
             <caption class="sr-only">Team members and their tracked time for the selected period</caption>
             <thead>
               <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
@@ -245,17 +274,13 @@
                   <td class="py-3 pe-4 text-end font-mono tabular-nums text-foreground">{{ format(row.combined) }}</td>
                   <td class="py-3 text-muted">{{ relative(row.lastActivity) }}</td>
                 </tr>
-              } @empty {
-                <tr>
-                  <td colspan="6" class="py-6 text-center text-sm text-muted">No team members yet.</td>
-                </tr>
               }
             </tbody>
           </table>
         </div>
 
-        <!-- Small screens: one card per member, no horizontal scrolling. -->
-        <ul class="flex flex-col gap-3 md:hidden">
+        <!-- Below xl the content column is narrower than the table, so each member is a card. -->
+        <ul class="flex flex-col gap-3 xl:hidden">
           @for (row of memberRows(); track row.userId) {
             <li class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
               <div class="flex items-center justify-between gap-3">
@@ -289,8 +314,6 @@
               </dl>
               <p class="text-xs text-muted">Last activity: {{ relative(row.lastActivity) }}</p>
             </li>
-          } @empty {
-            <li class="text-sm text-muted">No team members yet.</li>
           }
         </ul>
         }
@@ -312,6 +335,10 @@
             [centerValue]="combinedValue()"
             centerLabel="Combined"
             ariaLabel="Team coding and meeting time distribution"
+            emptyText="No team time in this period yet"
+            emptyDescription="Coding and meetings split this chart once the team has activity."
+            emptyActionLabel="Open reports"
+            emptyActionLink="/admin/reports"
           />
         }
       </app-section-card>

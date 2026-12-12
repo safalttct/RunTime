@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { LucideSave } from '@lucide/angular';
 import {
   DEFAULT_TEAM_SETTINGS,
+  REPORT_TIME_ZONES,
   TeamSettings,
   TeamSettingsService,
 } from '../../core/settings/team-settings.service';
@@ -41,6 +42,8 @@ export class AdminSettingsPage implements OnInit {
   protected readonly deviceInactiveHours = signal(DEFAULT_TEAM_SETTINGS.deviceInactiveHours);
   protected readonly workRetentionMonths = signal(DEFAULT_TEAM_SETTINGS.workRetentionMonths);
   protected readonly pairingCodeTtlMinutes = signal(DEFAULT_TEAM_SETTINGS.pairingCodeTtlMinutes);
+  protected readonly reportTimeZone = signal(DEFAULT_TEAM_SETTINGS.reportTimeZone);
+  protected readonly timeZones = REPORT_TIME_ZONES;
   protected readonly updatedAt = signal<string | null>(null);
 
   async ngOnInit(): Promise<void> {
@@ -66,6 +69,7 @@ export class AdminSettingsPage implements OnInit {
       deviceInactiveHours: this.deviceInactiveHours(),
       workRetentionMonths: this.workRetentionMonths(),
       pairingCodeTtlMinutes: this.pairingCodeTtlMinutes(),
+      reportTimeZone: this.reportTimeZone(),
     });
     this.saving.set(false);
     if (!result.ok) {
@@ -87,6 +91,7 @@ export class AdminSettingsPage implements OnInit {
     this.deviceInactiveHours.set(settings.deviceInactiveHours);
     this.workRetentionMonths.set(settings.workRetentionMonths);
     this.pairingCodeTtlMinutes.set(settings.pairingCodeTtlMinutes);
+    this.reportTimeZone.set(settings.reportTimeZone);
     this.updatedAt.set(settings.updatedAt);
   }
 }

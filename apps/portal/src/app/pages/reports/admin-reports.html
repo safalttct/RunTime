@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-4 lg:gap-5">
   <app-page-header
-    eyebrow="Team · Asia/Kolkata"
+    [eyebrow]="'Team · ' + reportZone()"
     title="Team reports"
     description="Compare team time across members and projects, triage unassigned time, and export the same filtered view."
   >
@@ -139,7 +139,8 @@
           [rows]="contributorShares()"
           [previewCount]="6"
           [searchable]="true"
-          emptyText="No contributor totals yet."
+          emptyText="No contributor totals yet"
+          emptyDescription="Change the date range above to look at another period."
         />
       </app-section-card>
 
@@ -151,7 +152,8 @@
           [rows]="projectShares()"
           [previewCount]="6"
           [searchable]="true"
-          emptyText="No project breakdown for this range."
+          emptyText="No project breakdown for this range"
+          emptyDescription="Change the date range above to look at another period."
         />
       </app-section-card>
     </div>

@@ -8,6 +8,7 @@ import {
   formatYmd,
   greetingFor,
   heatmapWindowStart,
+  hintForDuplicateLabels,
   mondayIndex,
   netCodingSeconds,
   projectTotals,
@@ -42,6 +43,8 @@ import { GlassCard } from '../../shared/ui/glass-card';
 import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
+import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
+import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
 
 type RangeKey = 'today' | 'week';
@@ -77,6 +80,7 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     BarChart,
     DonutChart,
     ShareList,
+    DailyTimelineCard,
     SkeletonActivityFeed,
     SkeletonBarChart,
     SkeletonDonut,
@@ -90,12 +94,14 @@ export class MemberHomePage implements OnInit {
   private readonly team = inject(TeamDataService);
   private readonly activity = inject(ActivityAnalyticsService);
   private readonly auth = inject(AuthService);
+  private readonly settings = inject(TeamSettingsService);
   protected readonly extensionUpdates = inject(ExtensionUpdateAlertService);
 
   protected readonly projectsPath = '/app/projects';
   protected readonly devicesPath = '/app/devices';
   protected readonly setupPath = '/app/setup';
   protected readonly reportsPath = '/app/reports';
+  protected readonly reportZone = computed(() => this.settings.settings().reportTimeZone);
 
   protected readonly rangeOptions: readonly SegmentOption[] = [
     { value: 'today', label: 'Today' },
@@ -218,9 +224,14 @@ export class MemberHomePage implements OnInit {
   protected readonly projectShares = computed<ShareRow[]>(() => {
     const rows = this.projectRows();
     const total = rows.reduce((sum, row) => sum + row.combined, 0);
+    const hints = hintForDuplicateLabels(
+      rows.map((row) => ({ id: row.key, label: row.label })),
+      new Map(this.projects().map((project) => [project.id, project.aliases])),
+    );
     return rows.map((row) => ({
       id: row.key,
       label: row.label,
+      hint: hints.get(row.key),
       share: share(row.combined, total),
       detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,
     }));

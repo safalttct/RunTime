@@ -1,9 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ButtonDirective } from '../ui/button.directive';
+import { EmptyState } from '../ui/empty-state';
 
 export interface ShareRow {
   /** Stable identity when two rows can share a label. */
   id?: string;
   label: string;
+  /** Shown under the label when two rows share a name. */
+  hint?: string;
   /** Fraction of the total, 0 to 1. */
   share: number;
   detail: string;
@@ -14,7 +19,17 @@ export interface ShareRow {
   selector: 'app-share-list',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, ButtonDirective, EmptyState],
   template: `
+    @if (rows().length === 0) {
+      <app-empty-state [title]="emptyText()" [description]="emptyDescription()">
+        @if (emptyActionLabel(); as label) {
+          @if (emptyActionLink(); as link) {
+            <a appButton variant="secondary" [routerLink]="link">{{ label }}</a>
+          }
+        }
+      </app-empty-state>
+    } @else {
     @if (showSearch()) {
       <label class="sr-only" [attr.for]="searchId">Filter this list</label>
       <input
@@ -30,8 +45,13 @@ export interface ShareRow {
     <ul class="flex flex-col gap-4" [class.max-h-80]="scrollable()" [class.overflow-y-auto]="scrollable()" [class.pe-1]="scrollable()">
       @for (row of visibleRows(); track trackRow($index, row)) {
         <li class="flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-3 text-sm">
-            <span class="min-w-0 truncate font-medium text-foreground" [title]="row.label">{{ row.label }}</span>
+          <div class="flex items-start justify-between gap-3 text-sm">
+            <div class="min-w-0">
+              <p class="truncate font-medium text-foreground" [title]="row.label">{{ row.label }}</p>
+              @if (row.hint) {
+                <p class="truncate text-xs text-muted" [title]="row.hint">{{ row.hint }}</p>
+              }
+            </div>
             <span class="shrink-0 font-mono text-xs tabular-nums text-muted">{{ row.detail }}</span>
           </div>
           <progress
@@ -55,11 +75,15 @@ export interface ShareRow {
         {{ expanded() ? 'Show less' : 'Show all ' + filteredRows().length }}
       </button>
     }
+    }
   `,
 })
 export class ShareList {
   readonly rows = input.required<readonly ShareRow[]>();
   readonly emptyText = input<string>('Nothing tracked in this period yet.');
+  readonly emptyDescription = input('It will appear here once there is activity in this period.');
+  readonly emptyActionLabel = input<string | null>(null);
+  readonly emptyActionLink = input<string | null>(null);
   /** Show this many rows until the user expands the list. 0 shows every row. */
   readonly previewCount = input(0);
   /** Show a filter when the list is longer than `previewCount`. */
@@ -75,7 +99,9 @@ export class ShareList {
     if (!term) {
       return rows;
     }
-    return rows.filter((row) => row.label.toLowerCase().includes(term));
+    return rows.filter(
+      (row) => row.label.toLowerCase().includes(term) || (row.hint?.toLowerCase().includes(term) ?? false),
+    );
   });
 
   protected readonly showSearch = computed(

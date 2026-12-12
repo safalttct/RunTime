@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Manage · Settings"
     title="Team settings"
-    description="Control portal session timeout, extension device sessions, inactive device detection, pairing codes, and how long work history is kept."
+    description="Control portal session timeout, extension device sessions, the report timezone, inactive device detection, pairing codes, and how long work history is kept."
   />
 
   @if (error(); as message) {
@@ -120,6 +120,31 @@
               (ngModelChange)="deviceInactiveHours.set(+$event)"
             />
             <p class="mt-2 text-xs text-muted">Allowed range 1–720. Default 48.</p>
+          </div>
+        </div>
+      </app-section-card>
+
+      <app-section-card
+        title="Report timezone"
+        description="Days, weeks, the editor status bar, and exports use this timezone. Default is Asia/Kolkata."
+      >
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="reportTimeZone" class="mb-2 block text-sm font-medium text-foreground">
+              Timezone
+            </label>
+            <select
+              id="reportTimeZone"
+              appField
+              name="reportTimeZone"
+              [ngModel]="reportTimeZone()"
+              (ngModelChange)="reportTimeZone.set($event)"
+            >
+              @for (zone of timeZones; track zone) {
+                <option [value]="zone">{{ zone }}</option>
+              }
+            </select>
+            <p class="mt-2 text-xs text-muted">Applies to new reports and the next editor sync. Existing events stay on their original timestamps.</p>
           </div>
         </div>
       </app-section-card>

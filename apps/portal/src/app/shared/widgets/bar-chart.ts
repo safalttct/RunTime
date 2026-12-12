@@ -1,4 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ButtonDirective } from '../ui/button.directive';
+import { EmptyState } from '../ui/empty-state';
 
 export interface BarBreakdownRow {
   label: string;
@@ -26,6 +29,7 @@ const TOP_PADDING = 16;
   selector: 'app-bar-chart',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, ButtonDirective, EmptyState],
   template: `
     @if (hasData()) {
       <figure class="relative flex flex-col gap-3">
@@ -120,7 +124,13 @@ const TOP_PADDING = 16;
         </ol>
       </figure>
     } @else {
-      <p class="text-sm text-muted">{{ emptyText() }}</p>
+      <app-empty-state [title]="emptyText()" [description]="emptyDescription()">
+        @if (emptyActionLabel(); as label) {
+          @if (emptyActionLink(); as link) {
+            <a appButton variant="secondary" [routerLink]="link">{{ label }}</a>
+          }
+        }
+      </app-empty-state>
     }
   `,
 })
@@ -128,6 +138,9 @@ export class BarChart {
   readonly data = input.required<readonly BarDatum[]>();
   readonly ariaLabel = input<string>('Bar chart');
   readonly emptyText = input<string>('No data for this period yet.');
+  readonly emptyDescription = input('Daily totals show up here once time is tracked in this period.');
+  readonly emptyActionLabel = input<string | null>(null);
+  readonly emptyActionLink = input<string | null>(null);
 
   protected readonly hoveredIndex = signal<number | null>(null);
   protected readonly hasData = computed(() => this.data().some((bar) => bar.value > 0));

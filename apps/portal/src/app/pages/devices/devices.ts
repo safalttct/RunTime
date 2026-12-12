@@ -6,6 +6,7 @@ import {
   type ConnectionTarget,
   type DeviceConnectionCheck,
   evaluateDeviceConnection,
+  formatQueueStatus,
 } from '../../core/devices/connection-check';
 import { PagedList } from '../../core/pagination/paged-list';
 import { PUBLISHED_EXTENSIONS, SETUP_GUIDE_ANCHORS } from '../../core/updates/extension-catalog';
@@ -61,6 +62,10 @@ export class DevicesPage implements OnInit {
     PUBLISHED_EXTENSIONS.map((item) => [item.target, item.version] as const),
   );
 
+  protected queueLabel(device: DeviceRow): string {
+    return formatQueueStatus(device);
+  }
+
   protected readonly connectionChecks = computed<DeviceConnectionCheck[]>(() => {
     const now = Date.now();
     return this.devicesList
@@ -79,6 +84,10 @@ export class DevicesPage implements OnInit {
             lastActivityAt: d.lastActivityAt,
             lastProjectId: d.lastProjectId,
             lastProjectName: d.lastProjectName,
+            queueDepth: d.queueDepth,
+            oldestQueuedAt: d.oldestQueuedAt,
+            queueAuthBlocked: d.queueAuthBlocked,
+            queueReportedAt: d.queueReportedAt,
           },
           this.latestVersionMap,
           now,

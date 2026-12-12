@@ -1,8 +1,10 @@
 /**
  * Pure Plugin Connection Check rules ("Check my setup" on Devices).
  * Every status is derived strictly from evidence the backend actually has.
- * Local offline queue size is explicitly marked unknown unless reported by the client.
+ * Offline queue size comes from the last report the device sent with ingest.
  */
+
+import { reportTimeZone } from '../analytics/dashboard-math';
 
 const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -91,6 +93,45 @@ export interface DeviceConnectionInput {
   lastActivityAt: string | null;
   lastProjectId: string | null;
   lastProjectName: string | null;
+  queueDepth?: number | null;
+  oldestQueuedAt?: string | null;
+  queueAuthBlocked?: boolean;
+  queueReportedAt?: string | null;
+}
+
+function formatOldestQueuedAt(iso: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone: reportTimeZone(),
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
+export function formatQueueStatus(device: {
+  queueDepth?: number | null;
+  oldestQueuedAt?: string | null;
+  queueAuthBlocked?: boolean;
+  queueReportedAt?: string | null;
+}): string {
+  if (!device.queueReportedAt || device.queueDepth == null) {
+    return 'Offline queue not reported yet.';
+  }
+  if (device.queueDepth === 0) {
+    return 'Offline queue empty.';
+  }
+  const oldest = device.oldestQueuedAt ? formatOldestQueuedAt(device.oldestQueuedAt) : null;
+  const waiting = `${device.queueDepth} ${device.queueDepth === 1 ? 'event' : 'events'} waiting`;
+  const oldestText = oldest ? `, oldest ${oldest}` : '';
+  if (device.queueAuthBlocked) {
+    return `Signed out — ${waiting}${oldestText}.`;
+  }
+  return `${device.queueDepth} ${device.queueDepth === 1 ? 'event' : 'events'} queued${oldestText}.`;
 }
 
 export interface DeviceConnectionCheck {
@@ -145,7 +186,7 @@ export function evaluateDeviceConnection(
   const lastDetectedProject = device.lastProjectId
     ? (device.lastProjectName ?? 'Project')
     : null;
-  const queueNote = 'Local offline queue size is not reported by this client.';
+  const queueNote = formatQueueStatus(device);
 
   if (device.revokedAt) {
     return {

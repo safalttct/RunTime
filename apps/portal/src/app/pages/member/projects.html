@@ -36,7 +36,7 @@
             <label for="aliasProject" class="text-sm font-medium text-foreground">Project</label>
             <select id="aliasProject" appField formControlName="projectId">
               <option value="">Select project</option>
-              @for (project of projects(); track project.id) {
+              @for (project of activeProjects(); track project.id) {
                 <option [value]="project.id">{{ project.name }}</option>
               }
             </select>
@@ -190,6 +190,15 @@
         : projectList.items().length + ' of yours'
     "
   >
+    <label actions class="flex items-center gap-2 text-xs text-muted">
+      <input
+        type="checkbox"
+        class="size-4 rounded border-glass-line accent-[var(--color-accent)]"
+        [checked]="showArchived()"
+        (change)="setShowArchived($any($event.target).checked)"
+      />
+      Show archived
+    </label>
     @if (projectList.loading() && projectList.items().length === 0) {
       <div class="flex flex-col gap-3" role="status" aria-live="polite">
         <span class="sr-only">Loading your projects</span>
@@ -206,6 +215,11 @@
           </div>
         }
       </div>
+    } @else if (!projectList.loading() && projectList.items().length === 0 && archivedCount() > 0 && !showArchived()) {
+      <app-empty-state
+        title="Archived projects are hidden"
+        description="Turn on Show archived to see them, or create a new project above."
+      />
     } @else if (!projectList.loading() && projectList.items().length === 0) {
       <app-empty-state
         title="No projects yet"
@@ -214,6 +228,7 @@
     } @else {
       <ul class="flex flex-col gap-3">
         @for (project of projectList.items(); track project.id) {
+          @if (!project.archivedAt || showArchived()) {
           <li
             class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between"
           >
@@ -232,20 +247,78 @@
                 <p class="mt-1 break-words font-mono text-xs text-muted">Aliases: {{ project.aliases.join(', ') }}</p>
               }
             </div>
-            @if (!project.archivedAt) {
-              <button
-                appButton
-                variant="ghost"
-                type="button"
-                (click)="archive(project.id)"
-                [disabled]="archivingId() === project.id"
-                class="w-full sm:w-auto"
-                [attr.aria-label]="'Archive ' + project.name"
-              >
-                Archive
-              </button>
-            }
+            <div class="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+              @if (!project.archivedAt) {
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    appButton
+                    variant="ghost"
+                    type="button"
+                    (click)="startMerge(project.id)"
+                    [disabled]="mergeBusy() || activeProjectCount() < 2"
+                    [attr.aria-label]="'Merge ' + project.name"
+                  >
+                    Merge
+                  </button>
+                  <button
+                    appButton
+                    variant="ghost"
+                    type="button"
+                    (click)="archive(project.id)"
+                    [disabled]="archivingId() === project.id"
+                    [attr.aria-label]="'Archive ' + project.name"
+                  >
+                    Archive
+                  </button>
+                </div>
+                @if (mergingId() === project.id) {
+                  <div class="flex w-full flex-col gap-2 sm:w-72">
+                    <label class="text-xs text-muted" [attr.for]="'merge-' + project.id">
+                      Move this project's history into
+                    </label>
+                    <select
+                      appField
+                      [id]="'merge-' + project.id"
+                      [ngModel]="mergeTargetId()"
+                      (ngModelChange)="mergeTargetId.set($event)"
+                    >
+                      @for (target of mergeTargets(); track target.id) {
+                        <option [value]="target.id">{{ target.name }}</option>
+                      }
+                    </select>
+                    <p class="text-xs text-muted">
+                      Events, manual time, and notes move to the project you pick. {{ project.name }} is kept as an alias and then archived.
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        appButton
+                        type="button"
+                        (click)="confirmMerge(project.id)"
+                        [disabled]="mergeBusy() || !mergeTargetId()"
+                      >
+                        {{ mergeBusy() ? 'Merging…' : 'Merge and archive' }}
+                      </button>
+                      <button appButton variant="ghost" type="button" (click)="cancelMerge()" [disabled]="mergeBusy()">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                }
+              } @else {
+                <button
+                  appButton
+                  variant="ghost"
+                  type="button"
+                  (click)="restore(project.id)"
+                  [disabled]="archivingId() === project.id"
+                  [attr.aria-label]="'Restore ' + project.name"
+                >
+                  Restore
+                </button>
+              }
+            </div>
           </li>
+          }
         }
       </ul>
       <app-load-more

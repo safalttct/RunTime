@@ -1,12 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideExternalLink,
-  LucideShieldCheck,
-} from '@lucide/angular';
+import { LucideArrowRight, LucideDynamicIcon, LucideExternalLink } from '@lucide/angular';
 import { AuthService } from '../../core/auth/auth.service';
+import { PRODUCT_FEATURES } from '../../core/product/product-features';
 import { BrandLogo } from '../../shared/ui/brand-logo';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { GlassCard } from '../../shared/ui/glass-card';
@@ -31,8 +28,8 @@ interface PluginItem {
     PageHeader,
     ThemeToggle,
     LucideArrowRight,
+    LucideDynamicIcon,
     LucideExternalLink,
-    LucideShieldCheck,
   ],
   templateUrl: './about.html',
 })
@@ -53,6 +50,9 @@ export class AboutPage {
   });
 
   protected readonly hoveredNode = signal<'ide' | 'chrome' | null>(null);
+
+  /** Rendered from the product catalog. Add a feature there to show it here. */
+  protected readonly ideaPoints = PRODUCT_FEATURES;
 
   protected readonly plugins: readonly PluginItem[] = [
     { name: 'Chrome', platform: 'Google Meet', logo: '/images/chrome-logo.png' },

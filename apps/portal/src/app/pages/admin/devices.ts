@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { RouterLink } from '@angular/router';
 import { LucideMonitorSmartphone, LucideTriangleExclamationPoint, LucideX } from '@lucide/angular';
 import { relativeTime } from '../../core/analytics/dashboard-math';
+import { formatQueueStatus } from '../../core/devices/connection-check';
 import {
   TeamDataService,
   TeamDeviceRow,
@@ -106,6 +107,10 @@ export class AdminDevicesPage implements OnInit {
 
   protected relative(iso: string | null): string {
     return iso ? relativeTime(iso) : 'Never';
+  }
+
+  protected queueLabel(device: TeamDeviceRow): string {
+    return formatQueueStatus(device);
   }
 
   protected statusLabel(status: TeamDeviceStatus): string {

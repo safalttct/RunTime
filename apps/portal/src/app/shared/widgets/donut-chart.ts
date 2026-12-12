@@ -1,4 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ButtonDirective } from '../ui/button.directive';
+import { EmptyState } from '../ui/empty-state';
 
 export type DonutTone = 'primary' | 'secondary';
 
@@ -27,7 +30,9 @@ const DOT: Record<DonutTone, string> = {
   selector: 'app-donut-chart',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, ButtonDirective, EmptyState],
   template: `
+    @if (hasTime()) {
     <div class="flex flex-col items-center gap-5">
       <div class="relative aspect-square w-44 shrink-0">
         <svg
@@ -66,11 +71,18 @@ const DOT: Record<DonutTone, string> = {
             </span>
             <span class="shrink-0 font-mono text-xs tabular-nums text-muted">{{ segment.detail }}</span>
           </li>
-        } @empty {
-          <li class="text-sm text-muted">{{ emptyText() }}</li>
         }
       </ul>
     </div>
+    } @else {
+      <app-empty-state [title]="emptyText()" [description]="emptyDescription()">
+        @if (emptyActionLabel(); as label) {
+          @if (emptyActionLink(); as link) {
+            <a appButton variant="secondary" [routerLink]="link">{{ label }}</a>
+          }
+        }
+      </app-empty-state>
+    }
   `,
 })
 export class DonutChart {
@@ -79,6 +91,13 @@ export class DonutChart {
   readonly centerLabel = input<string>('');
   readonly ariaLabel = input<string>('Time distribution');
   readonly emptyText = input<string>('No time recorded in this period.');
+  readonly emptyDescription = input('Coding and meeting time will split this chart once activity syncs.');
+  readonly emptyActionLabel = input<string | null>(null);
+  readonly emptyActionLink = input<string | null>(null);
+
+  protected readonly hasTime = computed(
+    () => this.segments().reduce((sum, segment) => sum + Math.max(0, segment.value), 0) > 0,
+  );
 
   protected readonly arcs = computed(() => {
     const total = this.segments().reduce((sum, segment) => sum + Math.max(0, segment.value), 0);

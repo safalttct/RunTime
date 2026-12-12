@@ -1,5 +1,8 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { relativeTime } from '../../core/analytics/dashboard-math';
+import { ButtonDirective } from '../ui/button.directive';
+import { EmptyState } from '../ui/empty-state';
 
 export interface FeedItem {
   id: string;
@@ -12,7 +15,17 @@ export interface FeedItem {
   selector: 'app-activity-feed',
   host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [RouterLink, ButtonDirective, EmptyState],
   template: `
+    @if (items().length === 0) {
+      <app-empty-state [title]="emptyText()" [description]="emptyDescription()">
+        @if (emptyActionLabel(); as label) {
+          @if (emptyActionLink(); as link) {
+            <a appButton variant="secondary" [routerLink]="link">{{ label }}</a>
+          }
+        }
+      </app-empty-state>
+    } @else {
     <ol class="flex flex-col">
       @for (item of items(); track item.id; let last = $last) {
         <li class="relative flex items-start gap-4 pb-5 last:pb-0">
@@ -32,15 +45,17 @@ export interface FeedItem {
             >{{ relative(item.occurredAt) }}</time
           >
         </li>
-      } @empty {
-        <li class="text-sm text-muted">{{ emptyText() }}</li>
       }
     </ol>
+    }
   `,
 })
 export class ActivityFeed {
   readonly items = input.required<readonly FeedItem[]>();
   readonly emptyText = input<string>('No recent activity yet.');
+  readonly emptyDescription = input('Events from paired devices show up here after they sync.');
+  readonly emptyActionLabel = input<string | null>(null);
+  readonly emptyActionLink = input<string | null>(null);
 
   protected readonly relative = (iso: string) => relativeTime(iso);
 }

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
 import { GithubRepo, GithubReposService } from '../../core/github/github-repos.service';
 import { type Page, PAGE_SIZE, decodeCursor, encodeCursor, pageFromRows } from '../../core/pagination/cursor';
@@ -17,6 +17,7 @@ import { SectionCard } from '../../shared/ui/section-card';
   selector: 'app-member-projects',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    FormsModule,
     ReactiveFormsModule,
     ButtonDirective,
     EmptyState,
@@ -40,6 +41,10 @@ export class MemberProjectsPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly archivingId = signal<string | null>(null);
+  protected readonly showArchived = signal(false);
+  protected readonly mergingId = signal<string | null>(null);
+  protected readonly mergeTargetId = signal('');
+  protected readonly mergeBusy = signal(false);
 
   protected readonly githubRepos = signal<GithubRepo[]>([]);
   protected readonly githubBusy = signal(false);
@@ -62,6 +67,16 @@ export class MemberProjectsPage implements OnInit {
     );
   });
   protected readonly selectedCount = computed(() => this.selectedRepoIds().size);
+  protected readonly activeProjects = computed(() =>
+    this.projects().filter((project) => !project.archivedAt),
+  );
+  protected readonly mergeTargets = computed(() =>
+    this.activeProjects().filter((project) => project.id !== this.mergingId()),
+  );
+  protected readonly activeProjectCount = computed(() => this.activeProjects().length);
+  protected readonly archivedCount = computed(
+    () => this.projects().filter((project) => project.archivedAt).length,
+  );
 
   protected readonly createForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(1)]],
@@ -90,7 +105,7 @@ export class MemberProjectsPage implements OnInit {
 
   /** Keyset page over the loaded list: the cursor encodes the last project id shown. */
   private pageOfProjects(cursor: string | null): Page<ProjectRow> {
-    const all = this.projects();
+    const all = this.showArchived() ? this.projects() : this.activeProjects();
     const afterId = cursor === null ? null : decodeCursor(cursor);
     if (cursor !== null && afterId === null) {
       return { items: [], nextCursor: null, error: 'Invalid cursor.' };
@@ -136,6 +151,62 @@ export class MemberProjectsPage implements OnInit {
     }
     this.aliasForm.controls.alias.reset('');
     await this.reload();
+  }
+
+  protected async setShowArchived(show: boolean): Promise<void> {
+    this.showArchived.set(show);
+    this.cancelMerge();
+    await this.projectList.reset();
+  }
+
+  protected startMerge(projectId: string): void {
+    this.mergingId.set(projectId);
+    const first = this.projects().find((project) => !project.archivedAt && project.id !== projectId);
+    this.mergeTargetId.set(first?.id ?? '');
+    this.error.set(null);
+  }
+
+  protected cancelMerge(): void {
+    this.mergingId.set(null);
+    this.mergeTargetId.set('');
+  }
+
+  protected async confirmMerge(sourceId: string): Promise<void> {
+    const targetId = this.mergeTargetId();
+    if (!targetId || targetId === sourceId || this.mergeBusy()) {
+      return;
+    }
+    this.error.set(null);
+    this.mergeBusy.set(true);
+    try {
+      const { error } = await this.team.mergeProjects(sourceId, targetId);
+      if (error) {
+        this.error.set(error);
+        return;
+      }
+      this.cancelMerge();
+      await this.reload();
+    } finally {
+      this.mergeBusy.set(false);
+    }
+  }
+
+  protected async restore(projectId: string): Promise<void> {
+    if (this.archivingId() !== null) {
+      return;
+    }
+    this.error.set(null);
+    this.archivingId.set(projectId);
+    try {
+      const { error } = await this.team.restoreProject(projectId);
+      if (error) {
+        this.error.set(error);
+        return;
+      }
+      await this.reload();
+    } finally {
+      this.archivingId.set(null);
+    }
   }
 
   protected async archive(projectId: string): Promise<void> {

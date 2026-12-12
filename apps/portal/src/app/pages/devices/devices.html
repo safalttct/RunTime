@@ -194,6 +194,7 @@
                     · {{ lastSynced(view.device.lastActivityAt) }}
                   </p>
                   <p class="mt-1 text-xs text-muted">{{ installedText(view.status) }}</p>
+                  <p class="mt-1 text-xs text-foreground">{{ queueLabel(view.device) }}</p>
                   <p class="mt-1 text-xs">
                     @switch (view.status.state) {
                       @case ('update-available') {

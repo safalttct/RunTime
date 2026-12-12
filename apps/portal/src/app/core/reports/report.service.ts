@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { formatDuration } from '@runtime/tracking-core';
+import { reportTimeZone } from '../analytics/dashboard-math';
 import { AuthService } from '../auth/auth.service';
 
 export { formatDuration };
@@ -420,7 +421,7 @@ function emptyReport(filters: ReportFilters): ReportPayload {
     timeline: [],
     contributors: [],
     unassignedSeconds: 0,
-    timeZone: 'Asia/Kolkata',
+    timeZone: reportTimeZone(),
     from: `${year}-01-01`,
     to: `${year}-12-31`,
   };
