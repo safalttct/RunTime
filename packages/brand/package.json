@@ -1,6 +1,6 @@
 {
   "name": "@runtime/brand",
-  "version": "0.1.32",
+  "version": "0.1.34",
   "private": true,
   "description": "Runtime brand tokens, artwork, and derived icons",
   "exports": {
