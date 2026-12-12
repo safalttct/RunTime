@@ -1,4 +1,4 @@
-import type { ActivityEvent } from '@runtime/tracking-core';
+import type { ActivityEvent, DeviceQueueReport } from '@runtime/tracking-core';
 
 export interface PairCompleteResult {
   deviceToken: string;
@@ -91,6 +91,7 @@ export async function ingestEvents(
   supabaseUrl: string,
   deviceToken: string,
   events: ActivityEvent[],
+  queue?: DeviceQueueReport,
 ): Promise<string[]> {
   const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/ingest`, {
     method: 'POST',
@@ -98,7 +99,7 @@ export async function ingestEvents(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${deviceToken}`,
     },
-    body: JSON.stringify({ events }),
+    body: JSON.stringify(queue ? { events, queue } : { events }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -167,6 +168,7 @@ export interface TodaySummaryProject {
 export interface TodaySummary {
   date: string;
   codingSeconds: number;
+  timeZone?: string;
   projects?: TodaySummaryProject[];
 }
 
@@ -208,7 +210,12 @@ export async function fetchTodaySummary(
       : undefined;
     return {
       ok: true,
-      summary: { date: data.date, codingSeconds: data.codingSeconds, projects },
+      summary: {
+        date: data.date,
+        codingSeconds: data.codingSeconds,
+        timeZone: typeof data.timeZone === 'string' ? data.timeZone : undefined,
+        projects,
+      },
     };
   } catch {
     return { ok: false, unauthorized: false };

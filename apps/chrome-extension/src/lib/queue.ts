@@ -1,4 +1,10 @@
-import { INGEST_BATCH_MAX, isTrustedSupabaseUrl, sendBatchWithIsolation, type ActivityEvent } from '@runtime/tracking-core';
+import {
+  INGEST_BATCH_MAX,
+  deviceQueueReport,
+  isTrustedSupabaseUrl,
+  sendBatchWithIsolation,
+  type ActivityEvent,
+} from '@runtime/tracking-core';
 import { ingestEvents, isDeviceAuthError, isPermanentIngestRejection } from './api';
 import { clearExpiredDeviceSession, pauseDeviceSession, patchStorage, readStorage } from './storage';
 
@@ -7,6 +13,7 @@ const MIN_FLUSH_MS = 5_000;
 
 let backoffMs = MIN_FLUSH_MS;
 let flushing = false;
+let lastQueueReportKey = '';
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'error';
 
@@ -67,6 +74,34 @@ export function scheduleFlush(delayMs = MIN_FLUSH_MS): void {
   }, delayMs);
 }
 
+export async function reportSignedOutQueue(): Promise<void> {
+  const storage = await readStorage();
+  const { supabaseUrl, deviceToken, eventQueue = [] } = storage;
+  if (!deviceToken || !supabaseUrl || !isTrustedSupabaseUrl(supabaseUrl)) {
+    return;
+  }
+  await reportQueue(supabaseUrl, deviceToken, eventQueue, true);
+}
+
+async function reportQueue(
+  supabaseUrl: string,
+  deviceToken: string,
+  events: readonly ActivityEvent[],
+  authBlocked: boolean,
+): Promise<void> {
+  const report = deviceQueueReport(events, authBlocked);
+  const key = JSON.stringify(report);
+  if (!authBlocked && key === lastQueueReportKey) {
+    return;
+  }
+  try {
+    await ingestEvents(supabaseUrl, deviceToken, [], report);
+    lastQueueReportKey = key;
+  } catch {
+    // The next flush retries. A failed status report must not drop events.
+  }
+}
+
 export async function flushQueue(): Promise<void> {
   flushTimer = undefined;
   if (flushing) {
@@ -81,7 +116,11 @@ export async function flushQueue(): Promise<void> {
       return;
     }
     // Never send the device token anywhere except a trusted backend.
-    if (!isTrustedSupabaseUrl(supabaseUrl) || eventQueue.length === 0) {
+    if (!supabaseUrl || !isTrustedSupabaseUrl(supabaseUrl)) {
+      return;
+    }
+    if (eventQueue.length === 0) {
+      await reportQueue(supabaseUrl, deviceToken, eventQueue, false);
       return;
     }
 
@@ -119,8 +158,9 @@ export async function flushQueue(): Promise<void> {
       });
     }
 
-    const remaining = (await readStorage()).eventQueue?.length ?? 0;
-    if (remaining > 0) {
+    const remainingQueue = (await readStorage()).eventQueue ?? [];
+    await reportQueue(supabaseUrl, deviceToken, remainingQueue, false);
+    if (remainingQueue.length > 0) {
       scheduleFlush(250);
     }
   } catch (err) {

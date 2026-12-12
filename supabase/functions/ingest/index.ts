@@ -40,8 +40,27 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const rawEvents = Array.isArray(body.events) ? body.events : [];
-    if (rawEvents.length === 0) {
+    const queue = parseQueueReport(body.queue);
+    if (rawEvents.length === 0 && !queue) {
       return jsonResponse(400, { error: 'No events in batch.' });
+    }
+    if (queue) {
+      const { error: queueError } = await admin
+        .from('devices')
+        .update({
+          queue_depth: queue.depth,
+          oldest_queued_at: queue.oldestOccurredAt,
+          queue_auth_blocked: queue.authBlocked,
+          queue_reported_at: new Date().toISOString(),
+        })
+        .eq('id', device.id);
+      if (queueError) {
+        console.error(queueError);
+        return jsonResponse(500, { error: 'Ingest failed.' });
+      }
+    }
+    if (rawEvents.length === 0) {
+      return jsonResponse(200, { ackedIds: [] });
     }
     if (rawEvents.length > INGEST_BATCH_MAX) {
       return jsonResponse(400, { error: `Batch exceeds ${INGEST_BATCH_MAX} events.` });
@@ -101,3 +120,21 @@ Deno.serve(async (req) => {
     return jsonResponse(500, { error: 'Ingest failed.' });
   }
 });
+
+function parseQueueReport(value: unknown): {
+  depth: number;
+  oldestOccurredAt: string | null;
+  authBlocked: boolean;
+} | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>;
+  const depth = typeof row.depth === 'number' ? Math.floor(row.depth) : Number(row.depth);
+  if (!Number.isFinite(depth) || depth < 0 || depth > 100_000) return null;
+  const oldest = typeof row.oldestOccurredAt === 'string' ? row.oldestOccurredAt : null;
+  if (oldest !== null && Number.isNaN(Date.parse(oldest))) return null;
+  return {
+    depth,
+    oldestOccurredAt: depth === 0 ? null : oldest,
+    authBlocked: row.authBlocked === true,
+  };
+}

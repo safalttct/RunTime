@@ -57,6 +57,7 @@ export class CodingTimer {
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private onChange: ((seconds: number, active: boolean) => void) | undefined;
   private loadedDay: string | undefined;
+  private reportTimeZone = REPORT_TIME_ZONE;
 
   constructor(private readonly globalState: TimerStore) {
     this.loadTodayFromStore();
@@ -64,6 +65,20 @@ export class CodingTimer {
 
   setOnChange(handler: (seconds: number, active: boolean) => void): void {
     this.onChange = handler;
+  }
+
+  /** Day boundary from today-summary. Unknown zones stay on Asia/Kolkata. */
+  setReportTimeZone(timeZone: string): void {
+    try {
+      Intl.DateTimeFormat('en-CA', { timeZone });
+    } catch {
+      return;
+    }
+    if (this.reportTimeZone === timeZone) {
+      return;
+    }
+    this.reportTimeZone = timeZone;
+    this.rollDayIfNeeded(new Date());
   }
 
   get active(): boolean {
@@ -96,7 +111,7 @@ export class CodingTimer {
    * Different day → replace with API (day already rolled).
    */
   applyServerToday(codingSeconds: number, date: string, now = Date.now()): void {
-    const today = kolkataDateKey(new Date(now));
+    const today = this.dateKey(new Date(now));
     const seconds = Math.max(0, Math.floor(codingSeconds));
 
     if (date !== today) {
@@ -170,8 +185,17 @@ export class CodingTimer {
     this.onChange?.(this.currentSeconds(now), this.active);
   }
 
+  private dateKey(now = new Date()): string {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: this.reportTimeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+  }
+
   private loadTodayFromStore(): void {
-    const today = kolkataDateKey();
+    const today = this.dateKey();
     const storedDate = this.globalState.get<string>(TODAY_DATE_KEY);
     if (storedDate === today) {
       this.settledSeconds = Math.max(0, this.globalState.get<number>(TODAY_SECONDS_KEY) ?? 0);
@@ -186,7 +210,7 @@ export class CodingTimer {
   }
 
   private rollDayIfNeeded(now: Date): void {
-    const today = kolkataDateKey(now);
+    const today = this.dateKey(now);
     if (this.loadedDay === today) {
       return;
     }
@@ -200,7 +224,7 @@ export class CodingTimer {
   }
 
   private persistSync(): void {
-    void this.globalState.update(TODAY_DATE_KEY, this.loadedDay ?? kolkataDateKey());
+    void this.globalState.update(TODAY_DATE_KEY, this.loadedDay ?? this.dateKey());
     void this.globalState.update(TODAY_SECONDS_KEY, this.settledSeconds);
   }
 }

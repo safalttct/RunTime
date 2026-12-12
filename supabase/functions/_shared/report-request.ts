@@ -9,6 +9,7 @@ import {
   type ReportPayload,
 } from './report-engine.ts';
 import { jsonResponse } from './http.ts';
+import { loadTeamSettings } from './team-settings.ts';
 
 export type ReportBody = Record<string, unknown>;
 
@@ -64,7 +65,8 @@ export async function loadReportPayload(
   userId: string,
   admin: ReturnType<typeof createClient>,
 ): Promise<{ payload?: ReportPayload; response?: Response }> {
-  const { from, to, year } = rangeBounds(body);
+  const settings = await loadTeamSettings(admin, membership.team_id);
+  const { from, to, year } = rangeBounds(body, settings.reportTimeZone);
   const scope = String(body.scope ?? 'self');
   const memberUserId = body.memberUserId ? String(body.memberUserId) : null;
   const projectId = body.projectId ? String(body.projectId) : undefined;
@@ -141,6 +143,7 @@ export async function loadReportPayload(
     from,
     to,
     (manualEntries ?? []) as ManualRow[],
+    settings.reportTimeZone,
   );
 
   return { payload };

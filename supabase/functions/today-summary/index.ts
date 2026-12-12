@@ -8,6 +8,7 @@ import {
 import { sha256Hex } from '../_shared/hash.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
+import { loadTeamSettings } from '../_shared/team-settings.ts';
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -40,8 +41,9 @@ Deno.serve(async (req) => {
       return jsonResponse(401, { error: 'Invalid or revoked device token.' });
     }
 
-    const { from, to, year } = rangeBounds({ range: 'today' });
-    const date = ymdInZone(from.toISOString());
+    const settings = await loadTeamSettings(admin, device.team_id);
+    const { from, to, year } = rangeBounds({ range: 'today' }, settings.reportTimeZone);
+    const date = ymdInZone(from.toISOString(), settings.reportTimeZone);
 
     const padMs = CODING_GAP_SECONDS * 1000;
     const fetchFrom = new Date(from.getTime() - padMs);
@@ -72,6 +74,8 @@ Deno.serve(async (req) => {
       new Map(),
       from,
       to,
+      [],
+      settings.reportTimeZone,
     );
 
     // Track the latest counted event timestamp (overall & per project) so clients never drop live tail
@@ -101,7 +105,7 @@ Deno.serve(async (req) => {
         codingSeconds: Math.max(0, Math.floor(row.codingSeconds ?? 0)),
         lastEventAt: lastByProject.get(row.projectId ?? '') ?? null,
       })),
-      timeZone: 'Asia/Kolkata',
+      timeZone: settings.reportTimeZone,
     });
   } catch (err) {
     console.error(err);

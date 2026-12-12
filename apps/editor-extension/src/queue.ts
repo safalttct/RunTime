@@ -1,9 +1,11 @@
 import {
   INGEST_BATCH_MAX,
   addTombstones,
+  deviceQueueReport,
   mergeQueueById,
   sendBatchWithIsolation,
   type ActivityEvent,
+  type DeviceQueueReport,
 } from '@runtime/tracking-core';
 import * as vscode from 'vscode';
 import { ingestEvents, isDeviceAuthError, isPermanentIngestRejection } from './api';
@@ -35,6 +37,7 @@ export class EventQueue {
   private _syncState: SyncState = 'idle';
   private _lastError: string | undefined;
   private persistChain: Promise<void> = Promise.resolve();
+  private lastQueueReportKey = '';
 
   constructor(
     private readonly globalState: vscode.Memento,
@@ -57,6 +60,25 @@ export class EventQueue {
 
   get rejectedTotal(): number {
     return this.globalState.get<number>(REJECTED_COUNT_KEY) ?? 0;
+  }
+
+  /** Tell the portal how many events are still local. Call before sign-out with authBlocked. */
+  async reportQueue(authBlocked: boolean): Promise<void> {
+    const { supabaseUrl, deviceToken } = this.getConfig();
+    if (!supabaseUrl || !deviceToken) {
+      return;
+    }
+    const report: DeviceQueueReport = deviceQueueReport(this.queue, authBlocked);
+    const key = JSON.stringify(report);
+    if (!authBlocked && key === this.lastQueueReportKey) {
+      return;
+    }
+    try {
+      await ingestEvents(supabaseUrl, deviceToken, [], report);
+      this.lastQueueReportKey = key;
+    } catch {
+      // The next flush retries. A failed status report must not drop events.
+    }
   }
 
   async load(): Promise<void> {
@@ -107,7 +129,11 @@ export class EventQueue {
       }
       return;
     }
-    if (!supabaseUrl || this.queue.length === 0) {
+    if (!supabaseUrl) {
+      return;
+    }
+    if (this.queue.length === 0) {
+      await this.reportQueue(false);
       return;
     }
 
@@ -158,6 +184,7 @@ export class EventQueue {
         this.setSyncState('idle');
       }
       this.onStateChange();
+      await this.reportQueue(false);
       if (this.queue.length > 0) {
         this.scheduleFlush(250);
       }

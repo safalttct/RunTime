@@ -100,6 +100,11 @@ Deno.serve(async (req) => {
         return jsonResponse(200, { project: existing, created: false });
       }
 
+      const aliased = await activeProjectForAlias(admin, device.team_id, device.owner_user_id, name);
+      if (aliased) {
+        return jsonResponse(200, { project: aliased, created: false });
+      }
+
       const { data: created, error: createError } = await admin
         .from('projects')
         .insert({
@@ -114,14 +119,25 @@ Deno.serve(async (req) => {
         // Race on unique (team_id, owner_user_id, name) — re-read.
         const { data: racedRows } = await admin
           .from('projects')
-          .select('id, name')
+          .select('id, name, archived_at')
           .eq('team_id', device.team_id)
           .eq('owner_user_id', device.owner_user_id);
         const raced = (racedRows ?? []).find(
-          (row) => String(row.name).localeCompare(name, undefined, { sensitivity: 'base' }) === 0,
+          (row) =>
+            row.archived_at == null &&
+            String(row.name).localeCompare(name, undefined, { sensitivity: 'base' }) === 0,
         );
         if (raced) {
-          return jsonResponse(200, { project: raced, created: false });
+          return jsonResponse(200, { project: { id: raced.id, name: raced.name }, created: false });
+        }
+        const aliasedAfterRace = await activeProjectForAlias(
+          admin,
+          device.team_id,
+          device.owner_user_id,
+          name,
+        );
+        if (aliasedAfterRace) {
+          return jsonResponse(200, { project: aliasedAfterRace, created: false });
         }
         console.error(createError);
         return jsonResponse(500, { error: 'Could not create project.' });
@@ -136,3 +152,34 @@ Deno.serve(async (req) => {
     return jsonResponse(500, { error: 'Could not load projects.' });
   }
 });
+
+/** Active project that already owns this name as an alias (merged or renamed repos). */
+async function activeProjectForAlias(
+  admin: ReturnType<typeof createServiceClient>,
+  teamId: string,
+  ownerUserId: string,
+  name: string,
+): Promise<{ id: string; name: string } | null> {
+  const { data: projects, error: projectError } = await admin
+    .from('projects')
+    .select('id, name')
+    .eq('team_id', teamId)
+    .eq('owner_user_id', ownerUserId)
+    .is('archived_at', null);
+  if (projectError || !projects?.length) return null;
+
+  const byId = new Map(projects.map((row) => [row.id as string, row.name as string]));
+  const { data: aliases, error } = await admin
+    .from('project_aliases')
+    .select('alias, project_id')
+    .in('project_id', [...byId.keys()]);
+  if (error || !aliases) return null;
+
+  const match = aliases.find(
+    (row) => String(row.alias).localeCompare(name, undefined, { sensitivity: 'base' }) === 0,
+  );
+  if (!match) return null;
+  const projectName = byId.get(match.project_id as string);
+  if (!projectName) return null;
+  return { id: match.project_id as string, name: projectName };
+}

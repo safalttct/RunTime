@@ -4,6 +4,7 @@ export interface TeamSettingsRow {
   deviceInactiveHours: number;
   workRetentionMonths: number;
   pairingCodeTtlMinutes: number;
+  reportTimeZone: string;
 }
 
 export const DEFAULT_TEAM_SETTINGS: TeamSettingsRow = {
@@ -12,7 +13,23 @@ export const DEFAULT_TEAM_SETTINGS: TeamSettingsRow = {
   deviceInactiveHours: 48,
   workRetentionMonths: 6,
   pairingCodeTtlMinutes: 10,
+  reportTimeZone: 'Asia/Kolkata',
 };
+
+const TIME_ZONE_PATTERN = /^[A-Za-z0-9_+/-]{1,64}$/;
+
+export function normalizeReportTimeZone(value: unknown): string {
+  const zone = typeof value === 'string' ? value.trim() : '';
+  if (!TIME_ZONE_PATTERN.test(zone)) {
+    return DEFAULT_TEAM_SETTINGS.reportTimeZone;
+  }
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return zone;
+  } catch {
+    return DEFAULT_TEAM_SETTINGS.reportTimeZone;
+  }
+}
 
 type AdminClient = {
   from: (table: string) => {
@@ -38,17 +55,30 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+const SETTINGS_COLUMNS =
+  'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, report_time_zone';
+const SETTINGS_COLUMNS_WITHOUT_ZONE =
+  'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes';
+
 export async function loadTeamSettings(
   admin: AdminClient,
   teamId: string,
 ): Promise<TeamSettingsRow> {
-  const { data, error } = await admin
+  let { data, error } = await admin
     .from('team_settings')
-    .select(
-      'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes',
-    )
+    .select(SETTINGS_COLUMNS)
     .eq('team_id', teamId)
     .maybeSingle();
+
+  if (error && /report_time_zone/i.test(error.message ?? '')) {
+    const fallback = await admin
+      .from('team_settings')
+      .select(SETTINGS_COLUMNS_WITHOUT_ZONE)
+      .eq('team_id', teamId)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !data) {
     return { ...DEFAULT_TEAM_SETTINGS };
@@ -85,6 +115,7 @@ export async function loadTeamSettings(
       60,
       DEFAULT_TEAM_SETTINGS.pairingCodeTtlMinutes,
     ),
+    reportTimeZone: normalizeReportTimeZone(data.report_time_zone),
   };
 }
 

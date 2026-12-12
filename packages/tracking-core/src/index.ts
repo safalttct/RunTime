@@ -28,9 +28,34 @@ export interface ActivityEvent {
   sessionId?: string;
 }
 
+/** Offline queue snapshot a device reports with ingest. */
+export interface DeviceQueueReport {
+  depth: number;
+  oldestOccurredAt: string | null;
+  authBlocked: boolean;
+}
+
+export function deviceQueueReport(
+  events: readonly { occurredAt: string }[],
+  authBlocked = false,
+): DeviceQueueReport {
+  let oldest: string | null = null;
+  for (const event of events) {
+    if (oldest === null || event.occurredAt < oldest) {
+      oldest = event.occurredAt;
+    }
+  }
+  return {
+    depth: events.length,
+    oldestOccurredAt: events.length > 0 ? oldest : null,
+    authBlocked,
+  };
+}
+
 /** Outbound batch accepted by the ingest Edge Function. */
 export interface IngestBatchPayload {
   events: ActivityEvent[];
+  queue?: DeviceQueueReport;
 }
 
 /** Acknowledgement for successfully stored (or duplicate) event IDs. */

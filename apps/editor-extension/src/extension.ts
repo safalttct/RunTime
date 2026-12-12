@@ -73,6 +73,9 @@ async function hydrateTodayFromApi(): Promise<void> {
   if (!result.ok) {
     return;
   }
+  if (result.summary.timeZone) {
+    codingTimer.setReportTimeZone(result.summary.timeZone);
+  }
   codingTimer.applyServerToday(result.summary.codingSeconds, result.summary.date);
   if (result.summary.projects) {
     statusBar?.setProjectBreakdown(result.summary.projects);
@@ -307,6 +310,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     if (!secrets || !globalState) {
       return;
     }
+    await queue?.reportQueue(true);
     await clearDeviceSession(secrets, globalState);
     cachedDeviceToken = undefined;
     statusBar?.setSignedIn(false);

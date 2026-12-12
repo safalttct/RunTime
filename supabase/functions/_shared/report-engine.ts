@@ -31,7 +31,100 @@ export function kolkataDayStartMs(ymd: string): number {
   return Date.UTC(y, m - 1, d) - KOLKATA_OFFSET_MS;
 }
 
-export function rangeBounds(body: Record<string, unknown>): { from: Date; to: Date; year: number } {
+export function isValidTimeZone(timeZone: string): boolean {
+  if (!timeZone || timeZone.length > 64) return false;
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function tzOffsetMs(instant: Date, timeZone: string): number {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const map: Record<string, string> = {};
+  for (const part of dtf.formatToParts(instant)) {
+    if (part.type !== 'literal') map[part.type] = part.value;
+  }
+  const hour = map.hour === '24' ? 0 : Number(map.hour);
+  const asUtc = Date.UTC(
+    Number(map.year),
+    Number(map.month) - 1,
+    Number(map.day),
+    hour,
+    Number(map.minute),
+    Number(map.second),
+  );
+  return asUtc - instant.getTime();
+}
+
+/** Start of a calendar day in an IANA zone. Asia/Kolkata uses the fixed offset. */
+export function dayStartMs(ymd: string, timeZone = REPORT_TIME_ZONE): number {
+  if (timeZone === REPORT_TIME_ZONE) return kolkataDayStartMs(ymd);
+  const [y, m, d] = ymd.split('-').map(Number);
+  const utcMidnight = Date.UTC(y, m - 1, d);
+  const first = utcMidnight - tzOffsetMs(new Date(utcMidnight), timeZone);
+  return utcMidnight - tzOffsetMs(new Date(first), timeZone);
+}
+
+function shiftYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + days));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
+function rangeBoundsInZone(
+  body: Record<string, unknown>,
+  zone: string,
+): { from: Date; to: Date; year: number } {
+  const nowIso = new Date().toISOString();
+  const today = ymdInZone(nowIso, zone);
+  const year = Number(body.year) || yearInZone(nowIso, zone);
+  const range = String(body.range ?? 'week');
+
+  if (range === 'custom' && body.from && body.to) {
+    return { from: new Date(String(body.from)), to: new Date(String(body.to)), year };
+  }
+
+  if (range === 'today') {
+    const from = new Date(dayStartMs(today, zone));
+    const to = new Date(dayStartMs(shiftYmd(today, 1), zone) - 1);
+    return { from, to, year: Number(today.slice(0, 4)) };
+  }
+
+  if (range === 'week') {
+    const [y, m, d] = today.split('-').map(Number);
+    const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const offsetToMonday = weekday === 0 ? -6 : 1 - weekday;
+    const monday = shiftYmd(today, offsetToMonday);
+    const from = new Date(dayStartMs(monday, zone));
+    const to = new Date(dayStartMs(shiftYmd(monday, 7), zone) - 1);
+    return { from, to, year: Number(today.slice(0, 4)) };
+  }
+
+  const from = new Date(dayStartMs(`${year}-01-01`, zone));
+  const to = new Date(dayStartMs(`${year + 1}-01-01`, zone) - 1);
+  return { from, to, year };
+}
+
+export function rangeBounds(
+  body: Record<string, unknown>,
+  timeZone = REPORT_TIME_ZONE,
+): { from: Date; to: Date; year: number } {
+  const zone = isValidTimeZone(timeZone) ? timeZone : REPORT_TIME_ZONE;
+  if (zone !== REPORT_TIME_ZONE) {
+    return rangeBoundsInZone(body, zone);
+  }
   const year = Number(body.year) || yearInZone(new Date().toISOString());
   const range = String(body.range ?? 'week');
   const now = new Date();
@@ -466,12 +559,12 @@ function subtractOverlap(base: TimedInterval[], blockers: TimedInterval[]): Time
   return out;
 }
 
-function splitAtKolkataMidnight(iv: TimedInterval): TimedInterval[] {
+function splitAtKolkataMidnight(iv: TimedInterval, timeZone = REPORT_TIME_ZONE): TimedInterval[] {
   const parts: TimedInterval[] = [];
   let cursor = iv.startMs;
   while (cursor < iv.endMs) {
-    const date = ymdInZone(new Date(cursor).toISOString());
-    const dayEnd = kolkataDayStartMs(nextYmd(date));
+    const date = ymdInZone(new Date(cursor).toISOString(), timeZone);
+    const dayEnd = dayStartMs(nextYmd(date), timeZone);
     const segEnd = Math.min(iv.endMs, dayEnd);
     if (segEnd > cursor) {
       parts.push({
@@ -487,11 +580,11 @@ function splitAtKolkataMidnight(iv: TimedInterval): TimedInterval[] {
   return parts;
 }
 
-function filterByReportYear(intervals: TimedInterval[], year: number): TimedInterval[] {
+function filterByReportYear(intervals: TimedInterval[], year: number, timeZone = REPORT_TIME_ZONE): TimedInterval[] {
   const out: TimedInterval[] = [];
   for (const iv of intervals) {
-    for (const part of splitAtKolkataMidnight(iv)) {
-      const partYear = Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4));
+    for (const part of splitAtKolkataMidnight(iv, timeZone)) {
+      const partYear = Number(ymdInZone(new Date(part.startMs).toISOString(), timeZone).slice(0, 4));
       if (partYear === year) out.push(part);
     }
   }
@@ -529,7 +622,9 @@ export function buildReport(
   from: Date,
   to: Date,
   manualEntries: ManualRow[] = [],
+  timeZone = REPORT_TIME_ZONE,
 ): ReportPayload {
+  const zone = isValidTimeZone(timeZone) ? timeZone : REPORT_TIME_ZONE;
   let codingRaw = buildEditorIntervals(events, adjustments, projectFilter);
   let meetingRaw = buildMeetIntervals(events, adjustments, projectFilter);
   let manualRaw = buildManualIntervals(manualEntries, projectFilter);
@@ -549,15 +644,15 @@ export function buildReport(
   meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
   manualRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(manualRaw), 'manual');
 
-  const fromYear = Number(ymdInZone(from.toISOString()).slice(0, 4));
-  const toYear = Number(ymdInZone(to.toISOString()).slice(0, 4));
+  const fromYear = Number(ymdInZone(from.toISOString(), zone).slice(0, 4));
+  const toYear = Number(ymdInZone(to.toISOString(), zone).slice(0, 4));
   const singleYearRange = fromYear === toYear;
 
   const scopeToRange = (intervals: TimedInterval[]) =>
     singleYearRange
-      ? clipToRange(filterByReportYear(intervals, year), from, to)
+      ? clipToRange(filterByReportYear(intervals, year, zone), from, to)
       : clipToRange(
-          intervals.flatMap((iv) => splitAtKolkataMidnight(iv)),
+          intervals.flatMap((iv) => splitAtKolkataMidnight(iv, zone)),
           from,
           to,
         );
@@ -682,9 +777,9 @@ export function buildReport(
   >();
 
   const addTimeline = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'combined') => {
-    for (const part of splitAtKolkataMidnight(iv)) {
-      if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
-      const date = ymdInZone(new Date(part.startMs).toISOString());
+    for (const part of splitAtKolkataMidnight(iv, zone)) {
+      if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString(), zone).slice(0, 4)) !== year) continue;
+      const date = ymdInZone(new Date(part.startMs).toISOString(), zone);
       const tKey = `${date}:${part.projectId ?? 'unassigned'}`;
       const row = timelineMap.get(tKey) ?? {
         date,
@@ -706,9 +801,9 @@ export function buildReport(
   >();
 
   const addContributorDay = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'combined') => {
-    for (const part of splitAtKolkataMidnight(iv)) {
-      if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
-      const date = ymdInZone(new Date(part.startMs).toISOString());
+    for (const part of splitAtKolkataMidnight(iv, zone)) {
+      if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString(), zone).slice(0, 4)) !== year) continue;
+      const date = ymdInZone(new Date(part.startMs).toISOString(), zone);
       const cKey = `${part.ownerId}:${date}`;
       const row = contributorDayMap.get(cKey) ?? {
         userId: part.ownerId,
@@ -795,7 +890,7 @@ export function buildReport(
     contributors,
     contributorDays,
     unassignedSeconds,
-    timeZone: REPORT_TIME_ZONE,
+    timeZone: zone,
     from: from.toISOString(),
     to: to.toISOString(),
   };

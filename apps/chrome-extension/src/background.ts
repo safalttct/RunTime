@@ -11,7 +11,7 @@ import {
   type BackgroundStateResponse,
   type ExternalEnrollMessage,
 } from './lib/messages';
-import { enqueueEvents, flushQueue, getQueueDepth, getSyncState, scheduleFlush } from './lib/queue';
+import { enqueueEvents, flushQueue, getQueueDepth, getSyncState, reportSignedOutQueue, scheduleFlush } from './lib/queue';
 import {
   clearDeviceSession,
   clearExpiredDeviceSession,
@@ -416,6 +416,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
         break;
       }
       case 'DISCONNECT': {
+        await reportSignedOutQueue();
         await clearDeviceSession();
         sendResponse({ ok: true });
         break;
