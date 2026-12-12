@@ -3,6 +3,7 @@ import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular'
 import { formatDuration } from '@runtime/tracking-core';
 import { ActivityAnalyticsService, ActivityEvent } from '../../core/analytics/activity-analytics.service';
 import { shiftYmd, ymdInReportZone } from '../../core/analytics/dashboard-math';
+import { isIstWeekend } from '../../core/reports/weekend-support';
 import { ManualWorkEntryRow, ReportService } from '../../core/reports/report.service';
 import { TeamDataService } from '../../core/team/team-data.service';
 import { formatShortOrdinalDate } from '../ui/activity-overview-hero';
@@ -175,6 +176,14 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
               <span class="font-normal text-muted"> on </span>
               <span class="text-accent-text underline decoration-accent/40 underline-offset-4">{{ dateLabel() }}</span>
             </h2>
+            @if (isWeekendDay()) {
+              <span
+                class="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-text"
+                title="Saturday or Sunday in Asia/Kolkata"
+              >
+                Weekend support
+              </span>
+            }
             @if (hasOverlap()) {
               <span
                 class="rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-0.5 text-xs text-muted tabular-nums"
@@ -335,6 +344,7 @@ export class DailyTimelineCard {
   protected readonly selectedDetail = signal<SelectedSegmentDetail | null>(null);
 
   protected readonly isToday = computed(() => this.selectedYmd() >= ymdInReportZone(new Date()));
+  protected readonly isWeekendDay = computed(() => isIstWeekend(this.selectedYmd()));
   protected readonly totalLabel = computed(() => formatDuration(this.totalSeconds()));
   protected readonly netLabel = computed(() => formatDuration(this.netSeconds()));
   protected readonly hasOverlap = computed(() => Math.abs(this.totalSeconds() - this.netSeconds()) >= 60);

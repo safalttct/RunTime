@@ -95,6 +95,99 @@
       </app-section-card>
     </div>
 
+    <div class="min-w-0 lg:col-span-12">
+      <app-section-card
+        title="Weekend support"
+        description="Saturday 00:00 – Monday 00:00 (Asia/Kolkata). Coding, meetings, and manual time with overlaps removed."
+      >
+        <div actions class="flex flex-wrap items-center gap-2">
+          <label class="sr-only" for="weekend-select">Select weekend</label>
+          <select
+            id="weekend-select"
+            [value]="selectedWeekend().saturday"
+            (change)="onWeekendChange($any($event.target).value)"
+            class="rounded-xl border border-glass-line bg-foreground/[0.04] px-3 py-1.5 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            @for (wk of weekendOptions; track wk.saturday) {
+              <option [value]="wk.saturday" class="bg-surface text-foreground">
+                {{ wk.label }}{{ wk.isCurrentWeekend ? ' (This weekend)' : '' }}
+              </option>
+            }
+          </select>
+        </div>
+
+        @if (weekendError(); as wErr) {
+          <p role="alert" class="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {{ wErr }}
+          </p>
+        } @else if (weekendBusy() && !weekendPayload()) {
+          <div class="flex flex-col gap-2" role="status" aria-label="Loading weekend support">
+            <app-skeleton class="h-10 w-full" />
+            <app-skeleton class="h-10 w-full" />
+          </div>
+        } @else if (weekendRows().length === 0) {
+          <p class="py-4 text-sm text-muted">
+            No weekend support recorded for {{ selectedWeekend().label }}.
+          </p>
+        } @else {
+          <div class="mb-4 flex flex-wrap items-center gap-3 text-xs text-muted">
+            <span class="rounded-full border border-glass-line bg-foreground/[0.04] px-3 py-1 font-mono tabular-nums text-foreground">
+              Total: {{ format(weekendTotalSeconds()) }}
+            </span>
+            <span class="rounded-full border border-glass-line bg-foreground/[0.04] px-3 py-1 tabular-nums">
+              {{ weekendRows().length }} {{ weekendRows().length === 1 ? 'member' : 'members' }} active
+            </span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[38rem] border-collapse text-left text-sm">
+              <caption class="sr-only">Team weekend support for {{ selectedWeekend().label }}</caption>
+              <thead>
+                <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                  <th scope="col" class="py-2.5 pe-4 font-medium">Member</th>
+                  @if (weekendHasDaySplit()) {
+                    <th scope="col" class="py-2.5 pe-4 text-end font-medium">Saturday</th>
+                    <th scope="col" class="py-2.5 pe-4 text-end font-medium">Sunday</th>
+                  }
+                  <th scope="col" class="py-2.5 pe-4 text-end font-medium">Coding</th>
+                  <th scope="col" class="py-2.5 pe-4 text-end font-medium">Meetings</th>
+                  <th scope="col" class="py-2.5 text-end font-medium">Combined</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of weekendRows(); track row.userId) {
+                  <tr class="border-b border-glass-line/60 last:border-0">
+                    <td class="py-2.5 pe-4">
+                      <div class="flex items-center gap-3">
+                        <app-avatar [name]="row.displayName" size="sm" />
+                        <a
+                          [routerLink]="['/admin/members', row.userId]"
+                          [queryParams]="{ weekend: selectedWeekend().saturday }"
+                          class="truncate font-medium text-foreground hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          >{{ row.displayName }}</a
+                        >
+                      </div>
+                    </td>
+                    @if (weekendHasDaySplit()) {
+                      <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                        {{ row.saturdaySeconds > 0 ? format(row.saturdaySeconds) : '—' }}
+                      </td>
+                      <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">
+                        {{ row.sundaySeconds > 0 ? format(row.sundaySeconds) : '—' }}
+                      </td>
+                    }
+                    <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">{{ format(row.codingSeconds) }}</td>
+                    <td class="py-2.5 pe-4 text-end font-mono tabular-nums text-muted">{{ format(row.meetingSeconds) }}</td>
+                    <td class="py-2.5 text-end font-mono tabular-nums font-medium text-foreground">{{ format(row.combinedSeconds) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </app-section-card>
+    </div>
+
     <div class="min-w-0 lg:col-span-8">
       <app-section-card title="Team members" description="Tracked time per member for this period.">
         <a actions appButton variant="ghost" size="md" routerLink="/admin/members">View all</a>

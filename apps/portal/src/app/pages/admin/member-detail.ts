@@ -32,6 +32,7 @@ import {
   ymdInReportZone,
 } from '../../core/analytics/dashboard-math';
 import { ReportPayload, ReportService } from '../../core/reports/report.service';
+import { istWeekendBounds } from '../../core/reports/weekend-support';
 import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import { ActivityFeed, FeedItem } from '../../shared/widgets/activity-feed';
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
@@ -96,6 +97,7 @@ export class AdminMemberDetailPage implements OnInit {
   protected readonly userId = signal<string>('');
   protected readonly memberName = signal('Member');
   protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('week'));
+  protected readonly weekendLabel = signal<string | null>(null);
   protected readonly metric = signal<ChartMetric>('combined');
   protected readonly periodBusy = signal(true);
   protected readonly supplementaryBusy = signal(true);
@@ -267,6 +269,21 @@ export class AdminMemberDetailPage implements OnInit {
     }
     this.userId.set(userId);
 
+    const weekendParam = this.route.snapshot.queryParamMap.get('weekend')?.trim() ?? '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(weekendParam)) {
+      const bounds = istWeekendBounds(weekendParam, ymdInReportZone(new Date()));
+      this.weekendLabel.set(bounds.label);
+      this.dateSelection.set({
+        preset: 'custom',
+        range: 'custom',
+        year: bounds.year,
+        from: bounds.fromIso,
+        to: bounds.toIso,
+        label: `Weekend support · ${bounds.label}`,
+        shortLabel: `Weekend · ${bounds.label}`,
+      });
+    }
+
     const members = await this.team.listMembers();
     const target = members.find((m) => m.userId === userId);
     if (!target || target.role === 'admin') {
@@ -281,6 +298,7 @@ export class AdminMemberDetailPage implements OnInit {
   }
 
   protected async onRangeChange(selection: DateRangeSelection): Promise<void> {
+    this.weekendLabel.set(null);
     this.dateSelection.set(selection);
     await this.loadPeriod();
   }

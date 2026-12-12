@@ -43,6 +43,15 @@ export interface ReportContributor {
   combinedSeconds: number;
 }
 
+export interface ReportContributorDay {
+  userId: string;
+  date: string;
+  codingSeconds: number;
+  meetingSeconds: number;
+  manualSeconds?: number;
+  combinedSeconds: number;
+}
+
 export interface ReportPayload {
   codingSeconds: number;
   meetingSeconds: number;
@@ -53,6 +62,7 @@ export interface ReportPayload {
   projects: ReportProjectSlice[];
   timeline: ReportDaySlice[];
   contributors?: ReportContributor[];
+  contributorDays?: ReportContributorDay[];
   unassignedSeconds: number;
   timeZone: string;
   from: string;

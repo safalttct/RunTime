@@ -10,6 +10,11 @@
   <div class="flex flex-wrap items-center gap-3">
     <app-avatar [name]="memberName()" size="md" />
     <p class="text-sm text-muted">Last activity: {{ relative(lastActivity()) }}</p>
+    @if (weekendLabel(); as wkLabel) {
+      <span class="inline-flex items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-text">
+        Weekend support · {{ wkLabel }}
+      </span>
+    }
   </div>
 
   <app-date-range-picker align="start" [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />

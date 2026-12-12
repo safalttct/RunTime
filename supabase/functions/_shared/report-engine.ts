@@ -135,6 +135,14 @@ export type ReportPayload = {
     manualSeconds: number;
     combinedSeconds: number;
   }[];
+  contributorDays?: {
+    userId: string;
+    date: string;
+    codingSeconds: number;
+    meetingSeconds: number;
+    manualSeconds: number;
+    combinedSeconds: number;
+  }[];
   unassignedSeconds: number;
   timeZone: string;
   from: string;
@@ -541,9 +549,22 @@ export function buildReport(
   meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
   manualRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(manualRaw), 'manual');
 
-  const codingYear = clipToRange(filterByReportYear(codingRaw, year), from, to);
-  const meetingYear = clipToRange(filterByReportYear(meetingRaw, year), from, to);
-  const manualYear = clipToRange(filterByReportYear(manualRaw, year), from, to);
+  const fromYear = Number(ymdInZone(from.toISOString()).slice(0, 4));
+  const toYear = Number(ymdInZone(to.toISOString()).slice(0, 4));
+  const singleYearRange = fromYear === toYear;
+
+  const scopeToRange = (intervals: TimedInterval[]) =>
+    singleYearRange
+      ? clipToRange(filterByReportYear(intervals, year), from, to)
+      : clipToRange(
+          intervals.flatMap((iv) => splitAtKolkataMidnight(iv)),
+          from,
+          to,
+        );
+
+  const codingYear = scopeToRange(codingRaw);
+  const meetingYear = scopeToRange(meetingRaw);
+  const manualYear = scopeToRange(manualRaw);
 
   const netCodingByOwner = new Map<string, TimedInterval[]>();
   const netManualByOwner = new Map<string, TimedInterval[]>();
@@ -662,7 +683,7 @@ export function buildReport(
 
   const addTimeline = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'combined') => {
     for (const part of splitAtKolkataMidnight(iv)) {
-      if (Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
+      if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
       const date = ymdInZone(new Date(part.startMs).toISOString());
       const tKey = `${date}:${part.projectId ?? 'unassigned'}`;
       const row = timelineMap.get(tKey) ?? {
@@ -679,12 +700,64 @@ export function buildReport(
     }
   };
 
-  for (const iv of codingYear) addTimeline(iv, 'coding');
-  for (const iv of meetingYear) addTimeline(iv, 'meeting');
-  for (const iv of manualYear) addTimeline(iv, 'manual');
-  for (const iv of allNetCoding) addTimeline(iv, 'combined');
-  for (const iv of meetingYear) addTimeline(iv, 'combined');
-  for (const iv of allNetManual) addTimeline(iv, 'combined');
+  const contributorDayMap = new Map<
+    string,
+    { userId: string; date: string; coding: number; meeting: number; manual: number; combined: number }
+  >();
+
+  const addContributorDay = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'combined') => {
+    for (const part of splitAtKolkataMidnight(iv)) {
+      if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString()).slice(0, 4)) !== year) continue;
+      const date = ymdInZone(new Date(part.startMs).toISOString());
+      const cKey = `${part.ownerId}:${date}`;
+      const row = contributorDayMap.get(cKey) ?? {
+        userId: part.ownerId,
+        date,
+        coding: 0,
+        meeting: 0,
+        manual: 0,
+        combined: 0,
+      };
+      row[field] += durationMs(part) / 1000;
+      contributorDayMap.set(cKey, row);
+    }
+  };
+
+  for (const iv of codingYear) {
+    addTimeline(iv, 'coding');
+    addContributorDay(iv, 'coding');
+  }
+  for (const iv of meetingYear) {
+    addTimeline(iv, 'meeting');
+    addContributorDay(iv, 'meeting');
+  }
+  for (const iv of manualYear) {
+    addTimeline(iv, 'manual');
+    addContributorDay(iv, 'manual');
+  }
+  for (const iv of allNetCoding) {
+    addTimeline(iv, 'combined');
+    addContributorDay(iv, 'combined');
+  }
+  for (const iv of meetingYear) {
+    addTimeline(iv, 'combined');
+    addContributorDay(iv, 'combined');
+  }
+  for (const iv of allNetManual) {
+    addTimeline(iv, 'combined');
+    addContributorDay(iv, 'combined');
+  }
+
+  const contributorDays = [...contributorDayMap.values()]
+    .map((d) => ({
+      userId: d.userId,
+      date: d.date,
+      codingSeconds: d.coding,
+      meetingSeconds: d.meeting,
+      manualSeconds: d.manual,
+      combinedSeconds: d.combined,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.userId.localeCompare(b.userId));
 
   const timeline = [...timelineMap.values()]
     .map((t) => ({
@@ -720,6 +793,7 @@ export function buildReport(
     projects,
     timeline,
     contributors,
+    contributorDays,
     unassignedSeconds,
     timeZone: REPORT_TIME_ZONE,
     from: from.toISOString(),

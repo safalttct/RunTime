@@ -33,6 +33,12 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import { PagedList } from '../../core/pagination/paged-list';
 import { ReportContributor, ReportPayload, ReportService } from '../../core/reports/report.service';
+import {
+  IstWeekendBounds,
+  WeekendMemberRow,
+  buildWeekendMemberRows,
+  recentIstWeekends,
+} from '../../core/reports/weekend-support';
 import { TeamDataService, TeamMemberRow } from '../../core/team/team-data.service';
 import { ActivityFeed, FeedItem } from '../../shared/widgets/activity-feed';
 import { BarChart, BarDatum } from '../../shared/widgets/bar-chart';
@@ -170,6 +176,22 @@ export class AdminHomePage implements OnInit, OnDestroy {
   protected readonly error = signal<string | null>(null);
   protected readonly period = signal<ReportPayload | null>(null);
   protected readonly week = signal<ReportPayload | null>(null);
+
+  protected readonly weekendOptions = recentIstWeekends(ymdInReportZone(new Date()), 6);
+  protected readonly selectedWeekend = signal<IstWeekendBounds>(this.weekendOptions[0]);
+  protected readonly weekendBusy = signal(true);
+  protected readonly weekendPayload = signal<ReportPayload | null>(null);
+  protected readonly weekendError = signal<string | null>(null);
+
+  protected readonly weekendRows = computed<WeekendMemberRow[]>(() =>
+    buildWeekendMemberRows(this.weekendPayload(), this.selectedWeekend()),
+  );
+  protected readonly weekendTotalSeconds = computed(() =>
+    this.weekendRows().reduce((sum, row) => sum + row.combinedSeconds, 0),
+  );
+  protected readonly weekendHasDaySplit = computed(
+    () => (this.weekendPayload()?.contributorDays?.length ?? 0) > 0,
+  );
   protected readonly weekByMember = signal<
     ReadonlyArray<{
       userId: string;
@@ -378,8 +400,39 @@ export class AdminHomePage implements OnInit, OnDestroy {
   protected readonly relative = (iso: string | null): string => (iso ? relativeTime(iso) : 'No activity yet');
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadPeriod(), this.loadSupplementary(), this.refreshMembers()]);
+    await Promise.all([
+      this.loadPeriod(),
+      this.loadWeekendSupport(),
+      this.loadSupplementary(),
+      this.refreshMembers(),
+    ]);
     this.subscribeLiveActivity();
+  }
+
+  protected async onWeekendChange(saturday: string): Promise<void> {
+    const match = this.weekendOptions.find((wk) => wk.saturday === saturday);
+    if (!match) {
+      return;
+    }
+    this.selectedWeekend.set(match);
+    await this.loadWeekendSupport();
+  }
+
+  private async loadWeekendSupport(): Promise<void> {
+    this.weekendBusy.set(true);
+    this.weekendError.set(null);
+    const wk = this.selectedWeekend();
+    const res = await this.reports.fetchReport({
+      range: 'custom',
+      year: wk.year,
+      from: wk.fromIso,
+      to: wk.toIso,
+      source: 'all',
+      scope: 'team',
+    });
+    this.weekendPayload.set(res.data ?? null);
+    this.weekendError.set(res.error ?? null);
+    this.weekendBusy.set(false);
   }
 
   protected async loadMoreMembers(): Promise<void> {

@@ -4,6 +4,45 @@
  * Local offline queue size is explicitly marked unknown unless reported by the client.
  */
 
+const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function kolkataYmdFromMs(ms: number): string {
+  const local = new Date(ms + KOLKATA_OFFSET_MS);
+  const y = local.getUTCFullYear();
+  const m = String(local.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(local.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function isIstWeekendYmd(ymd: string): boolean {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 6 || day === 0;
+}
+
+function isIstWeekendAt(ms: number): boolean {
+  return isIstWeekendYmd(kolkataYmdFromMs(ms));
+}
+
+function weekdayElapsedMs(startMs: number, endMs: number): number {
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return 0;
+  }
+  let total = 0;
+  let cursor = startMs;
+  while (cursor < endMs) {
+    const ymd = kolkataYmdFromMs(cursor);
+    const [y, m, d] = ymd.split('-').map(Number);
+    const dayEndMs = Date.UTC(y, m - 1, d + 1) - KOLKATA_OFFSET_MS;
+    const segEnd = Math.min(endMs, dayEndMs);
+    if (!isIstWeekendYmd(ymd) && segEnd > cursor) {
+      total += segEnd - cursor;
+    }
+    cursor = segEnd;
+  }
+  return total;
+}
+
 export type ConnectionTarget = 'visual_studio' | 'android_studio' | 'editor' | 'chrome';
 
 function targetForConnection(device: { source: 'editor' | 'meet'; clientApp: string | null }): ConnectionTarget {
@@ -154,7 +193,12 @@ export function evaluateDeviceConnection(
   }
 
   const lastActivityMs = Date.parse(lastAcceptedActivityAt);
-  const isStale = Number.isFinite(lastActivityMs) && nowMs - lastActivityMs > STALE_THRESHOLD_MS;
+  // Weekend silence (Sat 00:00 – Mon 00:00 IST) is never flagged as missing-activity stale.
+  // Revoked, waiting, unassigned, and outdated-version warnings remain active on weekends.
+  const isStale =
+    Number.isFinite(lastActivityMs) &&
+    !isIstWeekendAt(nowMs) &&
+    weekdayElapsedMs(lastActivityMs, nowMs) > STALE_THRESHOLD_MS;
 
   if (!device.lastProjectId) {
     return {
