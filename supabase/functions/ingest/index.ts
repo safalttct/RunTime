@@ -3,7 +3,12 @@ import {
   parseActivityEvent,
   type RawActivityEvent,
 } from '../_shared/activity.ts';
-import { sha256Hex } from '../_shared/hash.ts';
+import { authenticateDeviceToken } from '../_shared/device-auth.ts';
+import {
+  BROWSING_VISIT_BATCH_MAX,
+  parseBrowsingVisit,
+  type RawBrowsingVisit,
+} from '../_shared/browsing.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
 
@@ -22,27 +27,53 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createServiceClient();
-    const tokenHash = await sha256Hex(token);
-
-    const { data: device, error: deviceError } = await admin
-      .from('devices')
-      .select('id, owner_user_id, team_id, source, client_app, revoked_at')
-      .eq('token_hash', tokenHash)
-      .maybeSingle();
-
-    if (deviceError) {
-      console.error(deviceError);
-      return jsonResponse(500, { error: 'Ingest failed.' });
+    const auth = await authenticateDeviceToken(admin, token, { errorMessage: 'Ingest failed.' });
+    if (!auth.ok) {
+      return jsonResponse(auth.status, { error: auth.error });
     }
-    if (!device || device.revoked_at) {
-      return jsonResponse(401, { error: 'Invalid or revoked device token.' });
-    }
+    const device = auth.device;
 
     const body = await req.json();
     const rawEvents = Array.isArray(body.events) ? body.events : [];
+    const rawVisits = Array.isArray(body.browsingVisits) ? body.browsingVisits : [];
     const queue = parseQueueReport(body.queue);
-    if (rawEvents.length === 0 && !queue) {
+    const browsingFlag = typeof body.browsingTrackingEnabled === 'boolean' ? body.browsingTrackingEnabled : null;
+    if (rawEvents.length === 0 && rawVisits.length === 0 && !queue && browsingFlag === null) {
       return jsonResponse(400, { error: 'No events in batch.' });
+    }
+    if (browsingFlag !== null) {
+      const patch: Record<string, unknown> = { browsing_tracking_enabled: browsingFlag };
+      if (browsingFlag) {
+        patch.browsing_enabled_at = new Date().toISOString();
+      }
+      const { error: flagError } = await admin.from('devices').update(patch).eq('id', device.id);
+      if (flagError && !/browsing_tracking_enabled/i.test(flagError.message ?? '')) {
+        console.error(flagError);
+        return jsonResponse(500, { error: 'Ingest failed.' });
+      }
+    }
+    if (rawVisits.length > 0) {
+      if (rawVisits.length > BROWSING_VISIT_BATCH_MAX) {
+        return jsonResponse(400, { error: `Browsing batch exceeds ${BROWSING_VISIT_BATCH_MAX} visits.` });
+      }
+      const parsedVisits = [];
+      for (const raw of rawVisits as RawBrowsingVisit[]) {
+        const visit = parseBrowsingVisit(raw);
+        if (!visit) {
+          return jsonResponse(400, { error: 'Invalid browsing visit in batch.' });
+        }
+        parsedVisits.push(visit);
+      }
+      const visitResult = await upsertBrowsingVisits(admin, device, parsedVisits);
+      if (visitResult === 'error') {
+        return jsonResponse(500, { error: 'Ingest failed.' });
+      }
+      if (visitResult === 'missing' && rawEvents.length === 0 && !queue) {
+        return jsonResponse(503, { error: 'Browsing storage is not available yet.' });
+      }
+      if (visitResult === 'missing') {
+        rawVisits.length = 0;
+      }
     }
     if (queue) {
       const { error: queueError } = await admin
@@ -60,7 +91,7 @@ Deno.serve(async (req) => {
       }
     }
     if (rawEvents.length === 0) {
-      return jsonResponse(200, { ackedIds: [] });
+      return jsonResponse(200, { ackedIds: [], ackedVisitIds: rawVisits.length > 0 ? (rawVisits as RawBrowsingVisit[]).map((v) => v.id).filter((id) => typeof id === 'string') : [] });
     }
     if (rawEvents.length > INGEST_BATCH_MAX) {
       return jsonResponse(400, { error: `Batch exceeds ${INGEST_BATCH_MAX} events.` });
@@ -90,11 +121,20 @@ Deno.serve(async (req) => {
       project_id: event.projectId ?? null,
       language: event.language ?? null,
       session_id: event.sessionId ?? null,
+      provider: event.source === 'meet' ? event.provider ?? 'google_meet' : null,
     }));
 
-    const { error: insertError } = await admin
+    let { error: insertError } = await admin
       .from('activity_events')
       .upsert(rows, { onConflict: 'owner_user_id,id', ignoreDuplicates: true });
+
+    if (insertError && /provider/i.test(insertError.message ?? '')) {
+      const withoutProvider = rows.map(({ provider: _provider, ...rest }) => rest);
+      const retry = await admin
+        .from('activity_events')
+        .upsert(withoutProvider, { onConflict: 'owner_user_id,id', ignoreDuplicates: true });
+      insertError = retry.error;
+    }
 
     if (insertError) {
       console.error(insertError);
@@ -114,12 +154,71 @@ Deno.serve(async (req) => {
     }
 
     const ackedIds = (stored ?? []).map((row) => row.id as string);
-    return jsonResponse(200, { ackedIds });
+    const ackedVisitIds = rawVisits
+      .map((row) => (row && typeof row === 'object' ? (row as RawBrowsingVisit).id : null))
+      .filter((id): id is string => typeof id === 'string');
+    return jsonResponse(200, { ackedIds, ackedVisitIds });
   } catch (err) {
     console.error(err);
     return jsonResponse(500, { error: 'Ingest failed.' });
   }
 });
+
+async function upsertBrowsingVisits(
+  admin: ReturnType<typeof createServiceClient>,
+  device: { id: string; owner_user_id: string; team_id: string },
+  visits: { id: string; startedAt: string; endedAt: string; domain: string; sanitizedUrl: string; pageTitle: string; ended: boolean }[],
+): Promise<'ok' | 'missing' | 'error'> {
+  for (const visit of visits) {
+    const { data: existing, error: readError } = await admin
+      .from('browsing_visits')
+      .select('started_at, ended_at, ended, page_title')
+      .eq('owner_user_id', device.owner_user_id)
+      .eq('id', visit.id)
+      .maybeSingle();
+    if (readError) {
+      if (/browsing_visits|schema cache/i.test(readError.message ?? '')) {
+        return 'missing';
+      }
+      console.error(readError);
+      return 'error';
+    }
+
+    const startedAt = existing?.started_at
+      ? new Date(Math.min(Date.parse(existing.started_at as string), Date.parse(visit.startedAt))).toISOString()
+      : visit.startedAt;
+    const endedAt = existing?.ended_at
+      ? new Date(Math.max(Date.parse(existing.ended_at as string), Date.parse(visit.endedAt))).toISOString()
+      : visit.endedAt;
+    const ended = Boolean(existing?.ended) || visit.ended;
+    const pageTitle = visit.pageTitle || (typeof existing?.page_title === 'string' ? existing.page_title : '');
+
+    const { error: writeError } = await admin.from('browsing_visits').upsert(
+      {
+        owner_user_id: device.owner_user_id,
+        id: visit.id,
+        device_id: device.id,
+        team_id: device.team_id,
+        started_at: startedAt,
+        ended_at: endedAt,
+        domain: visit.domain,
+        sanitized_url: visit.sanitizedUrl,
+        page_title: pageTitle,
+        ended,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'owner_user_id,id' },
+    );
+    if (writeError) {
+      if (/browsing_visits|schema cache/i.test(writeError.message ?? '')) {
+        return 'missing';
+      }
+      console.error(writeError);
+      return 'error';
+    }
+  }
+  return 'ok';
+}
 
 function parseQueueReport(value: unknown): {
   depth: number;

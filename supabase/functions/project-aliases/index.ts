@@ -1,4 +1,4 @@
-import { sha256Hex } from '../_shared/hash.ts';
+import { authenticateDeviceToken } from '../_shared/device-auth.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { finishPage, parseListParams } from '../_shared/pagination.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
@@ -18,21 +18,13 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createServiceClient();
-    const tokenHash = await sha256Hex(token);
-
-    const { data: device, error: deviceError } = await admin
-      .from('devices')
-      .select('id, team_id, owner_user_id, revoked_at')
-      .eq('token_hash', tokenHash)
-      .maybeSingle();
-
-    if (deviceError) {
-      console.error(deviceError);
-      return jsonResponse(500, { error: 'Could not load aliases.' });
+    const auth = await authenticateDeviceToken(admin, token, {
+      errorMessage: 'Could not load aliases.',
+    });
+    if (!auth.ok) {
+      return jsonResponse(auth.status, { error: auth.error });
     }
-    if (!device || device.revoked_at) {
-      return jsonResponse(401, { error: 'Invalid or revoked device token.' });
-    }
+    const device = auth.device;
 
     const params = parseListParams(new URL(req.url));
     if (!params.ok) {

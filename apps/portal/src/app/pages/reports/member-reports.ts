@@ -54,6 +54,7 @@ import { SectionCard } from '../../shared/ui/section-card';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
+import { BrowsingActivitiesCard } from '../../shared/widgets/browsing-activities-card';
 import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 
@@ -67,6 +68,7 @@ type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends';
     FormsModule,
     ButtonDirective,
     DateRangePicker,
+    BrowsingActivitiesCard,
     DailyTimelineCard,
     EmptyState,
     FieldDirective,
@@ -98,6 +100,7 @@ export class MemberReportsPage implements OnInit {
   protected readonly projects = signal<ProjectRow[]>([]);
   protected readonly report = signal<ReportPayload | null>(null);
   protected readonly meetCalls = signal<MeetCallRow[]>([]);
+  protected readonly meetingProvider = signal<'all' | 'google_meet' | 'zoom'>('all');
   protected readonly error = signal<string | null>(null);
   protected readonly statusMessage = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -223,10 +226,14 @@ export class MemberReportsPage implements OnInit {
 
   protected readonly meetCallRows = computed(() => {
     const names = new Map(this.projects().map((project) => [project.id, project.name]));
-    return this.meetCalls().map((call) => ({
-      ...call,
-      projectName: call.projectId ? (names.get(call.projectId) ?? 'Project') : 'Unassigned',
-    }));
+    const provider = this.meetingProvider();
+    return this.meetCalls()
+      .filter((call) => provider === 'all' || call.provider === provider)
+      .map((call) => ({
+        ...call,
+        projectName: call.projectId ? (names.get(call.projectId) ?? 'Project') : 'Unassigned',
+        providerLabel: call.provider === 'zoom' ? 'Zoom' : 'Google Meet',
+      }));
   });
 
   protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('today'));

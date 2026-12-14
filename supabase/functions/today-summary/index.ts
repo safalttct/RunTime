@@ -5,7 +5,7 @@ import {
   ymdInZone,
   type EventRow,
 } from '../_shared/report-engine.ts';
-import { sha256Hex } from '../_shared/hash.ts';
+import { authenticateDeviceToken } from '../_shared/device-auth.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
 import { loadTeamSettings } from '../_shared/team-settings.ts';
@@ -25,21 +25,13 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createServiceClient();
-    const tokenHash = await sha256Hex(token);
-
-    const { data: device, error: deviceError } = await admin
-      .from('devices')
-      .select('id, owner_user_id, team_id, revoked_at')
-      .eq('token_hash', tokenHash)
-      .maybeSingle();
-
-    if (deviceError) {
-      console.error(deviceError);
-      return jsonResponse(500, { error: 'Could not load today summary.' });
+    const auth = await authenticateDeviceToken(admin, token, {
+      errorMessage: 'Could not load today summary.',
+    });
+    if (!auth.ok) {
+      return jsonResponse(auth.status, { error: auth.error });
     }
-    if (!device || device.revoked_at) {
-      return jsonResponse(401, { error: 'Invalid or revoked device token.' });
-    }
+    const device = auth.device;
 
     const settings = await loadTeamSettings(admin, device.team_id);
     const { from, to, year } = rangeBounds({ range: 'today' }, settings.reportTimeZone);

@@ -184,8 +184,6 @@ export class ExtensionConnectPage implements OnInit {
     teamId?: string;
     ownerUserId?: string;
     projects: { id: string; name: string }[];
-    sessionExpiresAt?: string;
-    sessionTtlHours?: number;
   } | null> {
     const client = this.auth.getClient();
     const session = this.auth.session();
@@ -220,8 +218,6 @@ export class ExtensionConnectPage implements OnInit {
       teamId?: string;
       ownerUserId?: string;
       projects?: { id: string; name: string }[];
-      sessionExpiresAt?: string;
-      sessionTtlHours?: number;
     };
     if (!res.ok || !body.token) {
       this.status.set('error');
@@ -234,8 +230,6 @@ export class ExtensionConnectPage implements OnInit {
       teamId: body.teamId,
       ownerUserId: body.ownerUserId,
       projects: body.projects ?? [],
-      sessionExpiresAt: body.sessionExpiresAt,
-      sessionTtlHours: body.sessionTtlHours,
     };
   }
 
@@ -279,8 +273,6 @@ export class ExtensionConnectPage implements OnInit {
             supabaseUrl: config.supabaseUrl,
             deviceToken: enrolled.token,
             projects: enrolled.projects,
-            sessionExpiresAt: enrolled.sessionExpiresAt,
-            sessionTtlHours: enrolled.sessionTtlHours,
           },
           (raw) => {
             if (runtime.lastError) {
@@ -343,8 +335,6 @@ export class ExtensionConnectPage implements OnInit {
       if (enrolled.deviceId) params.set('deviceId', enrolled.deviceId);
       if (enrolled.teamId) params.set('teamId', enrolled.teamId);
       if (enrolled.ownerUserId) params.set('ownerUserId', enrolled.ownerUserId);
-      if (enrolled.sessionExpiresAt) params.set('sessionExpiresAt', enrolled.sessionExpiresAt);
-      if (enrolled.sessionTtlHours != null) params.set('sessionTtlHours', String(enrolled.sessionTtlHours));
 
       this.status.set('connected');
       this.message.set(
@@ -387,12 +377,6 @@ export class ExtensionConnectPage implements OnInit {
       });
       if (state) {
         params.set('state', state);
-      }
-      if (enrolled.sessionExpiresAt) {
-        params.set('sessionExpiresAt', enrolled.sessionExpiresAt);
-      }
-      if (enrolled.sessionTtlHours != null) {
-        params.set('sessionTtlHours', String(enrolled.sessionTtlHours));
       }
 
       const callback = `${uriScheme}://${extensionId}/enroll?${params.toString()}`;

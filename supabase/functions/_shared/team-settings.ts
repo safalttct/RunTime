@@ -1,6 +1,5 @@
 export interface TeamSettingsRow {
   portalIdleTimeoutMinutes: number;
-  deviceSessionTtlHours: number;
   deviceInactiveHours: number;
   workRetentionMonths: number;
   pairingCodeTtlMinutes: number;
@@ -9,7 +8,6 @@ export interface TeamSettingsRow {
 
 export const DEFAULT_TEAM_SETTINGS: TeamSettingsRow = {
   portalIdleTimeoutMinutes: 30,
-  deviceSessionTtlHours: 12,
   deviceInactiveHours: 48,
   workRetentionMonths: 6,
   pairingCodeTtlMinutes: 10,
@@ -56,9 +54,9 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 }
 
 const SETTINGS_COLUMNS =
-  'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, report_time_zone';
+  'portal_idle_timeout_minutes, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, report_time_zone';
 const SETTINGS_COLUMNS_WITHOUT_ZONE =
-  'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes';
+  'portal_idle_timeout_minutes, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes';
 
 export async function loadTeamSettings(
   admin: AdminClient,
@@ -91,12 +89,6 @@ export async function loadTeamSettings(
       480,
       DEFAULT_TEAM_SETTINGS.portalIdleTimeoutMinutes,
     ),
-    deviceSessionTtlHours: clampInt(
-      data.device_session_ttl_hours,
-      1,
-      168,
-      DEFAULT_TEAM_SETTINGS.deviceSessionTtlHours,
-    ),
     deviceInactiveHours: clampInt(
       data.device_inactive_hours,
       1,
@@ -117,9 +109,4 @@ export async function loadTeamSettings(
     ),
     reportTimeZone: normalizeReportTimeZone(data.report_time_zone),
   };
-}
-
-export function sessionExpiryIso(ttlHours: number, now = Date.now()): string {
-  const hours = clampInt(ttlHours, 1, 168, DEFAULT_TEAM_SETTINGS.deviceSessionTtlHours);
-  return new Date(now + hours * 60 * 60 * 1000).toISOString();
 }

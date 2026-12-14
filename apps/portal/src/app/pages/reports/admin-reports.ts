@@ -32,6 +32,7 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { Skeleton } from '../../shared/ui/skeleton';
 import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
+import { BrowsingActivitiesCard } from '../../shared/widgets/browsing-activities-card';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 
 @Component({
@@ -50,6 +51,7 @@ import { ShareList, ShareRow } from '../../shared/widgets/share-list';
     MetricCard,
     PageHeader,
     SectionCard,
+    BrowsingActivitiesCard,
     ShareList,
     Skeleton,
     SkeletonShareList,
@@ -68,6 +70,7 @@ export class AdminReportsPage implements OnInit {
   protected readonly members = signal<TeamMemberRow[]>([]);
   protected readonly report = signal<ReportPayload | null>(null);
   protected readonly meetCalls = signal<MeetCallRow[]>([]);
+  protected readonly meetingProvider = signal<'all' | 'google_meet' | 'zoom'>('all');
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly assigning = signal(false);
@@ -117,11 +120,15 @@ export class AdminReportsPage implements OnInit {
     const memberNames = new Map(
       this.members().map((member) => [member.userId, member.displayName?.trim() || 'Unnamed member']),
     );
-    return this.meetCalls().map((call) => ({
-      ...call,
-      projectName: call.projectId ? (projectNames.get(call.projectId) ?? 'Project') : 'Unassigned',
-      memberName: memberNames.get(call.ownerUserId) ?? 'Team member',
-    }));
+    const provider = this.meetingProvider();
+    return this.meetCalls()
+      .filter((call) => provider === 'all' || call.provider === provider)
+      .map((call) => ({
+        ...call,
+        projectName: call.projectId ? (projectNames.get(call.projectId) ?? 'Project') : 'Unassigned',
+        memberName: memberNames.get(call.ownerUserId) ?? 'Team member',
+        providerLabel: call.provider === 'zoom' ? 'Zoom' : 'Google Meet',
+      }));
   });
 
   protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('today'));

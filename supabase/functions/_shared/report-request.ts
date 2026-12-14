@@ -6,6 +6,7 @@ import {
   type AdjRow,
   type EventRow,
   type ManualRow,
+  type BrowsingVisitRow,
   type ReportPayload,
 } from './report-engine.ts';
 import { jsonResponse } from './http.ts';
@@ -127,6 +128,45 @@ export async function loadReportPayload(
 
   const { data: profiles } = await admin.from('profiles').select('user_id, display_name');
 
+  let browsingEnabled = false;
+  let devicesQuery = admin
+    .from('devices')
+    .select('browsing_tracking_enabled')
+    .eq('team_id', membership.team_id);
+  if (ownerFilter) {
+    devicesQuery = devicesQuery.eq('owner_user_id', ownerFilter);
+  }
+  const { data: devices, error: devicesError } = await devicesQuery;
+  if (!devicesError) {
+    browsingEnabled = (devices ?? []).some((row) => row.browsing_tracking_enabled === true);
+  }
+
+  const teamScope = scope === 'team' && !memberUserId;
+  const visitColumns = teamScope
+    ? 'id, owner_user_id, started_at, ended_at'
+    : 'id, owner_user_id, started_at, ended_at, domain, sanitized_url, page_title';
+  let visitsQuery = admin
+    .from('browsing_visits')
+    .select(visitColumns)
+    .eq('team_id', membership.team_id)
+    .lt('started_at', fetchTo.toISOString())
+    .gt('ended_at', fetchFrom.toISOString());
+  if (ownerFilter) {
+    visitsQuery = visitsQuery.eq('owner_user_id', ownerFilter);
+  }
+  const { data: visitRows, error: visitsError } = await visitsQuery;
+  const browsingVisits: BrowsingVisitRow[] = visitsError
+    ? []
+    : ((visitRows ?? []) as Array<Record<string, unknown>>).map((row) => ({
+        id: String(row.id),
+        owner_user_id: String(row.owner_user_id),
+        started_at: String(row.started_at),
+        ended_at: String(row.ended_at),
+        domain: teamScope ? '' : String(row.domain ?? ''),
+        sanitized_url: teamScope ? '' : String(row.sanitized_url ?? ''),
+        page_title: teamScope ? '' : String(row.page_title ?? ''),
+      }));
+
   const projectName = new Map((projects ?? []).map((p) => [p.id as string, p.name as string]));
   const displayName = new Map(
     (profiles ?? []).map((p) => [p.user_id as string, (p.display_name as string) || 'Member']),
@@ -144,7 +184,16 @@ export async function loadReportPayload(
     to,
     (manualEntries ?? []) as ManualRow[],
     settings.reportTimeZone,
+    {
+      browsingVisits,
+      browsingEnabled,
+      includeVisitDetails: scope !== 'team',
+    },
   );
+
+  if (scope === 'team' && payload.browsingVisits) {
+    delete payload.browsingVisits;
+  }
 
   return { payload };
 }

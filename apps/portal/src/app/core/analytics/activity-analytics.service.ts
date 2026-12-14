@@ -23,6 +23,7 @@ export interface MeetCallRow {
   startedAt: string;
   endedAt: string;
   seconds: number;
+  provider: 'google_meet' | 'zoom';
 }
 
 export interface LanguageShare {
@@ -220,23 +221,28 @@ export class ActivityAnalyticsService {
       return { data: [], error: 'Not signed in.' };
     }
 
-    let query = client
-      .from('activity_events')
-      .select('owner_user_id, type, occurred_at, project_id, session_id')
-      .eq('source', 'meet')
-      .not('session_id', 'is', null)
-      .gte('occurred_at', options.sinceIso)
-      .order('occurred_at', { ascending: true })
-      .limit(options.limit ?? 2000);
+    const buildQuery = (columns: string) => {
+      let query = client
+        .from('activity_events')
+        .select(columns)
+        .eq('source', 'meet')
+        .not('session_id', 'is', null)
+        .gte('occurred_at', options.sinceIso)
+        .order('occurred_at', { ascending: true })
+        .limit(options.limit ?? 2000);
+      if (options.untilIso) {
+        query = query.lte('occurred_at', options.untilIso);
+      }
+      if (options.ownerUserId) {
+        query = query.eq('owner_user_id', options.ownerUserId);
+      }
+      return query;
+    };
 
-    if (options.untilIso) {
-      query = query.lte('occurred_at', options.untilIso);
+    let { data, error } = await buildQuery('owner_user_id, type, occurred_at, project_id, session_id, provider');
+    if (error && /provider/i.test(error.message)) {
+      ({ data, error } = await buildQuery('owner_user_id, type, occurred_at, project_id, session_id'));
     }
-    if (options.ownerUserId) {
-      query = query.eq('owner_user_id', options.ownerUserId);
-    }
-
-    const { data, error } = await query;
     if (error) {
       return { data: [], error: error.message };
     }
@@ -247,10 +253,11 @@ export class ActivityAnalyticsService {
       occurred_at: string;
       project_id: string | null;
       session_id: string;
+      provider?: string | null;
     };
 
     const byKey = new Map<string, MeetEvent[]>();
-    for (const row of (data ?? []) as MeetEvent[]) {
+    for (const row of (data ?? []) as unknown as MeetEvent[]) {
       if (!row.session_id) {
         continue;
       }
@@ -271,6 +278,7 @@ export class ActivityAnalyticsService {
         null;
       const startMs = Date.parse(first.occurred_at);
       const endMs = Date.parse(last.occurred_at);
+      const provider = list.find((row) => row.provider === 'zoom' || row.provider === 'google_meet')?.provider;
       calls.push({
         meetId: first.session_id,
         ownerUserId: first.owner_user_id,
@@ -278,6 +286,7 @@ export class ActivityAnalyticsService {
         startedAt: first.occurred_at,
         endedAt: last.occurred_at,
         seconds: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0,
+        provider: provider === 'zoom' ? 'zoom' : 'google_meet',
       });
     }
 

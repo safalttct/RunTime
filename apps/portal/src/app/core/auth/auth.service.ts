@@ -9,6 +9,11 @@ import {
 } from '@supabase/supabase-js';
 import { isAppConfigured, readAppConfig } from '../config/app-config';
 import { TeamSettingsService } from '../settings/team-settings.service';
+import {
+  DEFAULT_PORTAL_IDLE_TIMEOUT_MINUTES,
+  isPortalIdleExpired,
+  portalIdleTimeoutMs,
+} from './portal-idle';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'misconfigured';
 export type TeamRole = 'admin' | 'member';
@@ -26,7 +31,7 @@ export interface OAuthAvailability {
 }
 
 /** Default portal idle timeout — overridden by team_settings when loaded. */
-const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+const DEFAULT_IDLE_TIMEOUT_MS = portalIdleTimeoutMs(DEFAULT_PORTAL_IDLE_TIMEOUT_MINUTES);
 const IDLE_CHECK_MS = 60_000;
 const LAST_ACTIVITY_KEY = 'runtime.portal.lastActivityAt';
 
@@ -466,10 +471,7 @@ export class AuthService {
 
   /** Applies admin team setting for portal idle sign-out (minutes, clamped 5–480). */
   setPortalIdleTimeoutMinutes(minutes: number): void {
-    const clamped = Number.isFinite(minutes)
-      ? Math.min(480, Math.max(5, Math.round(minutes)))
-      : 30;
-    this.idleTimeoutMs = clamped * 60 * 1000;
+    this.idleTimeoutMs = portalIdleTimeoutMs(minutes);
   }
 
   private async checkIdleTimeout(): Promise<void> {
@@ -477,9 +479,10 @@ export class AuthService {
       this.stopIdleWatch();
       return;
     }
-    if (Date.now() - this.lastActivityAt() < this.idleTimeoutMs) {
+    if (!isPortalIdleExpired(this.lastActivityAt(), Date.now(), this.idleTimeoutMs)) {
       return;
     }
     await this.signOut();
+    void this.router.navigateByUrl('/login');
   }
 }

@@ -38,7 +38,6 @@ export class AdminSettingsPage implements OnInit {
   protected readonly savedMessage = signal<string | null>(null);
 
   protected readonly portalIdleTimeoutMinutes = signal(DEFAULT_TEAM_SETTINGS.portalIdleTimeoutMinutes);
-  protected readonly deviceSessionTtlHours = signal(DEFAULT_TEAM_SETTINGS.deviceSessionTtlHours);
   protected readonly deviceInactiveHours = signal(DEFAULT_TEAM_SETTINGS.deviceInactiveHours);
   protected readonly workRetentionMonths = signal(DEFAULT_TEAM_SETTINGS.workRetentionMonths);
   protected readonly pairingCodeTtlMinutes = signal(DEFAULT_TEAM_SETTINGS.pairingCodeTtlMinutes);
@@ -65,7 +64,6 @@ export class AdminSettingsPage implements OnInit {
     this.savedMessage.set(null);
     const result = await this.teamSettings.save({
       portalIdleTimeoutMinutes: this.portalIdleTimeoutMinutes(),
-      deviceSessionTtlHours: this.deviceSessionTtlHours(),
       deviceInactiveHours: this.deviceInactiveHours(),
       workRetentionMonths: this.workRetentionMonths(),
       pairingCodeTtlMinutes: this.pairingCodeTtlMinutes(),
@@ -77,7 +75,7 @@ export class AdminSettingsPage implements OnInit {
       return;
     }
     this.applyForm(this.teamSettings.settings());
-    this.savedMessage.set('Settings saved. Portal idle timeout applies immediately; device session TTL applies on the next Sign in / pair.');
+    this.savedMessage.set('Settings saved. Portal idle timeout applies immediately to the web portal.');
   }
 
   protected resetDefaults(): void {
@@ -87,7 +85,6 @@ export class AdminSettingsPage implements OnInit {
 
   private applyForm(settings: TeamSettings): void {
     this.portalIdleTimeoutMinutes.set(settings.portalIdleTimeoutMinutes);
-    this.deviceSessionTtlHours.set(settings.deviceSessionTtlHours);
     this.deviceInactiveHours.set(settings.deviceInactiveHours);
     this.workRetentionMonths.set(settings.workRetentionMonths);
     this.pairingCodeTtlMinutes.set(settings.pairingCodeTtlMinutes);

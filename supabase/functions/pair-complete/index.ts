@@ -1,7 +1,6 @@
 import { randomToken, sha256Hex } from '../_shared/hash.ts';
 import { handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
-import { loadTeamSettings, sessionExpiryIso } from '../_shared/team-settings.ts';
 
 const SOURCES = new Set(['editor', 'meet']);
 const CLIENT_APPS = new Set(['vscode', 'cursor', 'visual_studio', 'android_studio', 'chrome_meet']);
@@ -104,16 +103,11 @@ Deno.serve(async (req) => {
       return jsonResponse(500, { error: 'Could not enroll device.' });
     }
 
-    const settings = await loadTeamSettings(admin, device.team_id);
-    const sessionExpiresAt = sessionExpiryIso(settings.deviceSessionTtlHours);
-
     return jsonResponse(200, {
       deviceId: device.id,
       token,
       teamId: device.team_id,
       ownerUserId: device.owner_user_id,
-      sessionTtlHours: settings.deviceSessionTtlHours,
-      sessionExpiresAt,
     });
   } catch (err) {
     console.error(err);

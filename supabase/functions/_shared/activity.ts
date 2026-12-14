@@ -22,6 +22,7 @@ export interface RawActivityEvent {
   projectId?: unknown;
   language?: unknown;
   sessionId?: unknown;
+  provider?: unknown;
 }
 
 export interface ParsedActivityEvent {
@@ -32,6 +33,7 @@ export interface ParsedActivityEvent {
   projectId?: string;
   language?: string;
   sessionId?: string;
+  provider?: 'google_meet' | 'zoom';
 }
 
 export function parseActivityEvent(raw: RawActivityEvent): ParsedActivityEvent | null {
@@ -66,6 +68,13 @@ export function parseActivityEvent(raw: RawActivityEvent): ParsedActivityEvent |
     sessionId = raw.sessionId;
   }
 
+  let provider: 'google_meet' | 'zoom' | undefined;
+  if (raw.provider !== undefined && raw.provider !== null) {
+    if (raw.provider !== 'google_meet' && raw.provider !== 'zoom') return null;
+    if (source !== 'meet') return null;
+    provider = raw.provider;
+  }
+
   return {
     id,
     occurredAt: new Date(occurredMs).toISOString(),
@@ -74,5 +83,6 @@ export function parseActivityEvent(raw: RawActivityEvent): ParsedActivityEvent |
     projectId,
     language,
     sessionId,
+    provider,
   };
 }

@@ -143,11 +143,13 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     ['Coding', formatDurationLabel(payload.codingSeconds), true],
     ['Meetings', formatDurationLabel(payload.meetingSeconds), true],
     ['Manual', formatDurationLabel(payload.manualSeconds), true],
+    ['Browsing activities', formatDurationLabel(payload.browsingSeconds ?? 0), true],
     ['Combined (overlap removed)', formatDurationLabel(payload.combinedSeconds), true],
     ['Unassigned (combined)', formatDurationLabel(payload.unassignedSeconds), false],
     ['Coding seconds', payload.codingSeconds, false],
     ['Meeting seconds', payload.meetingSeconds, false],
     ['Manual seconds', payload.manualSeconds, false],
+    ['Browsing seconds', payload.browsingSeconds ?? 0, false],
     ['Combined seconds', payload.combinedSeconds, false],
   ];
   summaryRows.forEach(([metric, value, highlight], idx) => {
@@ -277,6 +279,37 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     });
   }
 
+  if (payload.browsingVisits && payload.browsingVisits.length > 0) {
+    const visits = workbook.addWorksheet('Browsing', {
+      properties: { tabColor: { argb: BRAND.ink } },
+      views: [{ state: 'frozen', ySplit: 4 }],
+    });
+    visits.columns = [
+      { key: 'date', width: 14 },
+      { key: 'start', width: 24 },
+      { key: 'end', width: 24 },
+      { key: 'title', width: 36 },
+      { key: 'domain', width: 24 },
+      { key: 'url', width: 48 },
+      { key: 'seconds', width: 14 },
+    ];
+    addSheetBanner(visits, 7, 'RunTime — Browsing activities', subtitle);
+    styleTableHeader(visits, 4, ['Date', 'Start (UTC)', 'End (UTC)', 'Page title', 'Domain', 'URL', 'Seconds']);
+    row = 5;
+    payload.browsingVisits.forEach((visit, idx) => {
+      visits.getCell(row, 1).value = visit.date;
+      visits.getCell(row, 2).value = visit.startedAt;
+      visits.getCell(row, 3).value = visit.endedAt;
+      visits.getCell(row, 4).value = visit.pageTitle;
+      visits.getCell(row, 5).value = visit.domain;
+      visits.getCell(row, 6).value = visit.sanitizedUrl;
+      visits.getCell(row, 7).value = visit.seconds;
+      visits.getCell(row, 7).numFmt = '#,##0';
+      styleDataRow(visits, row, 7, idx % 2 === 1, 7);
+      row++;
+    });
+  }
+
   const buffer = await workbook.xlsx.writeBuffer();
   return new Uint8Array(buffer as ArrayBuffer);
 }
@@ -303,6 +336,25 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
       ]),
     )
     .join('');
+
+  const browsingRows = payload.browsingVisits
+    ? payload.browsingVisits
+        .map((visit) =>
+          rowHtml([
+            esc(visit.date),
+            esc(visit.startedAt),
+            esc(visit.endedAt),
+            esc(visit.pageTitle),
+            esc(visit.domain),
+            esc(visit.sanitizedUrl),
+            String(Math.round(visit.seconds)),
+          ]),
+        )
+        .join('')
+    : '';
+  const browsingTable = payload.browsingVisits
+    ? `<h2>Browsing activities · ${formatDurationLabel(payload.browsingSeconds ?? 0)}</h2><table><thead><tr><th>Date</th><th>Start</th><th>End</th><th>Page title</th><th>Domain</th><th>URL</th><th>Seconds</th></tr></thead><tbody>${browsingRows}</tbody></table>`
+    : `<h2>Browsing activities · ${formatDurationLabel(payload.browsingSeconds ?? 0)}</h2>`;
 
   const contributors =
     payload.contributors.length > 0
@@ -387,10 +439,11 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
     <h1>RunTime Report</h1>
     <p class="meta">${esc(payload.timeZone)} · UTC ${esc(payload.from)} → ${esc(payload.to)}</p>
   </header>
-  <div class="totals" style="grid-template-columns: repeat(4, 1fr);">
+  <div class="totals" style="grid-template-columns: repeat(5, 1fr);">
     <div><strong>Coding</strong><span class="val">${formatDurationLabel(payload.codingSeconds)}</span><small>${Math.round(payload.codingSeconds)} s</small></div>
     <div><strong>Meetings</strong><span class="val">${formatDurationLabel(payload.meetingSeconds)}</span><small>${Math.round(payload.meetingSeconds)} s</small></div>
     <div><strong>Manual</strong><span class="val">${formatDurationLabel(payload.manualSeconds)}</span><small>${Math.round(payload.manualSeconds)} s</small></div>
+    <div><strong>Browsing</strong><span class="val">${formatDurationLabel(payload.browsingSeconds ?? 0)}</span><small>${Math.round(payload.browsingSeconds ?? 0)} s</small></div>
     <div><strong>Combined</strong><span class="val">${formatDurationLabel(payload.combinedSeconds)}</span><small>${Math.round(payload.combinedSeconds)} s</small></div>
   </div>
   <h2>Projects</h2>
@@ -400,6 +453,7 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
     </thead>
     <tbody>${projects}</tbody>
   </table>
+  ${browsingTable}
   ${contributors}
 </body>
 </html>`;
@@ -469,13 +523,14 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
 
   // KPI cards row
   const cardGap = 10;
-  const cardW = (contentW - cardGap * 3) / 4;
+  const cardW = (contentW - cardGap * 4) / 5;
   const cardY = 618;
   const cardH = 62;
   const kpis = [
     { label: 'CODING', value: formatDurationLabel(payload.codingSeconds), sub: `${Math.round(payload.codingSeconds)} s` },
     { label: 'MEETINGS', value: formatDurationLabel(payload.meetingSeconds), sub: `${Math.round(payload.meetingSeconds)} s` },
     { label: 'MANUAL', value: formatDurationLabel(payload.manualSeconds), sub: `${Math.round(payload.manualSeconds)} s` },
+    { label: 'BROWSING', value: formatDurationLabel(payload.browsingSeconds ?? 0), sub: `${Math.round(payload.browsingSeconds ?? 0)} s` },
     { label: 'COMBINED', value: formatDurationLabel(payload.combinedSeconds), sub: `${Math.round(payload.combinedSeconds)} s` },
   ];
   kpis.forEach((kpi, i) => {
@@ -545,6 +600,22 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
       combined: p.combinedSeconds,
     })),
   );
+
+  if (payload.browsingVisits && payload.browsingVisits.length > 0 && y > 140) {
+    text(margin, y, `Browsing activities ${formatDurationLabel(payload.browsingSeconds ?? 0)}`, 11, C.ink, true);
+    rect(margin, y - 5, contentW, 1.5, C.accent);
+    y -= 22;
+    for (const visit of payload.browsingVisits.slice(0, 12)) {
+      if (y < 70) break;
+      text(margin, y, truncate(`${visit.date} ${visit.domain} ${visit.pageTitle}`, 78), 8, C.ink);
+      text(margin + 430, y, `${Math.round(visit.seconds)} s`, 8, C.accentText);
+      y -= 14;
+    }
+    y -= 10;
+  } else if (y > 80) {
+    text(margin, y, `Browsing activities ${formatDurationLabel(payload.browsingSeconds ?? 0)}`, 11, C.ink, true);
+    y -= 22;
+  }
 
   if (payload.contributors.length > 0) {
     drawTable(
