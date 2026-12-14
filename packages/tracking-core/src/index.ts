@@ -5,8 +5,6 @@
 
 export type ActivitySource = 'editor' | 'meet';
 
-export type MeetingProvider = 'google_meet' | 'zoom';
-
 export type ClientApp = 'vscode' | 'cursor' | 'visual_studio' | 'android_studio' | 'chrome_meet';
 
 export type ActivityEventType =
@@ -28,19 +26,6 @@ export interface ActivityEvent {
   language?: string;
   /** Opaque session or call key for local deduplication. */
   sessionId?: string;
-  /** Meeting provider. Omitted by older clients; treated as Google Meet. */
-  provider?: MeetingProvider;
-}
-
-/** One active browsing visit checkpoint. URLs must already be sanitized by the client. */
-export interface BrowsingVisitPayload {
-  id: string;
-  startedAt: string;
-  endedAt: string;
-  domain: string;
-  sanitizedUrl: string;
-  pageTitle: string;
-  ended: boolean;
 }
 
 /** Offline queue snapshot a device reports with ingest. */
@@ -71,14 +56,11 @@ export function deviceQueueReport(
 export interface IngestBatchPayload {
   events: ActivityEvent[];
   queue?: DeviceQueueReport;
-  browsingVisits?: BrowsingVisitPayload[];
-  browsingTrackingEnabled?: boolean;
 }
 
 /** Acknowledgement for successfully stored (or duplicate) event IDs. */
 export interface IngestAckResponse {
   ackedIds: string[];
-  ackedVisitIds?: string[];
 }
 
 /** Durable local queue row before ingest acknowledgement. */
@@ -110,9 +92,8 @@ export interface PairCompleteResponse {
   token: string;
   teamId: string;
   ownerUserId?: string;
-  /** @deprecated Device tokens no longer expire on a fixed schedule. Kept optional for older clients. */
+  /** Absolute session end from team settings (device_session_ttl_hours). */
   sessionExpiresAt?: string;
-  /** @deprecated Device tokens no longer expire on a fixed schedule. Kept optional for older clients. */
   sessionTtlHours?: number;
 }
 

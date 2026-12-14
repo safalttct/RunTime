@@ -4,6 +4,7 @@ import { AuthService } from '../auth/auth.service';
 
 export interface TeamSettings {
   portalIdleTimeoutMinutes: number;
+  deviceSessionTtlHours: number;
   deviceInactiveHours: number;
   workRetentionMonths: number;
   pairingCodeTtlMinutes: number;
@@ -30,6 +31,7 @@ export const REPORT_TIME_ZONES = [
 
 export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
   portalIdleTimeoutMinutes: 30,
+  deviceSessionTtlHours: 12,
   deviceInactiveHours: 48,
   workRetentionMonths: 6,
   pairingCodeTtlMinutes: 10,
@@ -39,6 +41,7 @@ export const DEFAULT_TEAM_SETTINGS: TeamSettings = {
 
 interface TeamSettingsRow {
   portal_idle_timeout_minutes: number;
+  device_session_ttl_hours: number;
   device_inactive_hours: number;
   work_retention_months: number;
   pairing_code_ttl_minutes: number;
@@ -54,13 +57,14 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 const SETTINGS_COLUMNS =
-  'portal_idle_timeout_minutes, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, report_time_zone, updated_at';
+  'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, report_time_zone, updated_at';
 const SETTINGS_COLUMNS_WITHOUT_ZONE =
-  'portal_idle_timeout_minutes, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, updated_at';
+  'portal_idle_timeout_minutes, device_session_ttl_hours, device_inactive_hours, work_retention_months, pairing_code_ttl_minutes, updated_at';
 
 function mapRow(row: TeamSettingsRow): TeamSettings {
   const mapped: TeamSettings = {
     portalIdleTimeoutMinutes: clamp(row.portal_idle_timeout_minutes, 5, 480),
+    deviceSessionTtlHours: clamp(row.device_session_ttl_hours, 1, 168),
     deviceInactiveHours: clamp(row.device_inactive_hours, 1, 720),
     workRetentionMonths: clamp(row.work_retention_months, 1, 24),
     pairingCodeTtlMinutes: clamp(row.pairing_code_ttl_minutes, 1, 60),
@@ -110,6 +114,7 @@ export class TeamSettingsService {
 
     const payload = {
       portal_idle_timeout_minutes: clamp(next.portalIdleTimeoutMinutes, 5, 480),
+      device_session_ttl_hours: clamp(next.deviceSessionTtlHours, 1, 168),
       device_inactive_hours: clamp(next.deviceInactiveHours, 1, 720),
       work_retention_months: clamp(next.workRetentionMonths, 1, 24),
       pairing_code_ttl_minutes: clamp(next.pairingCodeTtlMinutes, 1, 60),

@@ -77,7 +77,7 @@
         <app-metric-card label="Coding" value="—" hint="Editor time" status="loading">
           <svg icon lucideTimer [size]="20"></svg>
         </app-metric-card>
-        <app-metric-card label="Meetings" value="—" hint="Google Meet and Zoom time" status="loading">
+        <app-metric-card label="Meetings" value="—" hint="Google Meet time" status="loading">
           <svg icon lucideVideo [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Manual" value="—" hint="Work outside IDE" status="loading">
@@ -95,7 +95,7 @@
         <app-metric-card label="Coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time">
           <svg icon lucideTimer [size]="20"></svg>
         </app-metric-card>
-        <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet and Zoom time">
+        <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time">
           <svg icon lucideVideo [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
@@ -206,23 +206,14 @@
         </div>
 
         <div class="min-w-0 lg:col-span-12">
-          <app-browsing-activities-card [report]="data" [memberView]="true" [timeZone]="reportZone()" />
-        </div>
-
-        <div class="min-w-0 lg:col-span-12">
           <app-section-card
             title="Meet calls"
-            description="Confirmed Google Meet and Zoom sessions. Legacy rows without a provider count as Google Meet."
+            description="Tracked Meet IDs from activity_events.session_id (opaque RunTime session keys)."
           >
-            <div actions class="flex gap-2">
-              <button type="button" class="text-sm" [class.font-semibold]="meetingProvider() === 'all'" (click)="meetingProvider.set('all')">All</button>
-              <button type="button" class="text-sm" [class.font-semibold]="meetingProvider() === 'google_meet'" (click)="meetingProvider.set('google_meet')">Google Meet</button>
-              <button type="button" class="text-sm" [class.font-semibold]="meetingProvider() === 'zoom'" (click)="meetingProvider.set('zoom')">Zoom</button>
-            </div>
             @if (meetCallRows().length === 0) {
               <app-empty-state
-                title="No meetings in this range"
-                description="Calls appear here after the Chrome extension syncs a Meet or Zoom session in the selected dates."
+                title="No Meet calls in this range"
+                description="Calls appear here after the Meet extension syncs a session in the selected dates."
               />
             } @else {
               <ul class="flex max-h-96 flex-col gap-3 overflow-y-auto pe-1 lg:hidden">
@@ -231,7 +222,6 @@
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">
                         <p class="truncate font-mono text-xs text-foreground">{{ call.meetId }}</p>
-                        <p class="mt-1 text-xs text-muted">{{ call.providerLabel }}</p>
                         <p class="mt-1 truncate text-sm font-medium text-foreground">{{ call.projectName }}</p>
                         @if (projectHints().get(call.projectId ?? 'unassigned'); as hint) {
                           <p class="truncate text-xs text-muted">{{ hint }}</p>
@@ -245,10 +235,9 @@
               </ul>
               <div class="hidden max-h-96 overflow-auto lg:block">
                 <table class="w-full border-collapse text-left text-sm">
-                  <caption class="sr-only">Google Meet and Zoom calls</caption>
+                  <caption class="sr-only">Google Meet calls with Meet ID</caption>
                   <thead class="sticky top-0 bg-background">
                     <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
-                      <th scope="col" class="py-3 pe-4 font-medium">Provider</th>
                       <th scope="col" class="py-3 pe-4 font-medium">Meet ID</th>
                       <th scope="col" class="py-3 pe-4 font-medium">Project</th>
                       <th scope="col" class="py-3 pe-4 font-medium">Started</th>
@@ -258,7 +247,6 @@
                   <tbody>
                     @for (call of meetCallRows(); track call.meetId + call.startedAt) {
                       <tr class="border-b border-glass-line/60 last:border-0">
-                        <td class="py-3 pe-4 text-xs text-muted">{{ call.providerLabel }}</td>
                         <td class="py-3 pe-4 font-mono text-xs text-foreground">{{ call.meetId }}</td>
                         <td class="py-3 pe-4">
                           <p class="text-foreground">{{ call.projectName }}</p>

@@ -35,6 +35,17 @@ export interface ReportDaySlice {
   combinedSeconds?: number;
 }
 
+export interface ReportBrowsingVisit {
+  visitId: string;
+  date: string;
+  startedAt: string;
+  endedAt: string;
+  pageTitle: string;
+  domain: string;
+  sanitizedUrl: string;
+  seconds: number;
+}
+
 export interface ReportContributor {
   userId: string;
   displayName: string;
@@ -43,18 +54,6 @@ export interface ReportContributor {
   manualSeconds?: number;
   browsingSeconds?: number;
   combinedSeconds: number;
-}
-
-export interface ReportBrowsingVisit {
-  visitId: string;
-  ownerUserId: string;
-  date: string;
-  startedAt: string;
-  endedAt: string;
-  domain: string;
-  sanitizedUrl: string;
-  pageTitle: string;
-  seconds: number;
 }
 
 export interface ReportContributorDay {
@@ -73,9 +72,9 @@ export interface ReportPayload {
   /** Gross WakaTime-style total: codingSeconds + meetingSeconds + manualSeconds (overlaps counted). */
   trackedSeconds?: number;
   combinedSeconds: number;
+  browsingEnabled?: boolean;
   browsingSeconds?: number;
   browsingRawSeconds?: number;
-  browsingEnabled?: boolean;
   browsingVisits?: ReportBrowsingVisit[];
   projects: ReportProjectSlice[];
   timeline: ReportDaySlice[];

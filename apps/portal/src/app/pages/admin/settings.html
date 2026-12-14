@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Manage · Settings"
     title="Team settings"
-    description="Control web portal idle timeout, plugin pairing codes, the report timezone, inactive device detection, and how long work history is kept."
+    description="Control portal session timeout, extension device sessions, the report timezone, inactive device detection, pairing codes, and how long work history is kept."
   />
 
   @if (error(); as message) {
@@ -30,12 +30,12 @@
     <form class="flex flex-col gap-6" (ngSubmit)="save()">
       <app-section-card
         title="Portal session"
-        description="Sign members out of the web portal after this much inactivity. Applies only to the website — paired plugins stay connected."
+        description="Sign members out of the web app after this much inactivity."
       >
         <div class="grid gap-4 sm:grid-cols-2">
           <div>
             <label for="portalIdle" class="mb-2 block text-sm font-medium text-foreground">
-              Portal idle timeout (minutes)
+              Idle timeout (minutes)
             </label>
             <input
               id="portalIdle"
@@ -49,16 +49,34 @@
               [ngModel]="portalIdleTimeoutMinutes()"
               (ngModelChange)="portalIdleTimeoutMinutes.set(+$event)"
             />
-            <p class="mt-2 text-xs text-muted">Applies only to the website. Allowed range 5–480. Default 30.</p>
+            <p class="mt-2 text-xs text-muted">Allowed range 5–480. Default 30.</p>
           </div>
         </div>
       </app-section-card>
 
       <app-section-card
-        title="Plugin pairing"
-        description="One-time pairing codes for connecting editor and browser plugins."
+        title="Extension device sessions"
+        description="How long editor and Chrome Meet stay signed in after pair / Sign in."
       >
         <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="deviceTtl" class="mb-2 block text-sm font-medium text-foreground">
+              Device session TTL (hours)
+            </label>
+            <input
+              id="deviceTtl"
+              appField
+              type="number"
+              name="deviceTtl"
+              min="1"
+              max="168"
+              step="1"
+              required
+              [ngModel]="deviceSessionTtlHours()"
+              (ngModelChange)="deviceSessionTtlHours.set(+$event)"
+            />
+            <p class="mt-2 text-xs text-muted">Allowed range 1–168. Default 12. Applies on next enroll.</p>
+          </div>
           <div>
             <label for="pairingTtl" class="mb-2 block text-sm font-medium text-foreground">
               Pairing code TTL (minutes)
@@ -75,8 +93,7 @@
               [ngModel]="pairingCodeTtlMinutes()"
               (ngModelChange)="pairingCodeTtlMinutes.set(+$event)"
             />
-            <p class="mt-2 text-xs text-muted">How long a one-time pairing code is valid. Paired plugins stay connected until you sign out or revoke the device.</p>
-            <p class="mt-1 text-xs text-muted">Allowed range 1–60. Default 10.</p>
+            <p class="mt-2 text-xs text-muted">Allowed range 1–60. Default 10.</p>
           </div>
         </div>
       </app-section-card>

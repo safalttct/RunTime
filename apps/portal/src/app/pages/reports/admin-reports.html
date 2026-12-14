@@ -67,7 +67,7 @@
       <app-metric-card label="Team coding" value="—" hint="Editor time, all members" status="loading">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
-      <app-metric-card label="Team meetings" value="—" hint="Google Meet and Zoom time, all members" status="loading">
+      <app-metric-card label="Team meetings" value="—" hint="Google Meet time, all members" status="loading">
         <svg icon lucideVideo [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Combined" value="—" hint="Overlap removed" status="loading">
@@ -104,7 +104,7 @@
       <app-metric-card label="Team coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time, all members">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
-      <app-metric-card label="Team meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet and Zoom time, all members">
+      <app-metric-card label="Team meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time, all members">
         <svg icon lucideVideo [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Team manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
@@ -129,45 +129,6 @@
         <svg icon lucideTriangleExclamationPoint [size]="20"></svg>
       </app-metric-card>
     </section>
-
-    <app-browsing-activities-card [report]="data" [memberView]="false" [timeZone]="reportZone()" />
-
-    <app-section-card title="Team meetings" description="Google Meet and Zoom. Legacy rows without a provider count as Google Meet. No browsing URLs are shown here.">
-      <div actions class="flex gap-2">
-        <button type="button" class="text-sm" [class.font-semibold]="meetingProvider() === 'all'" (click)="meetingProvider.set('all')">All</button>
-        <button type="button" class="text-sm" [class.font-semibold]="meetingProvider() === 'google_meet'" (click)="meetingProvider.set('google_meet')">Google Meet</button>
-        <button type="button" class="text-sm" [class.font-semibold]="meetingProvider() === 'zoom'" (click)="meetingProvider.set('zoom')">Zoom</button>
-      </div>
-      @if (meetCallRows().length === 0) {
-        <p class="text-sm text-muted">No team meetings in this range.</p>
-      } @else {
-        <div class="overflow-auto">
-          <table class="w-full border-collapse text-left text-sm">
-            <caption class="sr-only">Team Google Meet and Zoom calls</caption>
-            <thead>
-              <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
-                <th scope="col" class="py-3 pe-4 font-medium">Member</th>
-                <th scope="col" class="py-3 pe-4 font-medium">Provider</th>
-                <th scope="col" class="py-3 pe-4 font-medium">Project</th>
-                <th scope="col" class="py-3 pe-4 font-medium">Started</th>
-                <th scope="col" class="py-3 text-end font-medium">Duration</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (call of meetCallRows(); track call.meetId + call.startedAt) {
-                <tr class="border-b border-glass-line/60 last:border-0">
-                  <td class="py-3 pe-4 text-foreground">{{ call.memberName }}</td>
-                  <td class="py-3 pe-4 text-xs text-muted">{{ call.providerLabel }}</td>
-                  <td class="py-3 pe-4 text-foreground">{{ call.projectName }}</td>
-                  <td class="py-3 pe-4 font-mono text-xs tabular-nums text-muted">{{ call.startedAt | date: 'medium' : reportZone() }}</td>
-                  <td class="py-3 text-end font-mono tabular-nums text-foreground">{{ formatDuration(call.seconds) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-    </app-section-card>
 
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
       <app-section-card title="Contributors" description="Combined time per member.">

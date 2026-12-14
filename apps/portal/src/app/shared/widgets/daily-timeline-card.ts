@@ -1,15 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular';
 import { formatDuration } from '@runtime/tracking-core';
-import { ActivityAnalyticsService, ActivityEvent } from '../../core/analytics/activity-analytics.service';
+import { ActivityAnalyticsService, ActivityEvent, BrowsingVisit, MeetingProvider } from '../../core/analytics/activity-analytics.service';
 import { reportTimeZone, shiftYmd, ymdInReportZone, zonedDayStartMs } from '../../core/analytics/dashboard-math';
-import {
-  type DayIntervalItem,
-  clockExact,
-  describeDayIntervals,
-  formatCompactDuration,
-  summarizeDay,
-} from '../../core/reports/day-story';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { isIstWeekend } from '../../core/reports/weekend-support';
 import { ManualWorkEntryRow, ReportService } from '../../core/reports/report.service';
@@ -17,6 +10,13 @@ import { TeamDataService } from '../../core/team/team-data.service';
 import { formatShortOrdinalDate } from '../ui/activity-overview-hero';
 import { GlassCard } from '../ui/glass-card';
 import { Skeleton } from '../ui/skeleton';
+
+type SegmentKind = 'coding' | 'meeting' | 'manual' | 'browsing';
+
+interface TimelinePage {
+  title: string;
+  url: string;
+}
 
 interface TimelineSegment {
   startMin: number;
@@ -27,10 +27,12 @@ interface TimelineSegment {
   startClock: string;
   endClock: string;
   durationMinutes: number;
-  durationLabel: string;
   languages: string[];
   sources: string[];
   eventCount: number;
+  kind: SegmentKind;
+  pages: TimelinePage[];
+  provider: MeetingProvider | null;
 }
 
 interface SelectedSegmentDetail {
@@ -44,6 +46,8 @@ interface TimelineRow {
   durationSeconds: number;
   durationShort: string;
   segments: TimelineSegment[];
+  /** Per-site rows shown when a grouped browsing row is expanded. */
+  children: TimelineRow[];
 }
 
 const MINUTES_PER_DAY = 1440;
@@ -51,6 +55,8 @@ const MINUTES_PER_DAY = 1440;
 const CODING_GAP_MIN = 15;
 /** WakaTime-style tail credit after the final heartbeat of a session (2 min). */
 const TAIL_CREDIT_MIN = 2;
+const GOOGLE_MEET_COLOR = '#FFBA00';
+const ZOOM_COLOR = '#0B5CFF';
 
 const HOUR_TICKS = [
   '12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a',
@@ -87,7 +93,11 @@ interface RawInterval {
   projectKey: string;
   projectLabel: string;
   language: string | null;
-  source: 'editor' | 'meet' | 'manual';
+  source: 'editor' | 'meet' | 'manual' | 'browsing';
+  kind: SegmentKind;
+  pageTitle: string | null;
+  pageUrl: string | null;
+  provider: MeetingProvider | null;
 }
 
 interface MergedRange {
@@ -96,12 +106,27 @@ interface MergedRange {
   languages: string[];
   sources: string[];
   eventCount: number;
+  kind: SegmentKind;
+  pages: TimelinePage[];
+  provider: MeetingProvider | null;
 }
 
-function sourceDisplayLabel(source: RawInterval['source']): string {
-  if (source === 'meet') return 'Google Meet';
-  if (source === 'manual') return 'Manual';
-  return 'IDE Editor';
+function sourceDisplayLabel(interval: Pick<RawInterval, 'source' | 'provider'>): string {
+  if (interval.source === 'meet') return interval.provider === 'zoom' ? 'Zoom' : 'Google Meet';
+  if (interval.source === 'manual') return 'Manual';
+  if (interval.source === 'browsing') return 'Browsing';
+  return 'Coding';
+}
+
+function meetingColor(provider: MeetingProvider | null): string {
+  return provider === 'zoom' ? ZOOM_COLOR : GOOGLE_MEET_COLOR;
+}
+
+function kindLabel(kind: SegmentKind): string {
+  if (kind === 'meeting') return 'Meeting';
+  if (kind === 'browsing') return 'Browsing';
+  if (kind === 'manual') return 'Manual';
+  return 'Coding';
 }
 
 /** Merge overlapping or touching intervals into contiguous visual blocks. */
@@ -114,42 +139,102 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
 
   let start = sorted[0].startMin;
   let end = sorted[0].endMin;
+  let kind = sorted[0].kind;
+  let provider = sorted[0].provider;
   let langs = new Set<string>(sorted[0].language ? [sorted[0].language] : []);
-  let srcs = new Set<string>([sourceDisplayLabel(sorted[0].source)]);
+  let srcs = new Set<string>([sourceDisplayLabel(sorted[0])]);
+  let pages = new Map<string, TimelinePage>();
+  const rememberPage = (iv: RawInterval): void => {
+    if (iv.pageUrl) {
+      pages.set(iv.pageUrl, { title: iv.pageTitle || iv.pageUrl, url: iv.pageUrl });
+    }
+  };
+  rememberPage(sorted[0]);
   let count = 1;
+
+  const pushRange = (): void => {
+    ranges.push({
+      startMin: start,
+      endMin: end,
+      languages: [...langs],
+      sources: [...srcs],
+      eventCount: count,
+      kind,
+      pages: [...pages.values()],
+      provider,
+    });
+  };
 
   for (let i = 1; i < sorted.length; i += 1) {
     const iv = sorted[i];
-    if (iv.startMin <= end + 0.01) {
+    const sameMeeting = kind !== 'meeting' || iv.provider === provider;
+    if (iv.kind === kind && sameMeeting && iv.startMin <= end + 0.01) {
       end = Math.min(MINUTES_PER_DAY, Math.max(end, iv.endMin));
       if (iv.language) {
         langs.add(iv.language);
       }
-      srcs.add(sourceDisplayLabel(iv.source));
+      srcs.add(sourceDisplayLabel(iv));
+      rememberPage(iv);
       count += 1;
     } else {
-      ranges.push({
-        startMin: start,
-        endMin: end,
-        languages: [...langs],
-        sources: [...srcs],
-        eventCount: count,
-      });
+      pushRange();
       start = iv.startMin;
       end = iv.endMin;
+      kind = iv.kind;
+      provider = iv.provider;
       langs = new Set<string>(iv.language ? [iv.language] : []);
-      srcs = new Set<string>([sourceDisplayLabel(iv.source)]);
+      srcs = new Set<string>([sourceDisplayLabel(iv)]);
+      pages = new Map<string, TimelinePage>();
+      rememberPage(iv);
       count = 1;
     }
   }
-  ranges.push({
-    startMin: start,
-    endMin: end,
-    languages: [...langs],
-    sources: [...srcs],
-    eventCount: count,
-  });
+  pushRange();
   return ranges;
+}
+
+function segmentsFromIntervals(intervals: readonly RawInterval[]): {
+  segments: TimelineSegment[];
+  durationSeconds: number;
+} {
+  const merged = mergeIntervals(intervals);
+  const durationSeconds = Math.round(merged.reduce((sum, range) => sum + (range.endMin - range.startMin) * 60, 0));
+  const kindOrder: Record<SegmentKind, number> = { coding: 0, manual: 1, browsing: 2, meeting: 3 };
+  const segments: TimelineSegment[] = merged
+    .map((range) => {
+      const startClock = formatClock(range.startMin);
+      const endClock = formatClock(range.endMin);
+      return {
+        startMin: range.startMin,
+        endMin: range.endMin,
+        leftPct: (range.startMin / MINUTES_PER_DAY) * 100,
+        widthPct: Math.max(0.25, ((range.endMin - range.startMin) / MINUTES_PER_DAY) * 100),
+        tooltip: `${startClock} – ${endClock}`,
+        startClock,
+        endClock,
+        durationMinutes: Math.max(1, Math.round(range.endMin - range.startMin)),
+        languages: range.languages,
+        sources: range.sources,
+        eventCount: range.eventCount,
+        kind: range.kind,
+        pages: range.pages,
+        provider: range.provider,
+      };
+    })
+    .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || a.startMin - b.startMin);
+  return { segments, durationSeconds };
+}
+
+function timelineRow(key: string, label: string, intervals: readonly RawInterval[], children: TimelineRow[] = []): TimelineRow {
+  const { segments, durationSeconds } = segmentsFromIntervals(intervals);
+  return {
+    key,
+    label,
+    durationSeconds,
+    durationShort: formatHm(durationSeconds),
+    segments,
+    children,
+  };
 }
 
 /**
@@ -217,43 +302,6 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
         <span class="text-xs text-muted">24-hour activity · {{ zoneLabel() }}</span>
       </div>
 
-      @if (!loading() && story()) {
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <p class="max-w-3xl text-sm leading-relaxed text-foreground">{{ story() }}</p>
-          @if (intervals().length > 0) {
-            <button
-              type="button"
-              (click)="showIntervals.set(!showIntervals())"
-              [attr.aria-expanded]="showIntervals()"
-              class="shrink-0 text-xs font-medium text-accent-text underline decoration-accent/40 underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              {{ showIntervals() ? 'Hide intervals' : 'View intervals' }}
-            </button>
-          }
-        </div>
-        @if (showIntervals() && intervals().length > 0) {
-          <ol
-            aria-label="Chronological activity intervals"
-            class="mt-3 max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-glass-line bg-foreground/[0.02] p-3 text-xs"
-          >
-            @for (item of intervals(); track $index) {
-              @if (item.kind === 'gap') {
-                <li class="font-mono text-muted">
-                  Gap ({{ item.durationLabel }}) until {{ item.untilClock }}
-                </li>
-              } @else {
-                <li class="flex flex-wrap items-baseline justify-between gap-2">
-                  <span class="font-medium text-foreground">{{ item.label }}</span>
-                  <span class="font-mono tabular-nums text-muted">
-                    {{ item.startClock }}–{{ item.endClock }} · {{ item.durationLabel }}
-                  </span>
-                </li>
-              }
-            }
-          </ol>
-        }
-      }
-
       @if (error(); as message) {
         <p role="alert" class="mt-4 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
           {{ message }}
@@ -281,7 +329,8 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
                 <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                   <span class="font-heading text-base font-semibold text-foreground">{{ detail.projectLabel }}</span>
                   <span class="text-xs text-muted">
-                    {{ detail.segment.durationLabel }}
+                    {{ detail.segment.durationMinutes }}
+                    {{ detail.segment.durationMinutes === 1 ? 'minute' : 'minutes' }}
                     from {{ detail.segment.startClock }} until {{ detail.segment.endClock }}
                   </span>
                 </div>
@@ -296,6 +345,15 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
               </div>
 
               <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="size-2.5 rounded-sm"
+                    [class]="kindSwatch(detail.segment)"
+                    [style.background-color]="segmentColor(detail.segment)"
+                    aria-hidden="true"
+                  ></span>
+                  <span class="font-medium text-foreground">{{ kindName(detail.segment) }}</span>
+                </div>
                 <div>
                   <span class="text-muted">Source: </span>
                   <span class="font-medium text-foreground">{{ detail.segment.sources.join(', ') }}</span>
@@ -316,9 +374,38 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
                     }
                   </div>
                 }
+                @if (detail.segment.pages.length > 0) {
+                  <ul class="flex w-full flex-col gap-1">
+                    @for (page of detail.segment.pages; track page.url) {
+                      <li>
+                        <p class="font-medium text-foreground">{{ page.title }}</p>
+                        <p class="truncate font-mono text-[11px] text-muted" [title]="page.url">{{ page.url }}</p>
+                      </li>
+                    }
+                  </ul>
+                }
               </div>
             </div>
           }
+
+          <ul class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted" aria-label="Activity colors">
+            <li class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-sm bg-accent-strong" aria-hidden="true"></span>
+              Coding
+            </li>
+            <li class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-sm" style="background-color: #FFBA00" aria-hidden="true"></span>
+              Google Meet
+            </li>
+            <li class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-sm" style="background-color: #0B5CFF" aria-hidden="true"></span>
+              Zoom
+            </li>
+            <li class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-sm bg-foreground/45" aria-hidden="true"></span>
+              Browsing
+            </li>
+          </ul>
 
           <div class="min-w-[680px]">
             <!-- Hour axis -->
@@ -334,31 +421,81 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
             <!-- Project rows -->
             <div class="divide-y divide-glass-line border-y border-glass-line">
               @for (row of rows(); track row.key) {
-                <div class="grid grid-cols-[12rem_1fr] items-center gap-3 py-2">
-                  <div class="flex items-center justify-between gap-2 pr-1">
-                    <span class="truncate text-xs font-medium text-foreground sm:text-sm" [title]="row.label">
-                      {{ row.label }}
-                    </span>
-                    <span class="shrink-0 font-mono text-xs tabular-nums text-muted">
-                      {{ row.durationShort }}
-                    </span>
-                  </div>
+                <div>
+                  <div class="grid grid-cols-[12rem_1fr] items-center gap-3 py-2">
+                    <div class="flex items-center justify-between gap-2 pr-1">
+                      @if (row.children.length > 0) {
+                        <button
+                          type="button"
+                          (click)="toggleRow(row.key)"
+                          [attr.aria-expanded]="isExpanded(row.key)"
+                          class="flex min-w-0 items-center gap-1 text-left text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:text-sm"
+                          [attr.aria-label]="(isExpanded(row.key) ? 'Collapse ' : 'Expand ') + row.label"
+                        >
+                          <svg
+                            lucideChevronRight
+                            [size]="14"
+                            class="shrink-0 text-muted transition-transform"
+                            [class.rotate-90]="isExpanded(row.key)"
+                          ></svg>
+                          <span class="truncate" [title]="row.label">{{ row.label }}</span>
+                        </button>
+                      } @else {
+                        <span class="truncate text-xs font-medium text-foreground sm:text-sm" [title]="row.label">
+                          {{ row.label }}
+                        </span>
+                      }
+                      <span class="shrink-0 font-mono text-xs tabular-nums text-muted">
+                        {{ row.durationShort }}
+                      </span>
+                    </div>
 
-                  <div class="relative h-5 rounded-md bg-foreground/[0.03]">
-                    @for (seg of row.segments; track $index) {
-                      <button
-                        type="button"
-                        (click)="selectSegment(row.label, seg)"
-                        class="absolute top-0.5 bottom-0.5 cursor-pointer rounded-[3px] bg-accent-strong/90 transition-all hover:bg-accent hover:ring-2 hover:ring-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                    <div class="relative h-5 rounded-md bg-foreground/[0.03]">
+                      @for (seg of row.segments; track $index) {
+                        <button
+                          type="button"
+                          (click)="selectSegment(row.label, seg)"
+                          class="absolute top-0.5 bottom-0.5 cursor-pointer rounded-[3px] transition-all hover:ring-2 hover:ring-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                          [class]="segmentTone(seg)"
                         [class.ring-2]="selectedDetail()?.segment === seg"
                         [class.ring-foreground]="selectedDetail()?.segment === seg"
                         [style.left.%]="seg.leftPct"
                         [style.width.%]="seg.widthPct"
-                        [title]="row.label + ' · ' + seg.tooltip + ' (click for details)'"
-                        [attr.aria-label]="row.label + ' ' + seg.tooltip"
-                      ></button>
-                    }
+                        [style.background-color]="segmentColor(seg)"
+                        [title]="kindName(seg) + ' · ' + row.label + ' · ' + seg.tooltip + '. Click for details.'"
+                        [attr.aria-label]="kindName(seg) + ' ' + row.label + ' ' + seg.tooltip + '. Click for details.'"
+                        ></button>
+                      }
+                    </div>
                   </div>
+
+                  @if (row.children.length > 0 && isExpanded(row.key)) {
+                    @for (child of row.children; track child.key) {
+                      <div class="grid grid-cols-[12rem_1fr] items-center gap-3 bg-foreground/[0.02] py-1.5">
+                        <div class="flex items-center justify-between gap-2 pr-1 pl-5">
+                          <span class="truncate text-xs text-foreground/80" [title]="child.label">{{ child.label }}</span>
+                          <span class="shrink-0 font-mono text-[11px] tabular-nums text-muted">{{ child.durationShort }}</span>
+                        </div>
+                        <div class="relative h-4 rounded-md bg-foreground/[0.03]">
+                          @for (seg of child.segments; track $index) {
+                            <button
+                              type="button"
+                              (click)="selectSegment(child.label, seg)"
+                              class="absolute top-0.5 bottom-0.5 cursor-pointer rounded-[3px] transition-all hover:ring-2 hover:ring-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                              [class]="segmentTone(seg)"
+                              [class.ring-2]="selectedDetail()?.segment === seg"
+                              [class.ring-foreground]="selectedDetail()?.segment === seg"
+                              [style.left.%]="seg.leftPct"
+                              [style.width.%]="seg.widthPct"
+                              [style.background-color]="segmentColor(seg)"
+                              [title]="kindName(seg) + ' · ' + child.label + ' · ' + seg.tooltip + '. Click for details.'"
+                              [attr.aria-label]="kindName(seg) + ' ' + child.label + ' ' + seg.tooltip + '. Click for details.'"
+                            ></button>
+                          }
+                        </div>
+                      </div>
+                    }
+                  }
                 </div>
               }
             </div>
@@ -387,10 +524,8 @@ export class DailyTimelineCard {
   protected readonly totalSeconds = signal(0);
   /** Net total with overlapping coding/meeting minutes removed. */
   protected readonly netSeconds = signal(0);
-  protected readonly story = signal('');
-  protected readonly intervals = signal<DayIntervalItem[]>([]);
-  protected readonly showIntervals = signal(false);
   protected readonly selectedDetail = signal<SelectedSegmentDetail | null>(null);
+  protected readonly expandedKeys = signal<ReadonlySet<string>>(new Set());
   protected readonly zoneLabel = computed(() => this.settings.settings().reportTimeZone || reportTimeZone());
 
   protected readonly isToday = computed(() => this.selectedYmd() >= ymdInReportZone(new Date()));
@@ -419,7 +554,6 @@ export class DailyTimelineCard {
 
   protected prevDay(): void {
     this.selectedDetail.set(null);
-    this.showIntervals.set(false);
     this.selectedYmd.update((d) => shiftYmd(d, -1));
   }
 
@@ -428,8 +562,23 @@ export class DailyTimelineCard {
       return;
     }
     this.selectedDetail.set(null);
-    this.showIntervals.set(false);
     this.selectedYmd.update((d) => shiftYmd(d, 1));
+  }
+
+  protected toggleRow(key: string): void {
+    this.expandedKeys.update((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  protected isExpanded(key: string): boolean {
+    return this.expandedKeys().has(key);
   }
 
   protected selectSegment(projectLabel: string, segment: TimelineSegment): void {
@@ -445,6 +594,31 @@ export class DailyTimelineCard {
     this.selectedDetail.set(null);
   }
 
+  protected kindName(segment: TimelineSegment): string {
+    if (segment.kind === 'meeting') {
+      return segment.provider === 'zoom' ? 'Zoom' : 'Google Meet';
+    }
+    return kindLabel(segment.kind);
+  }
+
+  protected kindSwatch(segment: TimelineSegment): string {
+    return this.segmentTone(segment);
+  }
+
+  protected segmentColor(segment: TimelineSegment): string | null {
+    return segment.kind === 'meeting' ? meetingColor(segment.provider) : null;
+  }
+
+  protected segmentTone(segment: TimelineSegment): string {
+    if (segment.kind === 'meeting') {
+      return 'hover:brightness-110';
+    }
+    if (segment.kind === 'browsing') {
+      return 'bg-foreground/45 hover:bg-foreground/60';
+    }
+    return 'bg-accent-strong hover:bg-accent';
+  }
+
   private async loadDay(
     ymd: string,
     ownerUserId: string | undefined,
@@ -458,13 +632,17 @@ export class DailyTimelineCard {
     const dayFromIso = `${ymd}T00:00:00+05:30`;
     const dayToIso = `${ymd}T23:59:59.999+05:30`;
 
-    const [res, manualRes] = await Promise.all([
+    const includeBrowsing = source === 'all' && !projectId;
+    const [res, manualRes, browsingRes] = await Promise.all([
       source === 'manual'
         ? Promise.resolve({ data: [] as ActivityEvent[], error: null })
         : this.activity.dayEvents({ ymd, ownerUserId, source, projectId }),
       source === 'editor' || source === 'meet'
         ? Promise.resolve({ data: [] as ManualWorkEntryRow[] })
         : this.reports.listManualEntries({ fromIso: dayFromIso, toIso: dayToIso, ownerUserId }),
+      includeBrowsing
+        ? this.activity.dayBrowsingVisits({ ymd, ownerUserId })
+        : Promise.resolve({ data: [] as BrowsingVisit[], error: null }),
     ]);
     if (seq !== this.loadSeq) {
       return;
@@ -472,8 +650,6 @@ export class DailyTimelineCard {
     if (res.error) {
       this.error.set(res.error);
       this.rows.set([]);
-      this.story.set('');
-      this.intervals.set([]);
       this.totalSeconds.set(0);
       this.netSeconds.set(0);
       this.loading.set(false);
@@ -493,7 +669,7 @@ export class DailyTimelineCard {
       return;
     }
 
-    this.buildTimeline(ymd, events, manualEntries, projectNames);
+    this.buildTimeline(ymd, events, manualEntries, browsingRes.data ?? [], projectNames);
     this.loading.set(false);
   }
 
@@ -501,6 +677,7 @@ export class DailyTimelineCard {
     ymd: string,
     events: ActivityEvent[],
     manualEntries: ManualWorkEntryRow[],
+    browsingVisits: BrowsingVisit[],
     projectNames: Map<string, string>,
   ): void {
     const dayStartMs = zonedDayStartMs(ymd);
@@ -511,7 +688,8 @@ export class DailyTimelineCard {
         return { projectKey: `p:${ev.projectId}`, projectLabel: projectNames.get(ev.projectId) ?? 'Project' };
       }
       if (ev.source === 'meet') {
-        return { projectKey: 'meet', projectLabel: 'Google Meet' };
+        const zoom = ev.provider === 'zoom';
+        return { projectKey: zoom ? 'meet:zoom' : 'meet:google', projectLabel: zoom ? 'Zoom' : 'Google Meet' };
       }
       return { projectKey: 'unassigned', projectLabel: 'Unassigned' };
     };
@@ -551,6 +729,10 @@ export class DailyTimelineCard {
           projectLabel,
           language: cur.language ?? null,
           source: 'editor',
+          kind: 'coding',
+          pageTitle: null,
+          pageUrl: null,
+          provider: null,
         });
       }
     }
@@ -585,6 +767,10 @@ export class DailyTimelineCard {
               projectLabel,
               language: null,
               source: 'meet',
+              kind: 'meeting',
+              pageTitle: null,
+              pageUrl: null,
+              provider: open.provider ?? ev.provider ?? 'google_meet',
             });
             emitted = true;
           }
@@ -604,6 +790,10 @@ export class DailyTimelineCard {
             projectLabel,
             language: null,
             source: 'meet',
+            kind: 'meeting',
+            pageTitle: null,
+            pageUrl: null,
+            provider: open.provider ?? 'google_meet',
           });
         }
       }
@@ -622,6 +812,29 @@ export class DailyTimelineCard {
         projectLabel: `${baseName} (Manual)`,
         language: null,
         source: 'manual',
+        kind: 'manual',
+        pageTitle: null,
+        pageUrl: null,
+        provider: null,
+      });
+    }
+
+    for (const visit of browsingVisits) {
+      const startMin = minuteOfIstDay(visit.startedAt, dayStartMs);
+      const endMin = minuteOfIstDay(visit.endedAt, dayStartMs);
+      if (endMin <= startMin) continue;
+      const domain = visit.domain || 'Browsing';
+      allIntervals.push({
+        startMin,
+        endMin,
+        projectKey: `browse:${domain}`,
+        projectLabel: domain,
+        language: null,
+        source: 'browsing',
+        kind: 'browsing',
+        pageTitle: visit.pageTitle || domain,
+        pageUrl: visit.sanitizedUrl,
+        provider: null,
       });
     }
 
@@ -636,61 +849,35 @@ export class DailyTimelineCard {
     }
 
     const built: TimelineRow[] = [];
+    const browseChildren: TimelineRow[] = [];
+    const browseIntervals: RawInterval[] = [];
     for (const [key, bucket] of grouped) {
-      const merged = mergeIntervals(bucket.intervals);
-      const durationSeconds = Math.round(
-        merged.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0),
-      );
-      const segments: TimelineSegment[] = merged.map((r) => {
-        const segSeconds = Math.max(1, Math.round((r.endMin - r.startMin) * 60));
-        const startClock = segSeconds < 60 ? clockExact(r.startMin) : formatClock(r.startMin);
-        const endClock = segSeconds < 60 ? clockExact(r.endMin) : formatClock(r.endMin);
-        const durationLabel = formatCompactDuration(segSeconds);
-        return {
-          startMin: r.startMin,
-          endMin: r.endMin,
-          leftPct: (r.startMin / MINUTES_PER_DAY) * 100,
-          widthPct: Math.max(0.25, ((r.endMin - r.startMin) / MINUTES_PER_DAY) * 100),
-          tooltip: `${startClock} – ${endClock} (${durationLabel})`,
-          startClock,
-          endClock,
-          durationMinutes: Math.max(1, Math.round(r.endMin - r.startMin)),
-          durationLabel,
-          languages: r.languages,
-          sources: r.sources,
-          eventCount: r.eventCount,
-        };
-      });
-      built.push({
-        key,
-        label: bucket.label,
-        durationSeconds,
-        durationShort: durationSeconds > 0 && durationSeconds < 60 ? '<1m' : formatHm(durationSeconds),
-        segments,
-      });
+      if (key.startsWith('browse:')) {
+        browseChildren.push(timelineRow(key, bucket.label, bucket.intervals));
+        browseIntervals.push(...bucket.intervals);
+      } else {
+        built.push(timelineRow(key, bucket.label, bucket.intervals));
+      }
+    }
+    if (browseChildren.length > 0) {
+      browseChildren.sort((a, b) => b.durationSeconds - a.durationSeconds || a.label.localeCompare(b.label));
+      built.push(timelineRow('browse', 'Browsing', browseIntervals, browseChildren));
     }
 
-    built.sort((a, b) => b.durationSeconds - a.durationSeconds);
+    built.sort((a, b) => {
+      if (a.key === 'browse') return 1;
+      if (b.key === 'browse') return -1;
+      return b.durationSeconds - a.durationSeconds;
+    });
 
-    // Gross WakaTime-style header equals the sum of rows; Net is the overlap-free union.
-    const grossTotal = built.reduce((sum, row) => sum + row.durationSeconds, 0);
-    const unionRanges = mergeIntervals(allIntervals);
+    const workIntervals = allIntervals.filter((interval) => interval.kind !== 'browsing');
+    const workRows = built.filter((row) => row.key !== 'browse');
+    const grossTotal = workRows.reduce((sum, row) => sum + row.durationSeconds, 0);
+    const unionRanges = mergeIntervals(workIntervals.map((interval) => ({ ...interval, kind: 'coding' as const })));
     const netTotal = Math.round(unionRanges.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0));
 
     this.rows.set(built);
     this.totalSeconds.set(grossTotal);
     this.netSeconds.set(netTotal);
-    this.story.set(summarizeDay(built, netTotal));
-    this.intervals.set(
-      describeDayIntervals(
-        built.flatMap((row) =>
-          row.segments.map((segment) => ({
-            label: row.label,
-            startMin: segment.startMin,
-            endMin: segment.endMin,
-          })),
-        ),
-      ),
-    );
   }
 }

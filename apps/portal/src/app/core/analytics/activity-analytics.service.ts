@@ -3,6 +3,7 @@ import { AuthService } from '../auth/auth.service';
 import { zonedDayEndMs, zonedDayStartMs } from './dashboard-math';
 
 export type ActivitySource = 'editor' | 'meet';
+export type MeetingProvider = 'google_meet' | 'zoom';
 
 export interface ActivityEvent {
   key: string;
@@ -14,6 +15,8 @@ export interface ActivityEvent {
   projectId: string | null;
   /** Opaque RunTime session key from activity_events.session_id (not a Meet join code). */
   sessionId: string | null;
+  /** Meet rows only. Older clients stored null, which means Google Meet. */
+  provider: MeetingProvider | null;
 }
 
 export interface MeetCallRow {
@@ -23,7 +26,15 @@ export interface MeetCallRow {
   startedAt: string;
   endedAt: string;
   seconds: number;
-  provider: 'google_meet' | 'zoom';
+}
+
+export interface BrowsingVisit {
+  id: string;
+  startedAt: string;
+  endedAt: string;
+  domain: string;
+  sanitizedUrl: string;
+  pageTitle: string;
 }
 
 export interface LanguageShare {
@@ -47,6 +58,7 @@ interface ActivityRecord {
   language: string | null;
   project_id: string | null;
   session_id: string | null;
+  provider: string | null;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -60,6 +72,13 @@ const EVENT_LABELS: Record<string, string> = {
 
 export function activityLabel(type: string): string {
   return EVENT_LABELS[type] ?? 'Recorded activity';
+}
+
+function meetingProvider(source: ActivitySource, value: string | null | undefined): MeetingProvider | null {
+  if (source !== 'meet') {
+    return null;
+  }
+  return value === 'zoom' ? 'zoom' : 'google_meet';
 }
 
 /**
@@ -81,7 +100,7 @@ export class ActivityAnalyticsService {
 
     let query = client
       .from('activity_events')
-      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
+      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id, provider')
       .order('occurred_at', { ascending: false })
       .limit(options.limit);
 
@@ -105,6 +124,60 @@ export class ActivityAnalyticsService {
         language: row.language,
         projectId: row.project_id,
         sessionId: row.session_id,
+        provider: meetingProvider(row.source, row.provider),
+      })),
+      error: null,
+    };
+  }
+
+  /**
+   * Browsing visits that overlap one report-timezone day.
+   * Members can read their own rows. A team view of someone else returns none.
+   */
+  async dayBrowsingVisits(options: {
+    ymd: string;
+    ownerUserId?: string;
+  }): Promise<AnalyticsResult<BrowsingVisit[]>> {
+    const client = this.auth.getClient();
+    if (!client) {
+      return { data: [], error: 'Not signed in.' };
+    }
+
+    const fromIso = new Date(zonedDayStartMs(options.ymd)).toISOString();
+    const toIso = new Date(zonedDayEndMs(options.ymd)).toISOString();
+    let query = client
+      .from('browsing_visits')
+      .select('id, started_at, ended_at, domain, sanitized_url, page_title')
+      .lt('started_at', toIso)
+      .gt('ended_at', fromIso)
+      .order('started_at', { ascending: true })
+      .limit(2000);
+
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return { data: [], error: error.message };
+    }
+
+    const rows = (data ?? []) as Array<{
+      id: string;
+      started_at: string;
+      ended_at: string;
+      domain: string;
+      sanitized_url: string;
+      page_title: string;
+    }>;
+    return {
+      data: rows.map((row) => ({
+        id: row.id,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        domain: row.domain,
+        sanitizedUrl: row.sanitized_url,
+        pageTitle: row.page_title,
       })),
       error: null,
     };
@@ -124,7 +197,7 @@ export class ActivityAnalyticsService {
 
     let query = client
       .from('activity_events')
-      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
+      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id, provider')
       .gte('occurred_at', new Date(zonedDayStartMs(options.ymd)).toISOString())
       .lte('occurred_at', new Date(zonedDayEndMs(options.ymd)).toISOString())
       .order('occurred_at', { ascending: true })
@@ -156,6 +229,7 @@ export class ActivityAnalyticsService {
         language: row.language,
         projectId: row.project_id,
         sessionId: row.session_id,
+        provider: meetingProvider(row.source, row.provider),
       })),
       error: null,
     };
@@ -175,7 +249,7 @@ export class ActivityAnalyticsService {
 
     let query = client
       .from('activity_events')
-      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id')
+      .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id, provider')
       .gte('occurred_at', options.fromIso)
       .lte('occurred_at', options.toIso)
       .order('occurred_at', { ascending: true })
@@ -201,6 +275,7 @@ export class ActivityAnalyticsService {
         language: row.language,
         projectId: row.project_id,
         sessionId: row.session_id,
+        provider: meetingProvider(row.source, row.provider),
       })),
       error: null,
     };
@@ -221,28 +296,23 @@ export class ActivityAnalyticsService {
       return { data: [], error: 'Not signed in.' };
     }
 
-    const buildQuery = (columns: string) => {
-      let query = client
-        .from('activity_events')
-        .select(columns)
-        .eq('source', 'meet')
-        .not('session_id', 'is', null)
-        .gte('occurred_at', options.sinceIso)
-        .order('occurred_at', { ascending: true })
-        .limit(options.limit ?? 2000);
-      if (options.untilIso) {
-        query = query.lte('occurred_at', options.untilIso);
-      }
-      if (options.ownerUserId) {
-        query = query.eq('owner_user_id', options.ownerUserId);
-      }
-      return query;
-    };
+    let query = client
+      .from('activity_events')
+      .select('owner_user_id, type, occurred_at, project_id, session_id')
+      .eq('source', 'meet')
+      .not('session_id', 'is', null)
+      .gte('occurred_at', options.sinceIso)
+      .order('occurred_at', { ascending: true })
+      .limit(options.limit ?? 2000);
 
-    let { data, error } = await buildQuery('owner_user_id, type, occurred_at, project_id, session_id, provider');
-    if (error && /provider/i.test(error.message)) {
-      ({ data, error } = await buildQuery('owner_user_id, type, occurred_at, project_id, session_id'));
+    if (options.untilIso) {
+      query = query.lte('occurred_at', options.untilIso);
     }
+    if (options.ownerUserId) {
+      query = query.eq('owner_user_id', options.ownerUserId);
+    }
+
+    const { data, error } = await query;
     if (error) {
       return { data: [], error: error.message };
     }
@@ -253,11 +323,10 @@ export class ActivityAnalyticsService {
       occurred_at: string;
       project_id: string | null;
       session_id: string;
-      provider?: string | null;
     };
 
     const byKey = new Map<string, MeetEvent[]>();
-    for (const row of (data ?? []) as unknown as MeetEvent[]) {
+    for (const row of (data ?? []) as MeetEvent[]) {
       if (!row.session_id) {
         continue;
       }
@@ -278,7 +347,6 @@ export class ActivityAnalyticsService {
         null;
       const startMs = Date.parse(first.occurred_at);
       const endMs = Date.parse(last.occurred_at);
-      const provider = list.find((row) => row.provider === 'zoom' || row.provider === 'google_meet')?.provider;
       calls.push({
         meetId: first.session_id,
         ownerUserId: first.owner_user_id,
@@ -286,7 +354,6 @@ export class ActivityAnalyticsService {
         startedAt: first.occurred_at,
         endedAt: last.occurred_at,
         seconds: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0,
-        provider: provider === 'zoom' ? 'zoom' : 'google_meet',
       });
     }
 

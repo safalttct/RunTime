@@ -187,34 +187,6 @@ export type ManualRow = {
   note?: string | null;
 };
 
-export type BrowsingVisitRow = {
-  id: string;
-  owner_user_id: string;
-  started_at: string;
-  ended_at: string;
-  domain: string;
-  sanitized_url: string;
-  page_title: string;
-};
-
-export type BrowsingVisitDetail = {
-  visitId: string;
-  ownerUserId: string;
-  date: string;
-  startedAt: string;
-  endedAt: string;
-  domain: string;
-  sanitizedUrl: string;
-  pageTitle: string;
-  seconds: number;
-};
-
-export type BuildReportOptions = {
-  browsingVisits?: BrowsingVisitRow[];
-  browsingEnabled?: boolean;
-  includeVisitDetails?: boolean;
-};
-
 type TimedInterval = {
   startMs: number;
   endMs: number;
@@ -254,7 +226,6 @@ export type ReportPayload = {
     codingSeconds: number;
     meetingSeconds: number;
     manualSeconds: number;
-    browsingSeconds?: number;
     combinedSeconds: number;
   }[];
   contributorDays?: {
@@ -263,13 +234,8 @@ export type ReportPayload = {
     codingSeconds: number;
     meetingSeconds: number;
     manualSeconds: number;
-    browsingSeconds?: number;
     combinedSeconds: number;
   }[];
-  browsingSeconds: number;
-  browsingRawSeconds: number;
-  browsingEnabled: boolean;
-  browsingVisits?: BrowsingVisitDetail[];
   unassignedSeconds: number;
   timeZone: string;
   from: string;
@@ -551,95 +517,6 @@ function mergeMeetingUnionPerOwner(intervals: TimedInterval[]): TimedInterval[] 
   return out;
 }
 
-function rangeExclusiveEnd(to: Date): number {
-  const toRaw = to.getTime();
-  return toRaw % 1000 === 999 ? toRaw + 1 : toRaw;
-}
-
-function splitVisitAtMidnight(
-  startMs: number,
-  endMs: number,
-  timeZone: string,
-): { startMs: number; endMs: number }[] {
-  const parts: { startMs: number; endMs: number }[] = [];
-  let cursor = startMs;
-  while (cursor < endMs) {
-    const date = ymdInZone(new Date(cursor).toISOString(), timeZone);
-    const dayEnd = dayStartMs(nextYmd(date), timeZone);
-    const segEnd = Math.min(endMs, dayEnd);
-    if (segEnd > cursor) parts.push({ startMs: cursor, endMs: segEnd });
-    cursor = segEnd;
-  }
-  return parts;
-}
-
-function buildBrowsingReport(
-  visits: BrowsingVisitRow[],
-  meetings: TimedInterval[],
-  from: Date,
-  to: Date,
-  timeZone: string,
-  year: number,
-  singleYearRange: boolean,
-): {
-  browsingSeconds: number;
-  browsingRawSeconds: number;
-  net: TimedInterval[];
-  details: BrowsingVisitDetail[];
-} {
-  const fromMs = from.getTime();
-  const toExclusive = rangeExclusiveEnd(to);
-  const rawDetails: BrowsingVisitDetail[] = [];
-  const net: TimedInterval[] = [];
-  let browsingRawSeconds = 0;
-  let browsingSeconds = 0;
-
-  for (const visit of visits) {
-    const rawStart = Date.parse(visit.started_at);
-    const rawEnd = Date.parse(visit.ended_at);
-    if (!Number.isFinite(rawStart) || !Number.isFinite(rawEnd) || rawEnd <= rawStart) continue;
-    const startMs = Math.max(rawStart, fromMs);
-    const endMs = Math.min(rawEnd, toExclusive);
-    if (endMs <= startMs) continue;
-
-    for (const part of splitVisitAtMidnight(startMs, endMs, timeZone)) {
-      const date = ymdInZone(new Date(part.startMs).toISOString(), timeZone);
-      if (singleYearRange && Number(date.slice(0, 4)) !== year) continue;
-      const rawSeconds = (part.endMs - part.startMs) / 1000;
-      browsingRawSeconds += rawSeconds;
-
-      const clipped: TimedInterval = {
-        startMs: part.startMs,
-        endMs: part.endMs,
-        ownerId: visit.owner_user_id,
-        projectId: null,
-        kind: 'manual',
-      };
-      const survivors = subtractOverlap([clipped], meetings);
-      for (const survivor of survivors) {
-        const seconds = durationMs(survivor) / 1000;
-        if (seconds <= 0) continue;
-        browsingSeconds += seconds;
-        net.push(survivor);
-        rawDetails.push({
-          visitId: visit.id,
-          ownerUserId: visit.owner_user_id,
-          date,
-          startedAt: new Date(survivor.startMs).toISOString(),
-          endedAt: new Date(survivor.endMs).toISOString(),
-          domain: visit.domain,
-          sanitizedUrl: visit.sanitized_url,
-          pageTitle: visit.page_title,
-          seconds,
-        });
-      }
-    }
-  }
-
-  rawDetails.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.visitId.localeCompare(b.visitId));
-  return { browsingSeconds, browsingRawSeconds, net, details: rawDetails };
-}
-
 function durationMs(iv: { startMs: number; endMs: number }): number {
   return Math.max(0, iv.endMs - iv.startMs);
 }
@@ -746,13 +623,11 @@ export function buildReport(
   to: Date,
   manualEntries: ManualRow[] = [],
   timeZone = REPORT_TIME_ZONE,
-  options: BuildReportOptions = {},
 ): ReportPayload {
   const zone = isValidTimeZone(timeZone) ? timeZone : REPORT_TIME_ZONE;
   let codingRaw = buildEditorIntervals(events, adjustments, projectFilter);
   let meetingRaw = buildMeetIntervals(events, adjustments, projectFilter);
   let manualRaw = buildManualIntervals(manualEntries, projectFilter);
-  const meetingsForBrowsing = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
 
   if (sourceFilter === 'editor') {
     meetingRaw = [];
@@ -788,21 +663,7 @@ export function buildReport(
 
   const netCodingByOwner = new Map<string, TimedInterval[]>();
   const netManualByOwner = new Map<string, TimedInterval[]>();
-  const browsing = buildBrowsingReport(
-    options.browsingVisits ?? [],
-    scopeToRange(meetingsForBrowsing),
-    from,
-    to,
-    zone,
-    year,
-    singleYearRange,
-  );
-  const owners = new Set([
-    ...codingYear,
-    ...meetingYear,
-    ...manualYear,
-    ...browsing.net.map((iv) => ({ ownerId: iv.ownerId })),
-  ].map((iv) => iv.ownerId));
+  const owners = new Set([...codingYear, ...meetingYear, ...manualYear].map((iv) => iv.ownerId));
 
   for (const ownerId of owners) {
     const coding = codingYear.filter((iv) => iv.ownerId === ownerId);
@@ -822,9 +683,8 @@ export function buildReport(
   let combinedSeconds = 0;
   const contributorMap = new Map<
     string,
-    { coding: number; meeting: number; manual: number; browsing: number; combined: number }
+    { coding: number; meeting: number; manual: number; combined: number }
   >();
-  const includeBrowsingInCombined = sourceFilter === 'all' || sourceFilter === 'browsing';
 
   for (const ownerId of owners) {
     const cSec = sumSeconds(codingYear.filter((iv) => iv.ownerId === ownerId));
@@ -832,15 +692,9 @@ export function buildReport(
     const manSec = sumSeconds(manualYear.filter((iv) => iv.ownerId === ownerId));
     const nSec = sumSeconds(netCodingByOwner.get(ownerId) ?? []);
     const nManSec = sumSeconds(netManualByOwner.get(ownerId) ?? []);
-    const bSec = sumSeconds(browsing.net.filter((iv) => iv.ownerId === ownerId));
-    const blockers = [...(codingYear.filter((iv) => iv.ownerId === ownerId)), ...(manualYear.filter((iv) => iv.ownerId === ownerId))];
-    const netForCombined = subtractOverlap(
-      browsing.net.filter((iv) => iv.ownerId === ownerId),
-      blockers,
-    );
-    const combined = nSec + mSec + nManSec + (includeBrowsingInCombined ? sumSeconds(netForCombined) : 0);
+    const combined = nSec + mSec + nManSec;
     combinedSeconds += combined;
-    contributorMap.set(ownerId, { coding: cSec, meeting: mSec, manual: manSec, browsing: bSec, combined });
+    contributorMap.set(ownerId, { coding: cSec, meeting: mSec, manual: manSec, combined });
   }
 
   const projectKey = (ownerId: string, projectId: string | null) =>
@@ -943,10 +797,10 @@ export function buildReport(
 
   const contributorDayMap = new Map<
     string,
-    { userId: string; date: string; coding: number; meeting: number; manual: number; browsing: number; combined: number }
+    { userId: string; date: string; coding: number; meeting: number; manual: number; combined: number }
   >();
 
-  const addContributorDay = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'browsing' | 'combined') => {
+  const addContributorDay = (iv: TimedInterval, field: 'coding' | 'meeting' | 'manual' | 'combined') => {
     for (const part of splitAtKolkataMidnight(iv, zone)) {
       if (singleYearRange && Number(ymdInZone(new Date(part.startMs).toISOString(), zone).slice(0, 4)) !== year) continue;
       const date = ymdInZone(new Date(part.startMs).toISOString(), zone);
@@ -957,7 +811,6 @@ export function buildReport(
         coding: 0,
         meeting: 0,
         manual: 0,
-        browsing: 0,
         combined: 0,
       };
       row[field] += durationMs(part) / 1000;
@@ -989,24 +842,6 @@ export function buildReport(
     addTimeline(iv, 'combined');
     addContributorDay(iv, 'combined');
   }
-  for (const iv of browsing.net) {
-    addContributorDay(iv, 'browsing');
-  }
-  if (includeBrowsingInCombined) {
-    for (const ownerId of owners) {
-      const blockers = [
-        ...codingYear.filter((iv) => iv.ownerId === ownerId),
-        ...manualYear.filter((iv) => iv.ownerId === ownerId),
-      ];
-      for (const iv of subtractOverlap(
-        browsing.net.filter((item) => item.ownerId === ownerId),
-        blockers,
-      )) {
-        addTimeline(iv, 'combined');
-        addContributorDay(iv, 'combined');
-      }
-    }
-  }
 
   const contributorDays = [...contributorDayMap.values()]
     .map((d) => ({
@@ -1015,7 +850,6 @@ export function buildReport(
       codingSeconds: d.coding,
       meetingSeconds: d.meeting,
       manualSeconds: d.manual,
-      browsingSeconds: d.browsing,
       combinedSeconds: d.combined,
     }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.userId.localeCompare(b.userId));
@@ -1038,7 +872,6 @@ export function buildReport(
     codingSeconds: v.coding,
     meetingSeconds: v.meeting,
     manualSeconds: v.manual,
-    browsingSeconds: v.browsing,
     combinedSeconds: v.combined,
   }));
 
@@ -1056,10 +889,6 @@ export function buildReport(
     timeline,
     contributors,
     contributorDays,
-    browsingSeconds: browsing.browsingSeconds,
-    browsingRawSeconds: browsing.browsingRawSeconds,
-    browsingEnabled: options.browsingEnabled === true,
-    ...(options.includeVisitDetails === false ? {} : { browsingVisits: browsing.details }),
     unassignedSeconds,
     timeZone: zone,
     from: from.toISOString(),

@@ -3,12 +3,9 @@ import {
   CODING_GAP_SECONDS,
   rangeBounds,
   ymdInZone,
-  type AdjRow,
-  type BrowsingVisitRow,
   type EventRow,
-  type ManualRow,
 } from '../_shared/report-engine.ts';
-import { authenticateDeviceToken } from '../_shared/device-auth.ts';
+import { sha256Hex } from '../_shared/hash.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
 import { loadTeamSettings } from '../_shared/team-settings.ts';
@@ -28,13 +25,21 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createServiceClient();
-    const auth = await authenticateDeviceToken(admin, token, {
-      errorMessage: 'Could not load today summary.',
-    });
-    if (!auth.ok) {
-      return jsonResponse(auth.status, { error: auth.error });
+    const tokenHash = await sha256Hex(token);
+
+    const { data: device, error: deviceError } = await admin
+      .from('devices')
+      .select('id, owner_user_id, team_id, revoked_at')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+
+    if (deviceError) {
+      console.error(deviceError);
+      return jsonResponse(500, { error: 'Could not load today summary.' });
     }
-    const device = auth.device;
+    if (!device || device.revoked_at) {
+      return jsonResponse(401, { error: 'Invalid or revoked device token.' });
+    }
 
     const settings = await loadTeamSettings(admin, device.team_id);
     const { from, to, year } = rangeBounds({ range: 'today' }, settings.reportTimeZone);
@@ -44,61 +49,23 @@ Deno.serve(async (req) => {
     const fetchFrom = new Date(from.getTime() - padMs);
     const fetchTo = new Date(to.getTime() + padMs);
 
-    // Fetch all activity events for the member so combinedSeconds matches the portal report
-    // (editor + agent + Google Meet + Zoom, overlaps removed), while keeping editor-only
-    // codingSeconds and per-project breakdowns intact for IDE extensions.
-    const [eventsRes, adjustmentsRes, manualRes, visitsRes] = await Promise.all([
-      admin
-        .from('activity_events')
-        .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
-        .eq('team_id', device.team_id)
-        .eq('owner_user_id', device.owner_user_id)
-        .gte('occurred_at', fetchFrom.toISOString())
-        .lte('occurred_at', fetchTo.toISOString())
-        .order('occurred_at', { ascending: true }),
-      admin
-        .from('time_adjustments')
-        .select('owner_user_id, from_project_id, to_project_id, starts_at, ends_at')
-        .eq('team_id', device.team_id),
-      admin
-        .from('manual_work_entries')
-        .select('id, owner_user_id, project_id, starts_at, ends_at, note')
-        .eq('team_id', device.team_id)
-        .eq('owner_user_id', device.owner_user_id)
-        .lt('starts_at', fetchTo.toISOString())
-        .gt('ends_at', fetchFrom.toISOString()),
-      admin
-        .from('browsing_visits')
-        .select('id, owner_user_id, started_at, ended_at')
-        .eq('team_id', device.team_id)
-        .eq('owner_user_id', device.owner_user_id)
-        .lt('started_at', fetchTo.toISOString())
-        .gt('ended_at', fetchFrom.toISOString()),
-    ]);
+    const { data: events, error: eventsError } = await admin
+      .from('activity_events')
+      .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
+      .eq('owner_user_id', device.owner_user_id)
+      .eq('source', 'editor')
+      .gte('occurred_at', fetchFrom.toISOString())
+      .lte('occurred_at', fetchTo.toISOString())
+      .order('occurred_at', { ascending: true });
 
-    if (eventsRes.error) {
-      console.error(eventsRes.error);
+    if (eventsError) {
+      console.error(eventsError);
       return jsonResponse(500, { error: 'Could not load today summary.' });
     }
 
-    const allRows = (eventsRes.data ?? []) as EventRow[];
-    const editorRows = allRows.filter((r) => r.source === 'editor');
-    const adjustments = (adjustmentsRes.data ?? []) as AdjRow[];
-    const manualEntries = (manualRes.data ?? []) as ManualRow[];
-    const browsingVisits: BrowsingVisitRow[] = visitsRes.error
-      ? []
-      : ((visitsRes.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
-          id: String(row.id),
-          owner_user_id: String(row.owner_user_id),
-          started_at: String(row.started_at),
-          ended_at: String(row.ended_at),
-          domain: '',
-          sanitized_url: '',
-          page_title: '',
-        }));
-
-    const editorPayload = buildReport(
-      editorRows,
+    const rows = (events ?? []) as EventRow[];
+    const payload = buildReport(
+      rows,
       [],
       year,
       undefined,
@@ -111,27 +78,9 @@ Deno.serve(async (req) => {
       settings.reportTimeZone,
     );
 
-    const combinedPayload = buildReport(
-      allRows,
-      adjustments,
-      year,
-      undefined,
-      'all',
-      new Map(),
-      new Map(),
-      from,
-      to,
-      manualEntries,
-      settings.reportTimeZone,
-      {
-        browsingVisits,
-        includeVisitDetails: false,
-      },
-    );
-
-    // Track the latest counted editor event timestamp (overall & per project) so IDE clients
-    // never drop live tail between the last persisted heartbeat and wall-clock asOf.
-    const inDayRows = editorRows.filter(
+    // Track the latest counted event timestamp (overall & per project) so clients never drop live tail
+    // between the last persisted heartbeat and wall-clock asOf.
+    const inDayRows = rows.filter(
       (r) => r.occurred_at >= from.toISOString() && r.occurred_at <= to.toISOString(),
     );
     const overallLastEventAt =
@@ -149,10 +98,9 @@ Deno.serve(async (req) => {
       teamId: device.team_id,
       asOf: new Date().toISOString(),
       lastEventAt: overallLastEventAt,
-      codingSeconds: Math.max(0, Math.floor(editorPayload.codingSeconds)),
-      combinedSeconds: Math.max(0, Math.floor(combinedPayload.combinedSeconds)),
+      codingSeconds: Math.max(0, Math.floor(payload.codingSeconds)),
       // Per-project totals so each IDE window can show its own project time (not the shared day total).
-      projects: (editorPayload.projects ?? []).map((row) => ({
+      projects: (payload.projects ?? []).map((row) => ({
         projectId: row.projectId ?? null,
         codingSeconds: Math.max(0, Math.floor(row.codingSeconds ?? 0)),
         lastEventAt: lastByProject.get(row.projectId ?? '') ?? null,

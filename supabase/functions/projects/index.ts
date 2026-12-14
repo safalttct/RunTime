@@ -1,7 +1,25 @@
-import { authenticateDeviceToken } from '../_shared/device-auth.ts';
+import { sha256Hex } from '../_shared/hash.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { finishPage, parseListParams } from '../_shared/pagination.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
+
+async function resolveDevice(admin: ReturnType<typeof createServiceClient>, token: string) {
+  const tokenHash = await sha256Hex(token);
+  const { data: device, error: deviceError } = await admin
+    .from('devices')
+    .select('id, team_id, owner_user_id, revoked_at')
+    .eq('token_hash', tokenHash)
+    .maybeSingle();
+
+  if (deviceError) {
+    console.error(deviceError);
+    return { error: jsonResponse(500, { error: 'Could not load projects.' }) } as const;
+  }
+  if (!device || device.revoked_at) {
+    return { error: jsonResponse(401, { error: 'Invalid or revoked device token.' }) } as const;
+  }
+  return { device } as const;
+}
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -14,13 +32,11 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createServiceClient();
-    const auth = await authenticateDeviceToken(admin, token, {
-      errorMessage: 'Could not load projects.',
-    });
-    if (!auth.ok) {
-      return jsonResponse(auth.status, { error: auth.error });
+    const resolved = await resolveDevice(admin, token);
+    if ('error' in resolved && resolved.error) {
+      return resolved.error;
     }
-    const device = auth.device;
+    const device = resolved.device!;
 
     if (req.method === 'GET') {
       const params = parseListParams(new URL(req.url));
