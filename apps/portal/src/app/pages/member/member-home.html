@@ -5,8 +5,6 @@
 
   <app-date-range-picker [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
 
-  <app-daily-timeline-card />
-
   <app-activity-overview-hero
     [loading]="periodBusy() && !period()"
     [totalValue]="heroStats().totalValue"

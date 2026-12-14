@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideCheck,
   LucideCircleExclamationPoint,
@@ -78,6 +78,7 @@ function isSafeExtensionId(value: string): boolean {
     LucideCheck,
     LucideCircleExclamationPoint,
     LucideLoaderCircle,
+    RouterLink,
   ],
   templateUrl: './extension-connect.html',
 })
@@ -90,6 +91,10 @@ export class ExtensionConnectPage implements OnInit {
   protected readonly target = signal<ConnectTarget>('chrome');
   protected readonly eyebrow = signal('Extension');
   protected readonly title = signal('Connect Runtime');
+  /** Role-aware authenticated landing route: member -> /app, admin -> /admin. */
+  protected readonly dashboardPath = computed(() =>
+    this.auth.homePathForRole(this.auth.membership()?.role),
+  );
   private lastEditorCallback: string | null = null;
   private loopbackCallback: string | null = null;
   private loopbackApp: 'visual_studio' | 'android_studio' = 'visual_studio';
@@ -153,7 +158,7 @@ export class ExtensionConnectPage implements OnInit {
 
     this.target.set('chrome');
     this.eyebrow.set('Chrome extension');
-    this.title.set('Connect Runtime Meet');
+    this.title.set('Connect RunTime');
     this.message.set('Connecting your Chrome extension…');
     void chromeExt;
   }
@@ -294,7 +299,9 @@ export class ExtensionConnectPage implements OnInit {
       }
 
       this.status.set('connected');
-      this.message.set('Chrome extension connected. You can close this tab and return to Meet.');
+      this.message.set(
+        'Chrome extension connected. You can return to your meeting, continue browsing, or open your dashboard.',
+      );
     } catch {
       this.status.set('error');
       this.message.set('Connection failed. Check your network and try again.');

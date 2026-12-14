@@ -3,7 +3,13 @@ import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular'
 import { formatDuration } from '@runtime/tracking-core';
 import { ActivityAnalyticsService, ActivityEvent } from '../../core/analytics/activity-analytics.service';
 import { reportTimeZone, shiftYmd, ymdInReportZone, zonedDayStartMs } from '../../core/analytics/dashboard-math';
-import { describeDay } from '../../core/reports/day-story';
+import {
+  type DayIntervalItem,
+  clockExact,
+  describeDayIntervals,
+  formatCompactDuration,
+  summarizeDay,
+} from '../../core/reports/day-story';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { isIstWeekend } from '../../core/reports/weekend-support';
 import { ManualWorkEntryRow, ReportService } from '../../core/reports/report.service';
@@ -21,6 +27,7 @@ interface TimelineSegment {
   startClock: string;
   endClock: string;
   durationMinutes: number;
+  durationLabel: string;
   languages: string[];
   sources: string[];
   eventCount: number;
@@ -211,7 +218,40 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
       </div>
 
       @if (!loading() && story()) {
-        <p class="mt-3 max-w-3xl text-sm leading-relaxed text-foreground">{{ story() }}</p>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p class="max-w-3xl text-sm leading-relaxed text-foreground">{{ story() }}</p>
+          @if (intervals().length > 0) {
+            <button
+              type="button"
+              (click)="showIntervals.set(!showIntervals())"
+              [attr.aria-expanded]="showIntervals()"
+              class="shrink-0 text-xs font-medium text-accent-text underline decoration-accent/40 underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {{ showIntervals() ? 'Hide intervals' : 'View intervals' }}
+            </button>
+          }
+        </div>
+        @if (showIntervals() && intervals().length > 0) {
+          <ol
+            aria-label="Chronological activity intervals"
+            class="mt-3 max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-glass-line bg-foreground/[0.02] p-3 text-xs"
+          >
+            @for (item of intervals(); track $index) {
+              @if (item.kind === 'gap') {
+                <li class="font-mono text-muted">
+                  Gap ({{ item.durationLabel }}) until {{ item.untilClock }}
+                </li>
+              } @else {
+                <li class="flex flex-wrap items-baseline justify-between gap-2">
+                  <span class="font-medium text-foreground">{{ item.label }}</span>
+                  <span class="font-mono tabular-nums text-muted">
+                    {{ item.startClock }}–{{ item.endClock }} · {{ item.durationLabel }}
+                  </span>
+                </li>
+              }
+            }
+          </ol>
+        }
       }
 
       @if (error(); as message) {
@@ -241,8 +281,7 @@ function mergeIntervals(intervals: readonly RawInterval[]): MergedRange[] {
                 <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                   <span class="font-heading text-base font-semibold text-foreground">{{ detail.projectLabel }}</span>
                   <span class="text-xs text-muted">
-                    {{ detail.segment.durationMinutes }}
-                    {{ detail.segment.durationMinutes === 1 ? 'minute' : 'minutes' }}
+                    {{ detail.segment.durationLabel }}
                     from {{ detail.segment.startClock }} until {{ detail.segment.endClock }}
                   </span>
                 </div>
@@ -349,6 +388,8 @@ export class DailyTimelineCard {
   /** Net total with overlapping coding/meeting minutes removed. */
   protected readonly netSeconds = signal(0);
   protected readonly story = signal('');
+  protected readonly intervals = signal<DayIntervalItem[]>([]);
+  protected readonly showIntervals = signal(false);
   protected readonly selectedDetail = signal<SelectedSegmentDetail | null>(null);
   protected readonly zoneLabel = computed(() => this.settings.settings().reportTimeZone || reportTimeZone());
 
@@ -378,6 +419,7 @@ export class DailyTimelineCard {
 
   protected prevDay(): void {
     this.selectedDetail.set(null);
+    this.showIntervals.set(false);
     this.selectedYmd.update((d) => shiftYmd(d, -1));
   }
 
@@ -386,6 +428,7 @@ export class DailyTimelineCard {
       return;
     }
     this.selectedDetail.set(null);
+    this.showIntervals.set(false);
     this.selectedYmd.update((d) => shiftYmd(d, 1));
   }
 
@@ -430,6 +473,7 @@ export class DailyTimelineCard {
       this.error.set(res.error);
       this.rows.set([]);
       this.story.set('');
+      this.intervals.set([]);
       this.totalSeconds.set(0);
       this.netSeconds.set(0);
       this.loading.set(false);
@@ -598,17 +642,20 @@ export class DailyTimelineCard {
         merged.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0),
       );
       const segments: TimelineSegment[] = merged.map((r) => {
-        const startClock = formatClock(r.startMin);
-        const endClock = formatClock(r.endMin);
+        const segSeconds = Math.max(1, Math.round((r.endMin - r.startMin) * 60));
+        const startClock = segSeconds < 60 ? clockExact(r.startMin) : formatClock(r.startMin);
+        const endClock = segSeconds < 60 ? clockExact(r.endMin) : formatClock(r.endMin);
+        const durationLabel = formatCompactDuration(segSeconds);
         return {
           startMin: r.startMin,
           endMin: r.endMin,
           leftPct: (r.startMin / MINUTES_PER_DAY) * 100,
           widthPct: Math.max(0.25, ((r.endMin - r.startMin) / MINUTES_PER_DAY) * 100),
-          tooltip: `${startClock} – ${endClock}`,
+          tooltip: `${startClock} – ${endClock} (${durationLabel})`,
           startClock,
           endClock,
           durationMinutes: Math.max(1, Math.round(r.endMin - r.startMin)),
+          durationLabel,
           languages: r.languages,
           sources: r.sources,
           eventCount: r.eventCount,
@@ -618,7 +665,7 @@ export class DailyTimelineCard {
         key,
         label: bucket.label,
         durationSeconds,
-        durationShort: formatHm(durationSeconds),
+        durationShort: durationSeconds > 0 && durationSeconds < 60 ? '<1m' : formatHm(durationSeconds),
         segments,
       });
     }
@@ -633,8 +680,9 @@ export class DailyTimelineCard {
     this.rows.set(built);
     this.totalSeconds.set(grossTotal);
     this.netSeconds.set(netTotal);
-    this.story.set(
-      describeDay(
+    this.story.set(summarizeDay(built, netTotal));
+    this.intervals.set(
+      describeDayIntervals(
         built.flatMap((row) =>
           row.segments.map((segment) => ({
             label: row.label,

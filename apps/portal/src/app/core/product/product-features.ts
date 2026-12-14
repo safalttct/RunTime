@@ -29,7 +29,7 @@ export const PRODUCT_FEATURES: readonly ProductFeature[] = [
   { id: 'privacy', label: 'No screenshots or keystrokes', icon: LucideShieldCheck },
   { id: 'project-mapping', label: 'Automatic project mapping', icon: LucideGitBranch },
   { id: 'exports', label: 'Excel & PDF exports', icon: LucideFileDown },
-  { id: 'meet', label: 'Google Meet calls', icon: LucideVideo },
+  { id: 'meet', label: 'Meet and Zoom calls', icon: LucideVideo },
   { id: 'heartbeats', label: 'IDE heartbeats', icon: LucideActivity },
   { id: 'whatsapp', label: 'Weekly WhatsApp summary', icon: LucideMessageCircle },
   { id: 'manual', label: 'Manual time entries', icon: LucideTimer },

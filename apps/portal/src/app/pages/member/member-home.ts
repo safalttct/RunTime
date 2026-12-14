@@ -43,7 +43,6 @@ import { GlassCard } from '../../shared/ui/glass-card';
 import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
-import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
 
@@ -80,7 +79,6 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     BarChart,
     DonutChart,
     ShareList,
-    DailyTimelineCard,
     SkeletonActivityFeed,
     SkeletonBarChart,
     SkeletonDonut,

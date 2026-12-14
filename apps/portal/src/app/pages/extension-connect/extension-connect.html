@@ -21,11 +21,20 @@
         <div class="min-w-0">
           <p class="font-medium text-fg">Connected</p>
           <p class="mt-1 text-sm text-muted">{{ message() }}</p>
-          @if (target() === 'editor') {
-            <button type="button" appButton class="mt-4" (click)="openEditorFallback()">
-              Open editor again
-            </button>
-          }
+          <div class="mt-4 flex flex-wrap items-center gap-2.5">
+            @if (target() === 'editor') {
+              <button type="button" appButton (click)="openEditorFallback()">
+                Open editor again
+              </button>
+            }
+            <a
+              [routerLink]="dashboardPath()"
+              appButton
+              [variant]="target() === 'editor' ? 'secondary' : 'primary'"
+            >
+              Back to dashboard
+            </a>
+          </div>
         </div>
       </div>
     }

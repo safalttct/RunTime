@@ -60,6 +60,7 @@ export class AboutPage {
     { name: 'Brave', platform: 'Google Meet', logo: '/images/brave-logo.png' },
     { name: 'Opera', platform: 'Google Meet', logo: '/images/opera-logo.png' },
     { name: 'Yandex', platform: 'Google Meet', logo: '/images/yandex-logo.png' },
+    { name: 'Zoom', platform: 'Zoom', logo: '/images/zoom-logo.png' },
     { name: 'VS Code', platform: 'Editor', logo: '/images/vscode-logo.png' },
     { name: 'Cursor', platform: 'Editor', logo: '/images/cursor-logo.png' },
     { name: 'Antigravity', platform: 'Editor', logo: '/images/antigravity-logo.png' },
