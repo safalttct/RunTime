@@ -1,17 +1,14 @@
 package app.myruntime.androidstudio
 
-import app.myruntime.core.GitMilestones
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.CheckinProjectPanel
 import com.intellij.openapi.vcs.changes.CommitContext
 import com.intellij.openapi.vcs.checkin.CheckinHandler
 import com.intellij.openapi.vcs.checkin.CheckinHandlerFactory
-import com.intellij.openapi.vfs.VirtualFile
 import git4idea.repo.GitRepository
+import git4idea.repo.GitRepositoryChangeListener
 import git4idea.repo.GitRepositoryManager
-import java.nio.file.Path
-import java.time.Instant
 
 /**
  * Android Studio / IntelliJ Git milestones.
@@ -83,7 +80,7 @@ class GitRepoChangeBridge(
         }
         project.messageBus.connect().subscribe(
             GitRepository.GIT_REPO_CHANGE,
-            GitRepository.GitRepositoryChangeListener { repo ->
+            GitRepositoryChangeListener { repo ->
                 handle(repo)
             },
         )
@@ -106,7 +103,7 @@ class GitRepoChangeBridge(
 
     private fun currentUpstreamTip(repo: GitRepository): String? {
         val local = repo.currentBranch ?: return null
-        val track = repo.branchTrackInfoMap[local.name] ?: return repo.currentRevision
+        val track = repo.getBranchTrackInfo(local.name) ?: return repo.currentRevision
         return repo.branches.getHash(track.remoteBranch)?.asString() ?: repo.currentRevision
     }
 
