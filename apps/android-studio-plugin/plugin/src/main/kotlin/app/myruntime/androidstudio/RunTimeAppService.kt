@@ -599,7 +599,7 @@ class RunTimeAppService : Disposable {
     companion object {
         private val LOG = Logger.getInstance(RunTimeAppService::class.java)
         const val PLUGIN_ID = "app.myruntime.androidstudio"
-        const val CLIENT_VERSION = "0.1.3"
+        const val CLIENT_VERSION = "0.1.4"
         const val WIDGET_ID = "RunTimeStatusBarWidget"
         const val NOTIFICATION_GROUP_ID = "RunTime Notifications"
 

@@ -27,7 +27,7 @@ namespace RunTime.VisualStudio
         public const string VsixId = "RunTime.VisualStudio.7c4e9b2a-8f31-4a5d-9c12-3f8b1e2d4a6c";
 
         /// <summary>Version reported to the portal on sign-in. Keep in sync with source.extension.vsixmanifest.</summary>
-        public const string ClientVersion = "0.1.5";
+        public const string ClientVersion = "0.1.6";
 
         private static readonly TimeSpan SignInInfoBarDelay = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan StatusRefreshInterval = TimeSpan.FromSeconds(15);
