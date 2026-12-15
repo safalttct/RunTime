@@ -8,12 +8,19 @@ export interface BarBreakdownRow {
   detail: string;
 }
 
+export interface BarPart {
+  value: number;
+  color: string;
+}
+
 export interface BarDatum {
   label: string;
   value: number;
   detail: string;
   highlight?: boolean;
   breakdown?: readonly BarBreakdownRow[];
+  /** Stacked slices, bottom to top. Used for meeting providers. */
+  parts?: readonly BarPart[];
 }
 
 const SLOT = 48;
@@ -74,8 +81,9 @@ const TOP_PADDING = 16;
           />
           @for (bar of bars(); track bar.label; let i = $index) {
             <g
-              class="cursor-pointer outline-none"
+              class="cursor-pointer outline-none transition-opacity"
               tabindex="0"
+              [attr.opacity]="hoveredIndex() === null || hoveredIndex() === i ? 1 : 0.35"
               (mouseenter)="hoveredIndex.set(i)"
               (focus)="hoveredIndex.set(i)"
               (blur)="hoveredIndex.set(null)"
@@ -86,24 +94,43 @@ const TOP_PADDING = 16;
                 [attr.y]="0"
                 [attr.width]="bar.slotWidth"
                 [attr.height]="height()"
-                class="fill-transparent"
+                [class]="hoveredIndex() === i ? 'fill-foreground/10' : 'fill-transparent'"
               />
-              <rect
-                [attr.x]="bar.x"
-                [attr.y]="bar.y"
-                [attr.width]="bar.width"
-                [attr.height]="bar.height"
-                rx="7"
-                [class]="
-                  hoveredIndex() === i
-                    ? 'fill-accent-strong transition-colors'
-                    : bar.highlight
-                      ? 'fill-accent transition-colors'
-                      : 'fill-accent/45 transition-colors'
-                "
-              >
-                <title>{{ bar.label }}: {{ bar.detail }}</title>
-              </rect>
+              @if (bar.parts.length) {
+                @for (part of bar.parts; track $index) {
+                  <rect
+                    [attr.x]="bar.x"
+                    [attr.y]="part.y"
+                    [attr.width]="bar.width"
+                    [attr.height]="part.height"
+                    rx="4"
+                    [attr.fill]="part.color"
+                    [attr.stroke]="hoveredIndex() === i ? '#ffffff' : 'transparent'"
+                    stroke-width="1.5"
+                  >
+                    <title>{{ bar.label }}: {{ bar.detail }}</title>
+                  </rect>
+                }
+              } @else {
+                <rect
+                  [attr.x]="bar.x"
+                  [attr.y]="bar.y"
+                  [attr.width]="bar.width"
+                  [attr.height]="bar.height"
+                  rx="7"
+                  [attr.stroke]="hoveredIndex() === i ? '#ffffff' : 'transparent'"
+                  stroke-width="1.5"
+                  [class]="
+                    hoveredIndex() === i
+                      ? 'fill-accent-strong transition-colors'
+                      : bar.highlight
+                        ? 'fill-accent transition-colors'
+                        : 'fill-accent/45 transition-colors'
+                  "
+                >
+                  <title>{{ bar.label }}: {{ bar.detail }}</title>
+                </rect>
+              }
             </g>
           }
         </svg>
@@ -154,14 +181,24 @@ export class BarChart {
     const usable = HEIGHT - TOP_PADDING;
     return this.data().map((bar, index) => {
       const barHeight = bar.value > 0 ? Math.max(4, (bar.value / max) * usable) : 0;
+      const x = index * SLOT + (SLOT - BAR) / 2;
+      const slices = (bar.parts ?? []).filter((part) => part.value > 0);
+      const sliceTotal = slices.reduce((sum, part) => sum + part.value, 0);
+      let cursor = HEIGHT;
+      const parts = slices.map((part) => {
+        const height = sliceTotal > 0 ? (part.value / sliceTotal) * barHeight : 0;
+        cursor -= height;
+        return { color: part.color, y: cursor, height: Math.max(height, 0) };
+      });
       return {
         label: bar.label,
         detail: bar.detail,
         highlight: bar.highlight ?? false,
         breakdown: bar.breakdown ?? [],
+        parts,
         slotX: index * SLOT,
         slotWidth: SLOT,
-        x: index * SLOT + (SLOT - BAR) / 2,
+        x,
         y: HEIGHT - barHeight,
         width: BAR,
         height: barHeight,

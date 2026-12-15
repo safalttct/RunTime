@@ -79,7 +79,44 @@ function meetingProvider(source: ActivitySource, value: string | null | undefine
   if (source !== 'meet') {
     return null;
   }
+  return normalizeMeetingProvider(value);
+}
+
+const MEETING_PROVIDER_COLOR: Record<MeetingProvider, string> = {
+  google_meet: '#FFBA00',
+  zoom: '#0B5CFF',
+  microsoft_teams: '#5B5FC7',
+};
+
+/** Neutral tone used for browsing on the timeline and dashboard charts. */
+export const BROWSING_COLOR = '#A1A1AA';
+
+export function normalizeMeetingProvider(value: string | null | undefined): MeetingProvider {
   return value === 'zoom' ? 'zoom' : value === 'microsoft_teams' ? 'microsoft_teams' : 'google_meet';
+}
+
+export function meetingProviderLabel(provider: MeetingProvider | string | null | undefined): string {
+  const kind = normalizeMeetingProvider(provider);
+  if (kind === 'zoom') return 'Zoom';
+  if (kind === 'microsoft_teams') return 'Microsoft Teams';
+  return 'Google Meet';
+}
+
+export function meetingProviderColor(provider: MeetingProvider | string | null | undefined): string {
+  return MEETING_PROVIDER_COLOR[normalizeMeetingProvider(provider)];
+}
+
+/** Non-zero meeting totals in a stable provider order. */
+export function secondsByMeetingProvider(
+  calls: readonly { provider: MeetingProvider; seconds: number }[],
+): { provider: MeetingProvider; seconds: number }[] {
+  const totals: Record<MeetingProvider, number> = { google_meet: 0, zoom: 0, microsoft_teams: 0 };
+  for (const call of calls) {
+    totals[call.provider] += Math.max(0, call.seconds);
+  }
+  return (['google_meet', 'zoom', 'microsoft_teams'] as const)
+    .filter((provider) => totals[provider] > 0)
+    .map((provider) => ({ provider, seconds: totals[provider] }));
 }
 
 /**
@@ -139,19 +176,32 @@ export class ActivityAnalyticsService {
     ymd: string;
     ownerUserId?: string;
   }): Promise<AnalyticsResult<BrowsingVisit[]>> {
+    const fromIso = new Date(zonedDayStartMs(options.ymd)).toISOString();
+    const toIso = new Date(zonedDayEndMs(options.ymd)).toISOString();
+    return this.browsingVisits({ fromIso, toIso, ownerUserId: options.ownerUserId, order: 'asc' });
+  }
+
+  /**
+   * Browsing visits that overlap a time window.
+   * Members can read their own rows. A team view of someone else returns none.
+   */
+  async browsingVisits(options: {
+    fromIso: string;
+    toIso: string;
+    ownerUserId?: string;
+    order?: 'asc' | 'desc';
+  }): Promise<AnalyticsResult<BrowsingVisit[]>> {
     const client = this.auth.getClient();
     if (!client) {
       return { data: [], error: 'Not signed in.' };
     }
 
-    const fromIso = new Date(zonedDayStartMs(options.ymd)).toISOString();
-    const toIso = new Date(zonedDayEndMs(options.ymd)).toISOString();
     let query = client
       .from('browsing_visits')
       .select('id, started_at, ended_at, domain, sanitized_url, page_title')
-      .lt('started_at', toIso)
-      .gt('ended_at', fromIso)
-      .order('started_at', { ascending: true })
+      .lt('started_at', options.toIso)
+      .gt('ended_at', options.fromIso)
+      .order('started_at', { ascending: options.order === 'asc' })
       .limit(2000);
 
     if (options.ownerUserId) {

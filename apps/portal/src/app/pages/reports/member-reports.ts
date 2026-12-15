@@ -7,6 +7,8 @@ import { LucideLayers, LucideTimer, LucideTriangleExclamationPoint, LucideVideo 
 import {
   ActivityAnalyticsService,
   MeetCallRow,
+  meetingProviderColor as providerColor,
+  meetingProviderLabel as providerLabel,
 } from '../../core/analytics/activity-analytics.service';
 import {
   formatPercent,
@@ -230,9 +232,11 @@ export class MemberReportsPage implements OnInit {
   });
 
   protected meetingProviderLabel(provider: MeetCallRow['provider'] | null | undefined): string {
-    if (provider === 'zoom') return 'Zoom';
-    if (provider === 'microsoft_teams') return 'Microsoft Teams';
-    return 'Google Meet';
+    return providerLabel(provider);
+  }
+
+  protected meetingProviderColor(provider: MeetCallRow['provider'] | null | undefined): string {
+    return providerColor(provider);
   }
 
   protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('today'));

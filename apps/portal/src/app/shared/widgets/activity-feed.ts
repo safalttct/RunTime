@@ -9,6 +9,8 @@ export interface FeedItem {
   title: string;
   meta: string;
   occurredAt: string;
+  /** Meeting provider color. Coding rows keep the accent dot. */
+  color?: string;
 }
 
 @Component({
@@ -33,7 +35,13 @@ export interface FeedItem {
             <span class="absolute start-[0.3125rem] top-4 bottom-0 w-px bg-glass-line" aria-hidden="true"></span>
           }
           <span class="relative mt-1.5 flex size-3 shrink-0 items-center justify-center" aria-hidden="true">
-            <span class="size-2.5 rounded-full bg-accent ring-4 ring-accent/15"></span>
+            <span
+              class="size-2.5 rounded-full ring-4"
+              [class.bg-accent]="!item.color"
+              [class.ring-accent/15]="!item.color"
+              [style.background-color]="item.color || null"
+              [style.box-shadow]="item.color ? '0 0 0 4px color-mix(in srgb, ' + item.color + ' 22%, transparent)' : null"
+            ></span>
           </span>
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-foreground">{{ item.title }}</p>

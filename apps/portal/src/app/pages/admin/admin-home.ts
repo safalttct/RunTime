@@ -17,6 +17,8 @@ import {
   ActivityEvent,
   LanguageShare,
   activityLabel,
+  meetingProviderColor,
+  meetingProviderLabel,
 } from '../../core/analytics/activity-analytics.service';
 import {
   formatPercent,
@@ -382,18 +384,15 @@ export class AdminHomePage implements OnInit, OnDestroy {
 
       const memberName = names.get(event.ownerUserId) ?? 'Team member';
       const projectName = event.projectId ? (this.projectNames().get(event.projectId) ?? 'Project') : 'Unassigned';
-      const channel =
-        event.source === 'meet'
-          ? event.sessionId
-            ? `Meet ${event.sessionId}`
-            : 'Google Meet'
-          : (event.language ?? 'Editor');
+      const provider = event.source === 'meet' ? (event.provider ?? 'google_meet') : null;
+      const channel = provider ? meetingProviderLabel(provider) : (event.language ?? 'Editor');
 
       items.push({
         id: event.ownerUserId,
         title: `${memberName} · ${activityLabel(event.type)}`,
         meta: `${channel} · ${projectName}`,
         occurredAt: event.occurredAt,
+        color: provider ? meetingProviderColor(provider) : undefined,
       });
 
       if (items.length >= 8) {

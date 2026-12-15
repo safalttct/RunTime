@@ -19,6 +19,8 @@ import {
   ActivityEvent,
   LanguageShare,
   activityLabel,
+  meetingProviderColor,
+  meetingProviderLabel,
 } from '../../core/analytics/activity-analytics.service';
 import {
   formatPercent,
@@ -222,18 +224,14 @@ export class AdminMemberDetailPage implements OnInit {
     const names = new Map(this.projects().map((project) => [project.id, project.name]));
     const groups = new Map<
       string,
-      { id: string; title: string; project: string; channels: Set<string>; occurredAt: string }
+      { id: string; title: string; project: string; channels: Set<string>; occurredAt: string; color?: string }
     >();
 
     for (const event of this.events()) {
       const project = event.projectId ? (names.get(event.projectId) ?? 'Project') : 'Unassigned';
-      const channel =
-        event.source === 'meet'
-          ? event.sessionId
-            ? `Meet ${event.sessionId}`
-            : 'Google Meet'
-          : (event.language ?? 'Editor');
-      const key = `${event.projectId ?? 'unassigned'}::${event.source}::${event.type}`;
+      const provider = event.source === 'meet' ? (event.provider ?? 'google_meet') : null;
+      const channel = provider ? meetingProviderLabel(provider) : (event.language ?? 'Editor');
+      const key = `${event.projectId ?? 'unassigned'}::${event.source}::${event.type}::${provider ?? ''}`;
 
       const existing = groups.get(key);
       if (!existing) {
@@ -243,6 +241,7 @@ export class AdminMemberDetailPage implements OnInit {
           project,
           channels: new Set([channel]),
           occurredAt: event.occurredAt,
+          color: provider ? meetingProviderColor(provider) : undefined,
         });
       } else {
         existing.channels.add(channel);
@@ -258,6 +257,7 @@ export class AdminMemberDetailPage implements OnInit {
       title: group.title,
       meta: `${[...group.channels].slice(0, 3).join(', ')} · ${group.project}`,
       occurredAt: group.occurredAt,
+      color: group.color,
     }));
   });
 

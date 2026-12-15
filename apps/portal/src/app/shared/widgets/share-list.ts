@@ -12,6 +12,8 @@ export interface ShareRow {
   /** Fraction of the total, 0 to 1. */
   share: number;
   detail: string;
+  /** Bar color. Meeting-only projects use their provider color. */
+  color?: string;
 }
 
 /** Ranked rows with a native progress bar. Progress elements keep the value accessible without inline styles. */
@@ -44,7 +46,7 @@ export interface ShareRow {
 
     <ul class="flex flex-col gap-4" [class.max-h-80]="scrollable()" [class.overflow-y-auto]="scrollable()" [class.pe-1]="scrollable()">
       @for (row of visibleRows(); track trackRow($index, row)) {
-        <li class="flex flex-col gap-2">
+        <li class="group -mx-2 flex flex-col gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-foreground/[0.05]">
           <div class="flex items-start justify-between gap-3 text-sm">
             <div class="min-w-0">
               <p class="truncate font-medium text-foreground" [title]="row.label">{{ row.label }}</p>
@@ -54,12 +56,20 @@ export interface ShareRow {
             </div>
             <span class="shrink-0 font-mono text-xs tabular-nums text-muted">{{ row.detail }}</span>
           </div>
-          <progress
-            class="block h-2 w-full appearance-none overflow-hidden rounded-full [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-foreground/10 [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-accent"
-            max="100"
-            [value]="percent(row.share)"
+          <div
+            class="h-2 w-full overflow-hidden rounded-full bg-foreground/10"
+            role="progressbar"
+            [attr.aria-valuenow]="percent(row.share)"
+            aria-valuemin="0"
+            aria-valuemax="100"
             [attr.aria-label]="row.label + ', ' + percentLabel(row.share)"
-          ></progress>
+          >
+            <div
+              class="h-full rounded-full bg-accent transition-[filter] duration-150 group-hover:brightness-125"
+              [style.width.%]="percent(row.share)"
+              [style.background-color]="row.color || null"
+            ></div>
+          </div>
         </li>
       } @empty {
         <li class="text-sm text-muted">{{ emptyMessage() }}</li>

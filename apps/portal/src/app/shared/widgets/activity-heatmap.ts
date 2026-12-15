@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { formatDuration } from '@runtime/tracking-core';
 import { mondayIndex } from '../../core/analytics/dashboard-math';
 
@@ -33,7 +33,15 @@ const ROW_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (days().length > 0) {
-      <div class="flex h-full min-h-0 flex-col gap-4">
+      <div class="relative flex h-full min-h-0 flex-col gap-4">
+        @if (hovered(); as cell) {
+          <div
+            role="tooltip"
+            class="pointer-events-none absolute top-0 right-0 z-20 rounded-2xl border border-glass-line bg-surface/95 px-3 py-2 text-xs shadow-glass backdrop-blur-md"
+          >
+            <span class="font-medium text-foreground">{{ cell.title }}</span>
+          </div>
+        }
         <div class="flex min-h-[9rem] flex-1 items-stretch gap-3">
           <div class="grid grid-rows-7 gap-1.5 text-[11px] leading-none text-muted" aria-hidden="true">
             @for (label of rowLabels; track $index) {
@@ -48,9 +56,13 @@ const ROW_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
             @for (cell of cells(); track $index) {
               @if (cell) {
                 <span
-                  class="h-full min-h-3 w-full rounded-[6px]"
+                  class="h-full min-h-3 w-full cursor-pointer rounded-[6px] transition-transform duration-150 hover:scale-110 hover:ring-2 hover:ring-foreground/70"
                   [class]="levelClass(cell.level)"
-                  [attr.title]="cell.title"
+                  [class.scale-110]="hovered() === cell"
+                  [style.outline]="hovered() === cell ? '2px solid color-mix(in oklab, var(--color-foreground) 70%, transparent)' : null"
+                  [style.outline-offset]="hovered() === cell ? '1px' : null"
+                  (mouseenter)="hovered.set(cell)"
+                  (mouseleave)="hovered.set(null)"
                 ></span>
               } @else {
                 <span class="h-full min-h-3 w-full" aria-hidden="true"></span>
@@ -76,6 +88,7 @@ const ROW_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 export class ActivityHeatmap {
   readonly days = input.required<readonly HeatDay[]>();
 
+  protected readonly hovered = signal<HeatCell | null>(null);
   protected readonly rowLabels = ROW_LABELS;
 
   protected readonly cells = computed<(HeatCell | null)[]>(() => {

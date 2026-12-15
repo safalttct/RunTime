@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular';
 import { formatDuration } from '@runtime/tracking-core';
-import { ActivityAnalyticsService, ActivityEvent, BrowsingVisit, MeetingProvider } from '../../core/analytics/activity-analytics.service';
+import {
+  ActivityAnalyticsService,
+  ActivityEvent,
+  BrowsingVisit,
+  MeetingProvider,
+  meetingProviderColor,
+} from '../../core/analytics/activity-analytics.service';
 import { reportTimeZone, shiftYmd, ymdInReportZone, zonedDayStartMs } from '../../core/analytics/dashboard-math';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { isIstWeekend } from '../../core/reports/weekend-support';
@@ -55,9 +61,6 @@ const MINUTES_PER_DAY = 1440;
 const CODING_GAP_MIN = 15;
 /** WakaTime-style tail credit after the final heartbeat of a session (2 min). */
 const TAIL_CREDIT_MIN = 2;
-const GOOGLE_MEET_COLOR = '#FFBA00';
-const ZOOM_COLOR = '#0B5CFF';
-const TEAMS_COLOR = '#5B5FC7';
 
 const HOUR_TICKS = [
   '12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a',
@@ -124,9 +127,7 @@ function sourceDisplayLabel(interval: Pick<RawInterval, 'source' | 'provider'>):
 }
 
 function meetingColor(provider: MeetingProvider | null): string {
-  if (provider === 'zoom') return ZOOM_COLOR;
-  if (provider === 'microsoft_teams') return TEAMS_COLOR;
-  return GOOGLE_MEET_COLOR;
+  return meetingProviderColor(provider);
 }
 
 function kindLabel(kind: SegmentKind): string {

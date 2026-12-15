@@ -218,10 +218,16 @@
             } @else {
               <ul class="flex max-h-96 flex-col gap-3 overflow-y-auto pe-1 lg:hidden">
                 @for (call of meetCallRows(); track call.meetId + call.startedAt) {
-                  <li class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
+                  <li
+                    class="flex flex-col gap-3 rounded-2xl border border-glass-line border-s-4 bg-foreground/[0.03] p-4"
+                    [style.border-inline-start-color]="meetingProviderColor(call.provider)"
+                  >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">
-                        <p class="truncate font-mono text-xs text-foreground">{{ meetingProviderLabel(call.provider) }}</p>
+                        <p class="inline-flex items-center gap-1.5 text-xs font-medium" [style.color]="meetingProviderColor(call.provider)">
+                          <span class="size-2.5 rounded-sm" [style.background-color]="meetingProviderColor(call.provider)" aria-hidden="true"></span>
+                          {{ meetingProviderLabel(call.provider) }}
+                        </p>
                         <p class="mt-1 truncate text-sm font-medium text-foreground">{{ call.projectName }}</p>
                         @if (projectHints().get(call.projectId ?? 'unassigned'); as hint) {
                           <p class="truncate text-xs text-muted">{{ hint }}</p>
@@ -248,8 +254,18 @@
                   <tbody>
                     @for (call of meetCallRows(); track call.meetId + call.startedAt) {
                       <tr class="border-b border-glass-line/60 last:border-0">
-                        <td class="py-3 pe-4 font-mono text-xs text-foreground">{{ call.meetId }}</td>
-                        <td class="py-3 pe-4">{{ meetingProviderLabel(call.provider) }}</td>
+                        <td
+                          class="border-s-4 py-3 pe-4 ps-3 font-mono text-xs text-foreground"
+                          [style.border-color]="meetingProviderColor(call.provider)"
+                        >
+                          {{ call.meetId }}
+                        </td>
+                        <td class="py-3 pe-4">
+                          <span class="inline-flex items-center gap-1.5 font-medium" [style.color]="meetingProviderColor(call.provider)">
+                            <span class="size-2.5 rounded-sm" [style.background-color]="meetingProviderColor(call.provider)" aria-hidden="true"></span>
+                            {{ meetingProviderLabel(call.provider) }}
+                          </span>
+                        </td>
                         <td class="py-3 pe-4">
                           <p class="text-foreground">{{ call.projectName }}</p>
                           @if (projectHints().get(call.projectId ?? 'unassigned'); as hint) {

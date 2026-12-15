@@ -144,6 +144,8 @@ Deno.serve(async (req) => {
       lastEventAt: overallLastEventAt,
       codingSeconds: Math.max(0, Math.floor(payload.codingSeconds)),
       combinedSeconds: Math.max(0, Math.floor(combined.combinedSeconds)),
+      // Browser popup total is meetings only. Browsing time is added on the device.
+      meetingSeconds: Math.max(0, Math.floor(combined.meetingSeconds)),
       // Per-project totals so each IDE window can show its own project time (not the shared day total).
       projects: (payload.projects ?? []).map((row) => ({
         projectId: row.projectId ?? null,
