@@ -3,12 +3,22 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { LucideLayers, LucideTimer, LucideTriangleExclamationPoint, LucideVideo } from '@lucide/angular';
+import {
+  LucideGitBranch,
+  LucideGitCommit,
+  LucideGlobe,
+  LucideLayers,
+  LucideTimer,
+  LucideTriangleExclamationPoint,
+  LucideVideo,
+} from '@lucide/angular';
 import {
   ActivityAnalyticsService,
+  BROWSING_COLOR,
   MeetCallRow,
   meetingProviderColor as providerColor,
   meetingProviderLabel as providerLabel,
+  summarizeVisitDomains,
 } from '../../core/analytics/activity-analytics.service';
 import {
   formatPercent,
@@ -41,8 +51,15 @@ import {
   formatDuration,
 } from '../../core/reports/report.service';
 import {
+  type GitMilestoneRow,
+  groupGitByProject,
+  parseGitMilestoneType,
+  summarizeGitMilestones,
+} from '../../core/reports/git-activity';
+import {
   type IstWeekBounds,
   formatWhatsAppSummary,
+  projectShareDetail,
   recentIstWeeks,
 } from '../../core/reports/weekly-summary';
 import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
@@ -59,7 +76,7 @@ import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
 import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
 
-type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends';
+type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends' | 'git';
 
 @Component({
   selector: 'app-member-reports',
@@ -72,6 +89,9 @@ type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends';
     DailyTimelineCard,
     EmptyState,
     FieldDirective,
+    LucideGitBranch,
+    LucideGitCommit,
+    LucideGlobe,
     LucideLayers,
     LucideTimer,
     LucideTriangleExclamationPoint,
@@ -108,12 +128,29 @@ export class MemberReportsPage implements OnInit {
 
   protected readonly tabOptions: readonly SegmentOption[] = [
     { value: 'overview', label: 'Overview' },
+    { value: 'git', label: 'Git' },
     { value: 'weekly', label: 'Weekly summary' },
     { value: 'inbox', label: 'Needs review' },
     { value: 'manual', label: 'Manual entries' },
     { value: 'trends', label: 'Project trends' },
   ];
   protected readonly activeTab = signal<ReportsTab>('overview');
+
+  protected readonly gitMilestones = signal<GitMilestoneRow[]>([]);
+  protected readonly gitBusy = signal(false);
+  protected readonly gitTotals = computed(() => summarizeGitMilestones(this.gitMilestones()));
+  protected readonly gitByProject = computed(() => {
+    const names = new Map(this.projects().map((project) => [project.id, project.name]));
+    return groupGitByProject(this.gitMilestones(), names);
+  });
+  protected readonly gitFeed = computed(() => {
+    const names = new Map(this.projects().map((project) => [project.id, project.name]));
+    return this.gitMilestones().map((row) => ({
+      ...row,
+      projectName: row.projectId ? (names.get(row.projectId) ?? 'Project') : 'Unassigned',
+      label: row.kind === 'push' ? 'Push' : 'Commit',
+    }));
+  });
 
   // --- Feature 1: Friday Work Summary ---
   protected readonly todayYmd = ymdInReportZone(new Date());
@@ -127,6 +164,13 @@ export class MemberReportsPage implements OnInit {
   protected readonly weeklyNotes = signal<Record<string, string>>({});
   protected readonly savingNoteKey = signal<string | null>(null);
   protected readonly copiedWhatsApp = signal(false);
+
+  protected readonly weeklyCommitTotal = computed(() =>
+    (this.weeklyReport()?.projects ?? []).reduce((sum, row) => sum + (row.commitCount ?? 0), 0),
+  );
+  protected readonly weeklyPushTotal = computed(() =>
+    (this.weeklyReport()?.projects ?? []).reduce((sum, row) => sum + (row.pushCount ?? 0), 0),
+  );
 
   protected readonly whatsAppPreview = computed(() => {
     const data = this.weeklyReport();
@@ -145,6 +189,8 @@ export class MemberReportsPage implements OnInit {
         meetingSeconds: p.meetingSeconds,
         manualSeconds: p.manualSeconds ?? 0,
         combinedSeconds: p.combinedSeconds,
+        commitCount: p.commitCount ?? 0,
+        pushCount: p.pushCount ?? 0,
       })),
       notesByProjectKey: notesMap,
       totalCombinedSeconds: data?.combinedSeconds ?? 0,
@@ -192,6 +238,44 @@ export class MemberReportsPage implements OnInit {
   );
 
   // --- Existing Overview state ---
+  private readonly clientBrowsing = signal<{ domain: string; seconds: number }[] | null>(null);
+  protected readonly activitySource = signal<ReportFilters['source']>('all');
+  protected readonly showMeetings = computed(
+    () => this.activitySource() === 'all' || this.activitySource() === 'meet',
+  );
+  protected readonly showBrowsing = computed(
+    () => this.activitySource() === 'all' || this.activitySource() === 'browsing',
+  );
+  protected readonly browsingDomains = computed(() => {
+    if (!this.showBrowsing()) {
+      return [];
+    }
+    const fromReport = this.report()?.browsingDomains;
+    if (fromReport) {
+      return fromReport;
+    }
+    return this.clientBrowsing() ?? [];
+  });
+  protected readonly browsingRows = computed<ShareRow[]>(() => {
+    const domains = this.browsingDomains();
+    const total = domains.reduce((sum, row) => sum + row.seconds, 0);
+    return domains.map((row) => ({
+      label: row.domain,
+      share: share(row.seconds, total),
+      detail: formatDuration(row.seconds),
+      color: BROWSING_COLOR,
+    }));
+  });
+  protected readonly browsingSeconds = computed(() => {
+    if (!this.showBrowsing()) {
+      return 0;
+    }
+    if (this.report()?.browsingDomains) {
+      return this.report()?.browsingSeconds ?? 0;
+    }
+    return this.browsingDomains().reduce((sum, row) => sum + row.seconds, 0);
+  });
+
   protected readonly projectShares = computed<ShareRow[]>(() => {
     const data = this.report();
     if (!data) return [];
@@ -204,7 +288,7 @@ export class MemberReportsPage implements OnInit {
         label: row.projectName,
         hint: hints.get(id),
         share: fraction,
-        detail: `${formatDuration(row.combinedSeconds)} · ${formatPercent(fraction)}`,
+        detail: projectShareDetail(row, formatPercent(fraction)),
       };
     });
   });
@@ -280,6 +364,7 @@ export class MemberReportsPage implements OnInit {
   protected setTab(value: string): void {
     if (
       value === 'overview' ||
+      value === 'git' ||
       value === 'weekly' ||
       value === 'inbox' ||
       value === 'manual' ||
@@ -290,6 +375,9 @@ export class MemberReportsPage implements OnInit {
       if (value === 'manual') {
         void this.loadOverlapContext();
       }
+      if (value === 'git') {
+        void this.loadGitMilestones();
+      }
     }
   }
 
@@ -299,12 +387,19 @@ export class MemberReportsPage implements OnInit {
     this.filters.year = selection.year;
     this.filters.from = selection.from;
     this.filters.to = selection.to;
-    await this.load();
+    await Promise.all([this.load(), this.loadGitMilestones()]);
+  }
+
+  protected onSourceChange(source: ReportFilters['source']): void {
+    this.filters.source = source;
+    this.activitySource.set(source);
+    void this.load();
   }
 
   protected async load(): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
+    this.activitySource.set(this.filters.source);
     const result = await this.reports.fetchReport({
       ...this.filters,
       scope: 'self',
@@ -318,20 +413,84 @@ export class MemberReportsPage implements OnInit {
 
     const userId = this.auth.user()?.id;
     if (result.data && userId) {
-      const meets = await this.analytics.meetCalls({
-        ownerUserId: userId,
-        sinceIso: new Date(result.data.from).toISOString(),
-        untilIso: new Date(result.data.to).toISOString(),
-      });
+      const fromIso = new Date(result.data.from).toISOString();
+      const toIso = new Date(result.data.to).toISOString();
+      const wantsMeetings = this.filters.source === 'all' || this.filters.source === 'meet';
+      const wantsBrowsing = this.filters.source === 'all' || this.filters.source === 'browsing';
+      const [meets, visits] = await Promise.all([
+        wantsMeetings
+          ? this.analytics.meetCalls({ ownerUserId: userId, sinceIso: fromIso, untilIso: toIso })
+          : Promise.resolve({ data: [] as MeetCallRow[], error: null }),
+        wantsBrowsing && !result.data.browsingDomains
+          ? this.analytics.browsingVisits({ fromIso, toIso, ownerUserId: userId })
+          : Promise.resolve({ data: [], error: null }),
+      ]);
       this.meetCalls.set(meets.data);
-      if (meets.error && !this.error()) {
-        this.error.set(meets.error);
+      this.clientBrowsing.set(
+        wantsBrowsing && !result.data.browsingDomains
+          ? summarizeVisitDomains(visits.data, Date.parse(result.data.from), Date.parse(result.data.to))
+          : null,
+      );
+      if ((meets.error || visits.error) && !this.error()) {
+        this.error.set(meets.error ?? visits.error);
       }
     } else {
       this.meetCalls.set([]);
+      this.clientBrowsing.set(null);
     }
 
     this.busy.set(false);
+    if (this.activeTab() === 'git') {
+      void this.loadGitMilestones();
+    }
+  }
+
+  protected async loadGitMilestones(): Promise<void> {
+    const userId = this.auth.user()?.id;
+    if (!userId) {
+      this.gitMilestones.set([]);
+      return;
+    }
+    this.gitBusy.set(true);
+    const report = this.report();
+    let fromIso = report ? new Date(report.from).toISOString() : undefined;
+    let toIso = report ? new Date(report.to).toISOString() : undefined;
+    if (!fromIso || !toIso) {
+      const result = await this.reports.fetchReport({ ...this.filters, scope: 'self' });
+      if (result.error || !result.data) {
+        this.gitBusy.set(false);
+        if (result.error) this.error.set(result.error);
+        return;
+      }
+      fromIso = new Date(result.data.from).toISOString();
+      toIso = new Date(result.data.to).toISOString();
+      this.report.set(result.data);
+    }
+    const res = await this.analytics.gitMilestones({
+      fromIso,
+      toIso,
+      ownerUserId: userId,
+      projectId: this.filters.projectId,
+    });
+    if (res.error) {
+      this.error.set(res.error);
+      this.gitMilestones.set([]);
+    } else {
+      const mapped: GitMilestoneRow[] = [];
+      for (const event of res.data) {
+        const kind = parseGitMilestoneType(event.type);
+        if (!kind) continue;
+        mapped.push({
+          key: event.key,
+          ownerUserId: event.ownerUserId,
+          kind,
+          occurredAt: event.occurredAt,
+          projectId: event.projectId,
+        });
+      }
+      this.gitMilestones.set(mapped);
+    }
+    this.gitBusy.set(false);
   }
 
   protected async export(format: 'xlsx' | 'pdf'): Promise<void> {

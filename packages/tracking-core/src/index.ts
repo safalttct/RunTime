@@ -13,7 +13,11 @@ export type ActivityEventType =
   | 'context_stop'
   | 'meet_join'
   | 'meet_checkpoint'
-  | 'meet_leave';
+  | 'meet_leave'
+  /** Successful local commit. Zero coding minutes. */
+  | 'git_commit'
+  /** Successful push that advanced the remote. Zero coding minutes. */
+  | 'git_push';
 
 /** Null on older meet events means Google Meet. */
 export type MeetingProvider = 'google_meet' | 'zoom' | 'microsoft_teams';
@@ -137,3 +141,4 @@ export function secondsToExcelDayFraction(totalSeconds: number): number {
   return totalSeconds / (24 * 60 * 60);
 }
 export * from './queue-core.js';
+export * from './git-milestones.js';

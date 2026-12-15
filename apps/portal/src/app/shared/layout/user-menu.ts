@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { LucideChevronDown, LucideLogOut } from '@lucide/angular';
+import { Router, RouterLink } from '@angular/router';
+import { LucideChevronDown, LucideLogOut, LucideUser } from '@lucide/angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { readAppConfig } from '../../core/config/app-config';
 import { Avatar } from '../ui/avatar';
@@ -11,7 +11,7 @@ let nextId = 0;
 @Component({
   selector: 'app-user-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, ButtonDirective, LucideChevronDown, LucideLogOut],
+  imports: [Avatar, ButtonDirective, LucideChevronDown, LucideLogOut, LucideUser, RouterLink],
   host: {
     class: 'relative inline-flex',
     '(document:keydown.escape)': 'close()',
@@ -45,6 +45,10 @@ let nextId = 0;
           <p class="mt-1 text-[11px] text-muted">v{{ appVersion }}</p>
         </div>
         <div class="my-1 h-px bg-glass-line" role="separator"></div>
+        <a appButton variant="ghost" block class="justify-start" [routerLink]="profilePath()" (click)="close()">
+          <svg lucideUser [size]="16"></svg>
+          Profile
+        </a>
         <button
           type="button"
           appButton
@@ -84,6 +88,10 @@ export class UserMenu {
 
   protected readonly roleLabel = computed(() =>
     this.auth.membership()?.role === 'admin' ? 'Team admin' : 'Team member',
+  );
+
+  protected readonly profilePath = computed(() =>
+    this.auth.membership()?.role === 'admin' ? '/admin/profile' : '/app/profile',
   );
 
   protected toggle(): void {

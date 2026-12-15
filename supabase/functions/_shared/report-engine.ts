@@ -210,6 +210,10 @@ export type ReportPayload = {
     meetingSeconds: number;
     manualSeconds: number;
     combinedSeconds: number;
+    /** Successful local commits in range. Do not add minutes. */
+    commitCount?: number;
+    /** Successful pushes that advanced a remote. Do not add minutes. */
+    pushCount?: number;
   }[];
   timeline: {
     date: string;
@@ -240,7 +244,62 @@ export type ReportPayload = {
   timeZone: string;
   from: string;
   to: string;
+  /** Active browsing inside the report window. Kept out of combinedSeconds. */
+  browsingSeconds?: number;
+  browsingDomains?: { domain: string; seconds: number }[];
 };
+
+export type BrowsingVisitRow = {
+  owner_user_id: string;
+  started_at: string;
+  ended_at: string;
+  domain: string;
+  sanitized_url?: string | null;
+};
+
+/** Keep an explicit port. Older rows stored the hostname only; recover it from the address. */
+export function browsingOriginLabel(domain: string, sanitizedUrl?: string | null): string {
+  const stored = domain.trim();
+  if (sanitizedUrl) {
+    try {
+      const url = new URL(sanitizedUrl);
+      const hostname = url.hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '').replace(/^\[|\]$/g, '');
+      if (hostname) {
+        if (!url.port) return hostname;
+        return hostname.includes(':') ? `[${hostname}]:${url.port}` : `${hostname}:${url.port}`;
+      }
+    } catch {
+      // Keep the stored domain when the address cannot be parsed.
+    }
+  }
+  return stored || 'Unknown';
+}
+
+/** Clip visits to the report window and total them by domain. */
+export function summarizeBrowsing(
+  visits: readonly BrowsingVisitRow[],
+  from: Date,
+  to: Date,
+): { browsingSeconds: number; browsingDomains: { domain: string; seconds: number }[] } {
+  const fromMs = from.getTime();
+  const toMs = to.getTime();
+  const byDomain = new Map<string, number>();
+  for (const visit of visits) {
+    const start = Math.max(Date.parse(visit.started_at), fromMs);
+    const end = Math.min(Date.parse(visit.ended_at), toMs);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const domain = browsingOriginLabel(visit.domain, visit.sanitized_url);
+    const seconds = Math.round((end - start) / 1000);
+    byDomain.set(domain, (byDomain.get(domain) ?? 0) + seconds);
+  }
+  const browsingDomains = [...byDomain.entries()]
+    .map(([domain, seconds]) => ({ domain, seconds }))
+    .sort((a, b) => b.seconds - a.seconds || a.domain.localeCompare(b.domain));
+  return {
+    browsingSeconds: browsingDomains.reduce((sum, row) => sum + row.seconds, 0),
+    browsingDomains,
+  };
+}
 
 function applyAdjustments(
   projectId: string | null,
@@ -274,6 +333,39 @@ function pushInterval(out: TimedInterval[], row: Omit<TimedInterval, 'endMs'> & 
   });
 }
 
+function isGitMilestone(type: string): boolean {
+  return type === 'git_commit' || type === 'git_push';}
+
+/** Count git milestones per project. Never contributes coding seconds. */
+export function countGitMilestones(
+  events: EventRow[],
+  adjustments: AdjRow[],
+  from: Date,
+  to: Date,
+  projectFilter?: string,
+): Map<string, { commits: number; pushes: number }> {
+  const fromMs = from.getTime();
+  const toMs = to.getTime();
+  const counts = new Map<string, { commits: number; pushes: number }>();
+  const seen = new Set<string>();
+  for (const ev of events) {
+    if (ev.source !== 'editor' || !isGitMilestone(ev.type)) continue;
+    const at = Date.parse(ev.occurred_at);
+    if (!Number.isFinite(at) || at < fromMs || at > toMs) continue;
+    const dedupe = `${ev.owner_user_id}:${ev.id}`;
+    if (seen.has(dedupe)) continue;
+    seen.add(dedupe);
+    const projectId = applyAdjustments(ev.project_id, new Date(at), ev.owner_user_id, adjustments);
+    if (projectFilter && projectId !== projectFilter) continue;
+    const key = projectId ?? 'unassigned';
+    const row = counts.get(key) ?? { commits: 0, pushes: 0 };
+    if (ev.type === 'git_commit') row.commits += 1;
+    if (ev.type === 'git_push') row.pushes += 1;
+    counts.set(key, row);
+  }
+  return counts;
+}
+
 function buildEditorIntervals(
   events: EventRow[],
   adjustments: AdjRow[],
@@ -284,6 +376,8 @@ function buildEditorIntervals(
 
   for (const ev of events) {
     if (ev.source !== 'editor') continue;
+    // Git milestones are markers only — never start or extend coding intervals.
+    if (isGitMilestone(ev.type)) continue;
     const sid = `${ev.owner_user_id}:${ev.session_id ?? ev.id}`;
     const list = bySession.get(sid) ?? [];
     list.push(ev);
@@ -635,9 +729,10 @@ export function buildReport(
   } else if (sourceFilter === 'meet') {
     codingRaw = [];
     manualRaw = [];
-  } else if (sourceFilter === 'manual') {
+  } else if (sourceFilter === 'manual' || sourceFilter === 'browsing') {
     codingRaw = [];
     meetingRaw = [];
+    manualRaw = sourceFilter === 'browsing' ? [] : manualRaw;
   }
 
   codingRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(codingRaw), 'coding');
@@ -730,10 +825,15 @@ export function buildReport(
     combinedByProj.set(key, (combinedByProj.get(key) ?? 0) + durationMs(iv) / 1000);
   }
 
+  const gitByProject = countGitMilestones(events, adjustments, from, to, projectFilter);
+
   const projectIds = new Set<string | null>();
   for (const key of new Set([...codingByProj.keys(), ...meetingByProj.keys(), ...manualByProj.keys()])) {
     const pid = key.split(':').slice(1).join(':');
     projectIds.add(pid === 'unassigned' ? null : pid);
+  }
+  for (const key of gitByProject.keys()) {
+    projectIds.add(key === 'unassigned' ? null : key);
   }
 
   const projects = [...projectIds].map((projectUuid) => {
@@ -761,6 +861,7 @@ export function buildReport(
       const id = pid === 'unassigned' ? null : pid;
       if (id === projectUuid) combined += sec;
     }
+    const git = gitByProject.get(projectUuid ?? 'unassigned') ?? { commits: 0, pushes: 0 };
     return {
       projectId: projectUuid,
       projectName: projectUuid ? projectName.get(projectUuid) ?? 'Project' : 'Unassigned',
@@ -768,6 +869,8 @@ export function buildReport(
       meetingSeconds: meeting,
       manualSeconds: manual,
       combinedSeconds: combined,
+      commitCount: git.commits,
+      pushCount: git.pushes,
     };
   }).sort((a, b) => b.combinedSeconds - a.combinedSeconds);
 

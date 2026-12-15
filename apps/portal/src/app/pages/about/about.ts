@@ -86,7 +86,7 @@ export class AboutPage {
     {
       id: 'editors',
       label: 'Editors',
-      description: 'Editor plugins track coding time in the IDE you already use.',
+      description: 'Editor plugins track coding time and mark Git commits and pushes in the IDE you already use.',
       items: [
         { name: 'VS Code', platform: 'Editor', logo: '/images/vscode-logo.png' },
         { name: 'Cursor', platform: 'Editor', logo: '/images/cursor-logo.png' },

@@ -22,7 +22,9 @@ import {
 export interface ProductFeature {
   readonly id: string;
   readonly label: string;
-  readonly icon: LucideIcon;
+  readonly icon?: LucideIcon;
+  /** Brand mark drawn in currentColor when Lucide has no matching icon. */
+  readonly mark?: 'github';
 }
 
 /**
@@ -37,6 +39,7 @@ export const PRODUCT_FEATURES: readonly ProductFeature[] = [
   { id: 'browsing', label: 'Browsing activity', icon: LucideGlobe },
   { id: 'timeline', label: '24-hour timeline', icon: LucideClock },
   { id: 'heartbeats', label: 'IDE heartbeats', icon: LucideActivity },
+  { id: 'git-milestones', label: 'Git commit and push milestones', mark: 'github' },
   { id: 'agent', label: 'Cursor agent time', icon: LucideBot },
   { id: 'more-editors', label: 'Visual Studio and Android Studio', icon: LucideAppWindow },
   { id: 'whatsapp', label: 'Weekly WhatsApp summary', icon: LucideMessageCircle },

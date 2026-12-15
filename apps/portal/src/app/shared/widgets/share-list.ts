@@ -19,7 +19,7 @@ export interface ShareRow {
 /** Ranked rows with a native progress bar. Progress elements keep the value accessible without inline styles. */
 @Component({
   selector: 'app-share-list',
-  host: { class: 'block' },
+  host: { class: 'flex min-h-0 flex-1 flex-col' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, ButtonDirective, EmptyState],
   template: `

@@ -175,6 +175,8 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     { key: 'name', width: 32 },
     { key: 'codingSec', width: 16 },
     { key: 'codingFrac', width: 18 },
+    { key: 'commits', width: 12 },
+    { key: 'pushes', width: 12 },
     { key: 'meetingSec', width: 16 },
     { key: 'meetingFrac', width: 18 },
     { key: 'manualSec', width: 16 },
@@ -182,11 +184,13 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
     { key: 'combinedSec', width: 18 },
     { key: 'combinedFrac', width: 18 },
   ];
-  addSheetBanner(projects, 9, 'RunTime — Projects Breakdown', subtitle);
+  addSheetBanner(projects, 11, 'RunTime — Projects Breakdown', subtitle);
   styleTableHeader(projects, 4, [
     'Project',
     'Coding (s)',
     'Coding (h:mm:ss)',
+    'Commits',
+    'Pushes',
     'Meetings (s)',
     'Meetings (h:mm:ss)',
     'Manual (s)',
@@ -199,10 +203,16 @@ export async function buildReportXlsx(payload: ReportPayload): Promise<Uint8Arra
   payload.projects.forEach((p, idx) => {
     projects.getCell(row, 1).value = p.projectName;
     applyDurationColumns(projects, 2, 3, row, p.codingSeconds);
-    applyDurationColumns(projects, 4, 5, row, p.meetingSeconds);
-    applyDurationColumns(projects, 6, 7, row, p.manualSeconds);
-    applyDurationColumns(projects, 8, 9, row, p.combinedSeconds);
-    styleDataRow(projects, row, 9, idx % 2 === 1, 9);
+    const commitCell = projects.getCell(row, 4);
+    commitCell.value = p.commitCount ?? 0;
+    commitCell.alignment = { horizontal: 'right', vertical: 'middle' };
+    const pushCell = projects.getCell(row, 5);
+    pushCell.value = p.pushCount ?? 0;
+    pushCell.alignment = { horizontal: 'right', vertical: 'middle' };
+    applyDurationColumns(projects, 6, 7, row, p.meetingSeconds);
+    applyDurationColumns(projects, 8, 9, row, p.manualSeconds);
+    applyDurationColumns(projects, 10, 11, row, p.combinedSeconds);
+    styleDataRow(projects, row, 11, idx % 2 === 1, 11);
     row++;
   });
 
@@ -326,6 +336,8 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
       rowHtml([
         esc(p.projectName),
         formatDurationLabel(p.codingSeconds),
+        String(p.commitCount ?? 0),
+        String(p.pushCount ?? 0),
         formatDurationLabel(p.meetingSeconds),
         formatDurationLabel(p.manualSeconds),
         formatDurationLabel(p.combinedSeconds),
@@ -449,7 +461,7 @@ export function buildReportPrintHtml(payload: ReportPayload): string {
   <h2>Projects</h2>
   <table>
     <thead>
-      <tr><th>Project</th><th>Coding</th><th>Meetings</th><th>Manual</th><th>Combined</th><th>Coding s</th><th>Meeting s</th><th>Manual s</th><th>Combined s</th></tr>
+      <tr><th>Project</th><th>Coding</th><th>Commits</th><th>Pushes</th><th>Meetings</th><th>Manual</th><th>Combined</th><th>Coding s</th><th>Meeting s</th><th>Manual s</th><th>Combined s</th></tr>
     </thead>
     <tbody>${projects}</tbody>
   </table>
@@ -547,7 +559,15 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
   const drawTable = (
     heading: string,
     col1Label: string,
-    rows: Array<{ name: string; coding: number; meeting: number; manual: number; combined: number }>,
+    rows: Array<{
+      name: string;
+      coding: number;
+      commits: number;
+      pushes: number;
+      meeting: number;
+      manual: number;
+      combined: number;
+    }>,
   ) => {
     if (y < 110) return;
     text(margin, y, heading, 11, C.ink, true);
@@ -558,10 +578,12 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
     const rowH = 19;
     rect(margin, y, contentW, rowH, C.ink);
     text(margin + 10, y + 6, col1Label, 8.5, C.cream, true);
-    text(margin + 210, y + 6, 'Coding', 8.5, C.cream, true);
-    text(margin + 290, y + 6, 'Meetings', 8.5, C.cream, true);
-    text(margin + 370, y + 6, 'Manual', 8.5, C.cream, true);
-    text(margin + 450, y + 6, 'Combined', 8.5, C.cream, true);
+    text(margin + 170, y + 6, 'Coding', 8.5, C.cream, true);
+    text(margin + 230, y + 6, 'Commits', 8.5, C.cream, true);
+    text(margin + 280, y + 6, 'Pushes', 8.5, C.cream, true);
+    text(margin + 330, y + 6, 'Meetings', 8.5, C.cream, true);
+    text(margin + 400, y + 6, 'Manual', 8.5, C.cream, true);
+    text(margin + 460, y + 6, 'Combined', 8.5, C.cream, true);
     y -= rowH;
 
     if (rows.length === 0) {
@@ -579,11 +601,13 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
       }
       const r = rows[i];
       rect(margin, y, contentW, rowH, i % 2 === 1 ? C.creamSoft : C.white, C.border);
-      text(margin + 10, y + 6, truncate(r.name, 32), 8.5, C.ink);
-      text(margin + 210, y + 6, formatDurationLabel(r.coding), 8.5, C.muted);
-      text(margin + 290, y + 6, formatDurationLabel(r.meeting), 8.5, C.muted);
-      text(margin + 370, y + 6, formatDurationLabel(r.manual), 8.5, C.muted);
-      text(margin + 450, y + 6, formatDurationLabel(r.combined), 8.5, C.accentText, true);
+      text(margin + 10, y + 6, truncate(r.name, 26), 8.5, C.ink);
+      text(margin + 170, y + 6, formatDurationLabel(r.coding), 8.5, C.muted);
+      text(margin + 230, y + 6, String(r.commits), 8.5, C.muted);
+      text(margin + 280, y + 6, String(r.pushes), 8.5, C.muted);
+      text(margin + 330, y + 6, formatDurationLabel(r.meeting), 8.5, C.muted);
+      text(margin + 400, y + 6, formatDurationLabel(r.manual), 8.5, C.muted);
+      text(margin + 460, y + 6, formatDurationLabel(r.combined), 8.5, C.accentText, true);
       y -= rowH;
     }
     y -= 18;
@@ -595,6 +619,8 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
     payload.projects.map((p) => ({
       name: p.projectName,
       coding: p.codingSeconds,
+      commits: p.commitCount ?? 0,
+      pushes: p.pushCount ?? 0,
       meeting: p.meetingSeconds,
       manual: p.manualSeconds,
       combined: p.combinedSeconds,
@@ -624,6 +650,8 @@ export function buildReportPdf(payload: ReportPayload): Uint8Array {
       payload.contributors.map((c) => ({
         name: c.displayName,
         coding: c.codingSeconds,
+        commits: 0,
+        pushes: 0,
         meeting: c.meetingSeconds,
         manual: c.manualSeconds,
         combined: c.combinedSeconds,

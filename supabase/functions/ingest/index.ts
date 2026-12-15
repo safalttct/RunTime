@@ -182,8 +182,9 @@ function parseBrowsingVisit(
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   if (url.username || url.password || url.search || url.hash) return null;
-  const domain = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '').replace(/^\[|\]$/g, '');
-  const localHost = domain === 'localhost' || domain.endsWith('.localhost') || domain === '127.0.0.1' || domain === '::1';
+  const hostname = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.+$/, '').replace(/^\[|\]$/g, '');
+  const domain = url.port ? (hostname.includes(':') ? `[${hostname}]:${url.port}` : `${hostname}:${url.port}`) : hostname;
+  const localHost = hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '127.0.0.1' || hostname === '::1';
   if (!domain || domain.length > 253 || (!localHost && !domain.includes('.'))) return null;
   const title = typeof visit.pageTitle === 'string' ? visit.pageTitle.slice(0, 300) : '';
   const path = `${url.origin}${url.pathname}`.slice(0, 2048);

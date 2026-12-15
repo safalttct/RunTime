@@ -110,4 +110,8 @@ export class KeyedCache<V> {
   clear(): void {
     this.values.clear();
   }
+
+  forget(key: string): void {
+    this.values.delete(key);
+  }
 }

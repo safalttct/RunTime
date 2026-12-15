@@ -14,42 +14,32 @@
   <section aria-label="Extension downloads" class="grid gap-4 sm:gap-6 lg:grid-cols-2">
     <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
       <div class="flex flex-col gap-3">
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex min-w-0 flex-1 flex-col gap-3">
-            <div class="flex flex-col gap-2">
-              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Browsers</p>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
-                </span>
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/edge-logo.png" alt="Microsoft Edge" class="size-full object-contain" />
-                </span>
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/brave-logo.png" alt="Brave" class="size-full object-contain" />
-                </span>
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/opera-logo.png" alt="Opera" class="size-full object-contain" />
-                </span>
-              </div>
-            </div>
-            <div class="flex flex-col gap-2">
-              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Meetings</p>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/meet-logo.png" alt="Google Meet" class="size-full object-contain" />
-                </span>
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/zoom-logo.png" alt="Zoom" class="size-full object-contain" />
-                </span>
-                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-                  <img src="/images/teams-logo.png" alt="Microsoft Teams" class="size-full object-contain" />
-                </span>
-              </div>
-            </div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/edge-logo.png" alt="Microsoft Edge" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/brave-logo.png" alt="Brave" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/opera-logo.png" alt="Opera" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/meet-logo.png" alt="Google Meet" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/zoom-logo.png" alt="Zoom" class="size-full object-contain" />
+            </span>
+            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+              <img src="/images/teams-logo.png" alt="Microsoft Teams" class="size-full object-contain" />
+            </span>
           </div>
           <span class="inline-flex shrink-0 items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
-            v{{ chromeVersion }} · Manifest V3
+            v{{ chromeVersion }} · <br> Manifest V3
           </span>
         </div>
         <div>
@@ -93,26 +83,8 @@
         <div>
           <h2 class="font-heading text-lg font-medium text-foreground">IDE Extension (VS Code, Cursor &amp; Antigravity)</h2>
           <p class="mt-1 text-sm leading-relaxed text-muted">
-            Tracks active coding sessions across VS Code, Cursor, and Antigravity workspaces with automatic project and Git repository mapping.
+            Tracks active coding sessions across VS Code, Cursor, and Antigravity workspaces with automatic project and Git repository mapping. Commits and pushes are marked on the timeline without adding minutes.
           </p>
-          <ul class="mt-4 grid gap-2 sm:grid-cols-2">
-            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
-              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Heartbeats</p>
-              <p class="mt-1 text-sm text-foreground">Every 2 minutes while you edit, save, or switch files.</p>
-            </li>
-            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
-              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Idle timeout</p>
-              <p class="mt-1 text-sm text-foreground">Pauses on its own after 15 minutes away from the editor.</p>
-            </li>
-            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
-              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Project map</p>
-              <p class="mt-1 text-sm text-foreground">Uses the Git repo and records the language you are writing.</p>
-            </li>
-            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
-              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Agent time</p>
-              <p class="mt-1 text-sm text-foreground">Cursor agent sessions count, then the queue syncs when you are back online.</p>
-            </li>
-          </ul>
         </div>
       </div>
 
@@ -141,7 +113,7 @@
         <div>
           <h2 class="font-heading text-lg font-medium text-foreground">Visual Studio (Windows .NET)</h2>
           <p class="mt-1 text-sm leading-relaxed text-muted">
-            Native C# VSSDK extension for Visual Studio 2022 and 2026. Maps multi-project .sln solutions and supports owner-scoped offline sync.
+            Native C# VSSDK extension for Visual Studio 2022 and 2026. Maps multi-project .sln solutions, records Git commit and push milestones, and supports owner-scoped offline sync.
           </p>
         </div>
       </div>
@@ -171,7 +143,7 @@
         <div>
           <h2 class="font-heading text-lg font-medium text-foreground">Android Studio (Flutter)</h2>
           <p class="mt-1 text-sm leading-relaxed text-muted">
-            Native IntelliJ Platform plugin for Android Studio Ladybug (2024.2) and newer. Maps Dart and native Android edits under one Flutter project.
+            Native IntelliJ Platform plugin for Android Studio Ladybug (2024.2) and newer. Maps Dart and native Android edits under one Flutter project and marks Git commits and pushes on the timeline.
           </p>
         </div>
       </div>

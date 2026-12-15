@@ -219,6 +219,131 @@ export class AuthService {
    * Re-authorize GitHub with repo scopes (needed after scope upgrades, or for
    * email/password users who want to import repositories).
    */
+  /** Name stored on the profile row, then auth metadata, then the GitHub account name. */
+  profileDisplayName(): string {
+    const metadata = this.user()?.user_metadata as Record<string, unknown> | undefined;
+    const fromMeta = [metadata?.['display_name'], metadata?.['full_name'], metadata?.['name']].find(
+      (value) => typeof value === 'string' && value.trim(),
+    );
+    if (typeof fromMeta === 'string') {
+      return fromMeta.trim();
+    }
+    const email = this.user()?.email ?? '';
+    return email.split('@')[0] || '';
+  }
+
+  githubAccount(): { username: string } | null {
+    const identity = (this.user()?.identities ?? []).find((item) => item.provider === 'github');
+    if (!identity) {
+      return null;
+    }
+    const data = identity.identity_data ?? {};
+    const username = [data['user_name'], data['preferred_username'], data['name']].find(
+      (value) => typeof value === 'string' && value.trim(),
+    );
+    return { username: typeof username === 'string' ? username.trim() : 'GitHub account' };
+  }
+
+  /**
+   * True when this person chose a password. A linked GitHub account has no password
+   * until one is saved on the profile page, even if Supabase also stored an email identity.
+   */
+  needsCurrentPassword(): boolean {
+    const user = this.user();
+    if (!user) {
+      return false;
+    }
+    const metadata = user.user_metadata as Record<string, unknown> | undefined;
+    if (metadata?.['password_set'] === true) {
+      return true;
+    }
+    if (this.githubAccount()) {
+      return false;
+    }
+    return user.app_metadata?.['provider'] === 'email';
+  }
+
+  async updateDisplayName(displayName: string): Promise<{ error: string | null }> {
+    const name = displayName.trim();
+    if (!name || name.length > 80) {
+      return { error: 'Enter a name up to 80 characters.' };
+    }
+    const client = this.client;
+    const user = this.user();
+    if (!client || !user) {
+      return { error: 'Not signed in.' };
+    }
+
+    const { error: profileError } = await client.from('profiles').update({ display_name: name }).eq('user_id', user.id);
+    if (profileError) {
+      return { error: profileError.message };
+    }
+
+    const { data, error } = await client.auth.updateUser({ data: { display_name: name } });
+    if (error) {
+      return { error: error.message };
+    }
+    if (data.user) {
+      this.user.set(data.user);
+    }
+    return { error: null };
+  }
+
+  async updatePassword(nextPassword: string, currentPassword: string | null): Promise<{ error: string | null }> {
+    if (nextPassword.length < 6) {
+      return { error: 'Password must be at least 6 characters.' };
+    }
+    const client = this.client;
+    const user = this.user();
+    if (!client || !user?.email) {
+      return { error: 'Not signed in.' };
+    }
+
+    if (this.needsCurrentPassword()) {
+      if (!currentPassword) {
+        return { error: 'Enter your current password.' };
+      }
+      const { error: checkError } = await client.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (checkError) {
+        return { error: 'Current password is incorrect.' };
+      }
+    }
+
+    const { data, error } = await client.auth.updateUser({
+      password: nextPassword,
+      data: { password_set: true },
+    });
+    if (error) {
+      return { error: error.message };
+    }
+    if (data.user) {
+      this.user.set(data.user);
+    }
+    return { error: null };
+  }
+
+  /** Links GitHub to the current account. Email sign-in stays in place. */
+  async linkGitHub(redirectPath: string): Promise<{ error: AuthError | null }> {
+    if (!this.client) {
+      return { error: { name: 'AuthError', message: 'Supabase is not configured.' } as AuthError };
+    }
+    if (!this.oauth().github) {
+      return { error: { name: 'AuthError', message: 'GitHub sign-in is not enabled.' } as AuthError };
+    }
+    const redirectTo = `${window.location.origin}${redirectPath.startsWith('/') ? redirectPath : `/${redirectPath}`}`;
+    const { error } = await this.client.auth.linkIdentity({
+      provider: 'github',
+      options: {
+        redirectTo,
+        scopes: GITHUB_OAUTH_SCOPES,
+      },
+    });
+    return { error };
+  }
+
   async connectGitHubRepos(redirectPath = '/'): Promise<{ error: AuthError | null }> {
     if (!this.client) {
       return {

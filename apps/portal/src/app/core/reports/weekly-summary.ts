@@ -22,6 +22,8 @@ export interface WeeklyProjectSummaryRow {
   meetingSeconds: number;
   manualSeconds: number;
   combinedSeconds: number;
+  commitCount?: number;
+  pushCount?: number;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -86,6 +88,30 @@ export function formatHoursMinutes(seconds: number): string {
   return minutes === 0 ? `${hours}h` : `${hours}h ${String(minutes).padStart(2, '0')}m`;
 }
 
+/** One-line project share detail, e.g. "4h 20m coding · 3 commits · 1 push · 42%". */
+export function projectShareDetail(
+  row: {
+    codingSeconds: number;
+    combinedSeconds: number;
+    commitCount?: number;
+    pushCount?: number;
+  },
+  fractionLabel: string,
+): string {
+  const parts: string[] = [];
+  if (row.codingSeconds > 0) {
+    parts.push(`${formatHoursMinutes(row.codingSeconds)} coding`);
+  } else {
+    parts.push(formatHoursMinutes(row.combinedSeconds));
+  }
+  const commits = row.commitCount ?? 0;
+  const pushes = row.pushCount ?? 0;
+  if (commits > 0) parts.push(`${commits} commit${commits === 1 ? '' : 's'}`);
+  if (pushes > 0) parts.push(`${pushes} push${pushes === 1 ? '' : 'es'}`);
+  parts.push(fractionLabel);
+  return parts.join(' · ');
+}
+
 /**
  * Formats the Friday Work Summary for WhatsApp using the exact same filtered report payload
  * as Excel and PDF exports so equivalent totals agree.
@@ -104,17 +130,23 @@ export function formatWhatsAppSummary(input: {
   lines.push(header);
   lines.push('');
 
-  const activeRows = input.rows.filter((r) => r.combinedSeconds > 0);
+  const activeRows = input.rows.filter(
+    (r) => r.combinedSeconds > 0 || (r.commitCount ?? 0) > 0 || (r.pushCount ?? 0) > 0,
+  );
   if (activeRows.length === 0) {
     lines.push('No tracked work recorded for this week.');
   } else {
     for (const row of activeRows) {
       const parts: string[] = [];
-      if (row.codingSeconds > 0) parts.push(`Coding ${formatHoursMinutes(row.codingSeconds)}`);
-      if (row.meetingSeconds > 0) parts.push(`Meetings ${formatHoursMinutes(row.meetingSeconds)}`);
-      if (row.manualSeconds > 0) parts.push(`Manual ${formatHoursMinutes(row.manualSeconds)}`);
-      const breakdown = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-      lines.push(`• ${row.projectName}: ${formatHoursMinutes(row.combinedSeconds)}${breakdown}`);
+      if (row.codingSeconds > 0) parts.push(`${formatHoursMinutes(row.codingSeconds)} coding`);
+      if (row.meetingSeconds > 0) parts.push(`${formatHoursMinutes(row.meetingSeconds)} meetings`);
+      if (row.manualSeconds > 0) parts.push(`${formatHoursMinutes(row.manualSeconds)} manual`);
+      const commits = row.commitCount ?? 0;
+      const pushes = row.pushCount ?? 0;
+      if (commits > 0) parts.push(`${commits} commit${commits === 1 ? '' : 's'}`);
+      if (pushes > 0) parts.push(`${pushes} push${pushes === 1 ? '' : 'es'}`);
+      const summary = parts.length > 0 ? parts.join(' · ') : formatHoursMinutes(row.combinedSeconds);
+      lines.push(`• ${row.projectName} · ${summary}`);
       const note = input.notesByProjectKey.get(row.projectId ?? 'unassigned')?.trim();
       if (note) {
         lines.push(`  Note: ${note}`);

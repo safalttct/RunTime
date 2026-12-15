@@ -3,7 +3,9 @@ import {
   buildReport,
   CODING_GAP_SECONDS,
   rangeBounds,
+  summarizeBrowsing,
   type AdjRow,
+  type BrowsingVisitRow,
   type EventRow,
   type ManualRow,
   type ReportPayload,
@@ -132,6 +134,21 @@ export async function loadReportPayload(
     (profiles ?? []).map((p) => [p.user_id as string, (p.display_name as string) || 'Member']),
   );
 
+  let visitsQuery = admin
+    .from('browsing_visits')
+    .select('owner_user_id, started_at, ended_at, domain, sanitized_url')
+    .eq('team_id', membership.team_id)
+    .lt('started_at', fetchTo.toISOString())
+    .gt('ended_at', fetchFrom.toISOString());
+  if (ownerFilter) {
+    visitsQuery = visitsQuery.eq('owner_user_id', ownerFilter);
+  }
+  const { data: browsingVisits } = await visitsQuery;
+  const browsing =
+    source === 'all' || source === 'browsing'
+      ? summarizeBrowsing((browsingVisits ?? []) as BrowsingVisitRow[], from, to)
+      : { browsingSeconds: 0, browsingDomains: [] as { domain: string; seconds: number }[] };
+
   const payload = buildReport(
     (events ?? []) as EventRow[],
     (adjustments ?? []) as AdjRow[],
@@ -146,5 +163,5 @@ export async function loadReportPayload(
     settings.reportTimeZone,
   );
 
-  return { payload };
+  return { payload: { ...payload, ...browsing } satisfies ReportPayload };
 }

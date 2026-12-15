@@ -20,7 +20,7 @@ import { GlassCard, GlassTier } from './glass-card';
           <ng-content select="[actions]" />
         </div>
       </header>
-      <div class="mt-5 min-w-0 flex-1">
+      <div class="mt-5 flex min-h-0 min-w-0 flex-1 flex-col">
         <ng-content />
       </div>
     </app-glass-card>

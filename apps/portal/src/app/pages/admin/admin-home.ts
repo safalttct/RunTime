@@ -15,10 +15,15 @@ import { formatDuration } from '@runtime/tracking-core';
 import {
   ActivityAnalyticsService,
   ActivityEvent,
+  BROWSING_COLOR,
+  BrowsingVisit,
   LanguageShare,
+  MeetCallRow,
   activityLabel,
+  clippedVisitSeconds,
   meetingProviderColor,
   meetingProviderLabel,
+  secondsByMeetingProvider,
 } from '../../core/analytics/activity-analytics.service';
 import {
   formatPercent,
@@ -32,6 +37,8 @@ import {
   shiftYmd,
   totalsByDate,
   ymdInReportZone,
+  zonedDayEndMs,
+  zonedDayStartMs,
 } from '../../core/analytics/dashboard-math';
 import { AuthService } from '../../core/auth/auth.service';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
@@ -67,7 +74,7 @@ import { SectionCard } from '../../shared/ui/section-card';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
 
 type RangeKey = 'today' | 'week';
-type ChartMetric = 'coding' | 'meeting' | 'combined';
+type ChartMetric = 'coding' | 'meeting' | 'combined' | 'browsing';
 
 interface MemberRow {
   userId: string;
@@ -135,6 +142,7 @@ export class AdminHomePage implements OnInit, OnDestroy {
   protected readonly metricOptions: readonly SegmentOption[] = [
     { value: 'coding', label: 'Coding' },
     { value: 'meeting', label: 'Meetings' },
+    { value: 'browsing', label: 'Browsing' },
     { value: 'combined', label: 'Combined' },
   ];
 
@@ -142,6 +150,8 @@ export class AdminHomePage implements OnInit, OnDestroy {
 
   protected readonly overviewStats = computed(() => [
     { label: 'Team coding', value: this.codingValue(), hint: 'Editor activity' },
+    { label: 'Team meetings', value: this.meetingValue(), hint: 'Google Meet, Zoom, and Teams' },
+    { label: 'Team browsing', value: this.browsingValue(), hint: 'Pages members visited' },
     { label: 'Active members', value: this.activeMembersValue(), hint: 'with tracked time' },
     { label: 'Active projects', value: this.activeProjectCount().toString(), hint: 'in this period' },
     { label: 'Average / member', value: this.averageValue(), hint: 'combined' },
@@ -214,6 +224,11 @@ export class AdminHomePage implements OnInit, OnDestroy {
   /** Names for activity-feed owners, which may not be on a loaded members page. */
   protected readonly memberNames = signal<Map<string, string>>(new Map());
   protected readonly events = signal<ActivityEvent[]>([]);
+  private readonly periodCalls = signal<MeetCallRow[]>([]);
+  private readonly weekCalls = signal<MeetCallRow[]>([]);
+  private readonly periodVisits = signal<BrowsingVisit[]>([]);
+  private readonly weekVisits = signal<BrowsingVisit[]>([]);
+  private readonly recentVisits = signal<BrowsingVisit[]>([]);
   protected readonly languages = signal<LanguageShare[]>([]);
   protected readonly projectNames = signal<Map<string, string>>(new Map());
 
@@ -237,7 +252,18 @@ export class AdminHomePage implements OnInit, OnDestroy {
   });
 
   protected readonly codingValue = computed(() => this.valueOf(this.summary()?.coding));
+  protected readonly meetingValue = computed(() => this.valueOf(this.summary()?.meeting));
   protected readonly combinedValue = computed(() => this.valueOf(this.summary()?.combined));
+  protected readonly browsingSeconds = computed(() => {
+    const payload = this.period();
+    if (!payload) {
+      return 0;
+    }
+    return clippedVisitSeconds(this.periodVisits(), Date.parse(payload.from), Date.parse(payload.to));
+  });
+  protected readonly browsingValue = computed(() =>
+    this.period() ? formatDuration(this.browsingSeconds()) : '—',
+  );
   protected readonly format = (seconds: number): string => formatDuration(seconds);
 
   protected readonly activeMembers = computed(
@@ -272,13 +298,26 @@ export class AdminHomePage implements OnInit, OnDestroy {
       rows.map((row) => ({ id: row.key, label: row.label })),
       new Map(this.projects().map((project) => [project.id, project.aliases])),
     );
-    return rows.map((row) => ({
-      id: row.key,
-      label: row.label,
-      hint: hints.get(row.key),
-      share: share(row.combined, total),
-      detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,
-    }));
+    const slices = new Map((this.period()?.projects ?? []).map((project) => [project.projectId ?? 'unassigned', project]));
+    const callsByProject = new Map<string, MeetCallRow[]>();
+    for (const call of this.periodCalls()) {
+      const key = call.projectId ?? 'unassigned';
+      callsByProject.set(key, [...(callsByProject.get(key) ?? []), call]);
+    }
+    return rows.map((row) => {
+      const slice = slices.get(row.key);
+      const kinds = secondsByMeetingProvider(callsByProject.get(row.key) ?? []);
+      const meetingOnly =
+        !!slice && slice.codingSeconds <= 0 && (slice.manualSeconds ?? 0) <= 0 && slice.meetingSeconds > 0 && kinds.length === 1;
+      return {
+        id: row.key,
+        label: row.label,
+        hint: hints.get(row.key),
+        share: share(row.combined, total),
+        detail: `${formatDuration(row.combined)} · ${formatPercent(share(row.combined, total))}`,
+        color: meetingOnly ? meetingProviderColor(kinds[0].provider) : undefined,
+      };
+    });
   });
 
   protected readonly topContributors = computed<ShareRow[]>(() => {
@@ -316,24 +355,52 @@ export class AdminHomePage implements OnInit, OnDestroy {
 
   protected readonly distribution = computed<DonutSegment[]>(() => {
     const summary = this.summary();
-    const meeting = summary?.meeting ?? 0;
+    const providerRows = secondsByMeetingProvider(this.periodCalls());
+    const meeting = providerRows.length > 0 ? providerRows.reduce((sum, row) => sum + row.seconds, 0) : (summary?.meeting ?? 0);
+    const browsing = this.browsingSeconds();
     const net = netCodingSeconds({ ...ZERO, meeting, combined: summary?.combined ?? 0 });
-    const total = net + meeting;
-    return [
+    const total = net + meeting + browsing;
+    const segments: DonutSegment[] = [
       {
         label: 'Coding (excluding meetings)',
         value: net,
         detail: `${formatDuration(net)} · ${formatPercent(share(net, total))}`,
         tone: 'primary',
       },
-      {
+    ];
+    if (providerRows.length === 0) {
+      segments.push({
         label: 'Meetings',
         value: meeting,
         detail: `${formatDuration(meeting)} · ${formatPercent(share(meeting, total))}`,
         tone: 'secondary',
-      },
-    ];
+      });
+    } else {
+      for (const row of providerRows) {
+        segments.push({
+          label: meetingProviderLabel(row.provider),
+          value: row.seconds,
+          detail: `${formatDuration(row.seconds)} · ${formatPercent(share(row.seconds, total))}`,
+          tone: 'secondary',
+          color: meetingProviderColor(row.provider),
+        });
+      }
+    }
+    if (browsing > 0) {
+      segments.push({
+        label: 'Browsing',
+        value: browsing,
+        detail: `${formatDuration(browsing)} · ${formatPercent(share(browsing, total))}`,
+        tone: 'secondary',
+        color: BROWSING_COLOR,
+      });
+    }
+    return segments;
   });
+
+  protected readonly distributionCenter = computed(() =>
+    formatDuration(this.distribution().reduce((sum, segment) => sum + Math.max(0, segment.value), 0)),
+  );
 
   protected readonly metricLabel = computed(() => {
     const option = this.metricOptions.find((item) => item.value === this.metric());
@@ -349,17 +416,48 @@ export class AdminHomePage implements OnInit, OnDestroy {
 
     return WEEKDAY_LABELS.map((label, index) => {
       const date = shiftYmd(monday, index);
-      const value = (byDate.get(date) ?? ZERO)[metric];
-      const breakdown = members
-        .map((member) => ({
-          label: member.name,
-          value: (member.byDate.get(date) ?? ZERO)[metric],
-        }))
-        .filter((entry) => entry.value > 0)
-        .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
-        .map((entry) => ({ label: entry.label, detail: formatDuration(entry.value) }));
+      const dayStart = zonedDayStartMs(date);
+      const dayEnd = zonedDayEndMs(date);
+      const browsing = clippedVisitSeconds(this.weekVisits(), dayStart, dayEnd);
+      const value = metric === 'browsing' ? browsing : (byDate.get(date) ?? ZERO)[metric];
+      const dayCalls = this.weekCalls().filter((call) => ymdInReportZone(new Date(call.startedAt)) === date);
+      const providerRows = metric === 'meeting' ? secondsByMeetingProvider(dayCalls) : [];
+      const parts =
+        metric === 'meeting'
+          ? providerRows.map((row) => ({ value: row.seconds, color: meetingProviderColor(row.provider) }))
+          : metric === 'browsing' && browsing > 0
+            ? [{ value: browsing, color: BROWSING_COLOR }]
+            : undefined;
+      const names = this.memberNames();
+      const browsingByMember = new Map<string, number>();
+      if (metric === 'browsing') {
+        for (const visit of this.weekVisits()) {
+          const seconds = clippedVisitSeconds([visit], dayStart, dayEnd);
+          if (seconds <= 0) {
+            continue;
+          }
+          browsingByMember.set(visit.ownerUserId, (browsingByMember.get(visit.ownerUserId) ?? 0) + seconds);
+        }
+      }
+      const breakdown =
+        metric === 'browsing'
+          ? [...browsingByMember.entries()]
+              .filter(([, seconds]) => seconds > 0)
+              .sort((a, b) => b[1] - a[1])
+              .map(([userId, seconds]) => ({
+                label: names.get(userId) ?? 'Team member',
+                detail: formatDuration(seconds),
+              }))
+          : members
+              .map((member) => ({
+                label: member.name,
+                value: (member.byDate.get(date) ?? ZERO)[metric],
+              }))
+              .filter((entry) => entry.value > 0)
+              .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+              .map((entry) => ({ label: entry.label, detail: formatDuration(entry.value) }));
 
-      return { label, value, detail: formatDuration(value), highlight: date === todayYmd, breakdown };
+      return { label, value, detail: formatDuration(value), highlight: date === todayYmd, breakdown, parts };
     });
   });
 
@@ -400,11 +498,21 @@ export class AdminHomePage implements OnInit, OnDestroy {
       }
     }
 
-    return items;
+    const browsing = this.recentVisits().slice(0, 8).map((visit) => ({
+      id: `browse:${visit.id}`,
+      title: `${names.get(visit.ownerUserId) ?? 'Team member'} · ${visit.pageTitle || visit.domain}`,
+      meta: `Browsing · ${visit.domain}`,
+      occurredAt: visit.startedAt,
+      color: BROWSING_COLOR,
+    }));
+
+    return [...items, ...browsing]
+      .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+      .slice(0, 8);
   });
 
   protected readonly hasAnyActivity = computed(
-    () => this.events().length > 0 || (this.period()?.combinedSeconds ?? 0) > 0,
+    () => this.events().length > 0 || this.recentVisits().length > 0 || this.browsingSeconds() > 0 || (this.period()?.combinedSeconds ?? 0) > 0,
   );
 
   protected readonly loadingAny = computed(() => this.periodBusy() || this.supplementaryBusy());
@@ -467,7 +575,7 @@ export class AdminHomePage implements OnInit, OnDestroy {
   }
 
   protected setMetric(value: string): void {
-    if (value === 'coding' || value === 'meeting' || value === 'combined') {
+    if (value === 'coding' || value === 'meeting' || value === 'browsing' || value === 'combined') {
       this.metric.set(value);
     }
   }
@@ -494,9 +602,20 @@ export class AdminHomePage implements OnInit, OnDestroy {
         : this.reports.fetchReport({ range: 'week', year: currentYear, source: 'all', scope: 'team' }),
     ]);
 
-    const weekPayload = sel.range === 'week' ? (periodResult.data ?? null) : (weekResult?.data ?? null);
-    this.period.set(periodResult.data ?? null);
+    const periodPayload = periodResult.data ?? null;
+    const weekPayload = sel.range === 'week' ? periodPayload : (weekResult?.data ?? null);
+    const [periodMeet, weekMeet, periodBrowse, weekBrowse] = await Promise.all([
+      this.callsFor(periodPayload),
+      weekPayload === periodPayload ? Promise.resolve(null) : this.callsFor(weekPayload),
+      this.visitsFor(periodPayload),
+      weekPayload === periodPayload ? Promise.resolve(null) : this.visitsFor(weekPayload),
+    ]);
+    this.period.set(periodPayload);
     this.week.set(weekPayload);
+    this.periodCalls.set(periodMeet);
+    this.weekCalls.set(weekPayload === periodPayload ? periodMeet : (weekMeet ?? []));
+    this.periodVisits.set(periodBrowse);
+    this.weekVisits.set(weekPayload === periodPayload ? periodBrowse : (weekBrowse ?? []));
     this.error.set(periodResult.error ?? weekResult?.error ?? null);
     this.periodBusy.set(false);
     void this.loadWeekByMember(weekPayload, currentYear);
@@ -566,10 +685,11 @@ export class AdminHomePage implements OnInit, OnDestroy {
     this.supplementaryBusy.set(true);
 
     const sinceIso = new Date(Date.now() - SEVEN_DAYS_MS).toISOString();
-    const [recent, languages, projects] = await Promise.all([
+    const [recent, languages, projects, browsing] = await Promise.all([
       this.activity.recentEvents({ limit: 50 }),
       this.activity.languageShares({ sinceIso }),
       this.team.listProjects(),
+      this.activity.browsingVisits({ fromIso: sinceIso, toIso: new Date().toISOString() }),
     ]);
     const projectIds = recent.data.map((event) => event.projectId).filter((id): id is string => Boolean(id));
     const [projectNames, ownerNames] = await Promise.all([
@@ -578,11 +698,12 @@ export class AdminHomePage implements OnInit, OnDestroy {
     ]);
 
     this.events.set(recent.data);
+    this.recentVisits.set(browsing.data);
     this.languages.set(languages.data);
     this.projects.set(projects);
     this.projectNames.set(projectNames);
     this.memberNames.update((current) => new Map([...current, ...ownerNames]));
-    this.error.set(recent.error ?? languages.error ?? this.error());
+    this.error.set(recent.error ?? languages.error ?? browsing.error ?? this.error());
     this.supplementaryBusy.set(false);
   }
 
@@ -611,6 +732,22 @@ export class AdminHomePage implements OnInit, OnDestroy {
       .subscribe((status) => {
         this.live.set(status === 'SUBSCRIBED');
       });
+  }
+
+  private async callsFor(payload: ReportPayload | null): Promise<MeetCallRow[]> {
+    if (!payload) {
+      return [];
+    }
+    const result = await this.activity.meetCalls({ sinceIso: payload.from, untilIso: payload.to });
+    return result.data;
+  }
+
+  private async visitsFor(payload: ReportPayload | null): Promise<BrowsingVisit[]> {
+    if (!payload) {
+      return [];
+    }
+    const result = await this.activity.browsingVisits({ fromIso: payload.from, toIso: payload.to });
+    return result.data;
   }
 
   private valueOf(seconds: number | undefined): string {

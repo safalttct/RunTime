@@ -52,10 +52,11 @@
         <div class="flex w-full flex-wrap items-center gap-3 sm:ms-auto sm:w-auto">
           <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:w-48">
             <label for="memberType" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Type</label>
-            <select id="memberType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
+            <select id="memberType" appField [(ngModel)]="filters.source" (ngModelChange)="onSourceChange($event)">
               <option value="all">All</option>
               <option value="editor">Coding</option>
               <option value="meet">Meetings</option>
+              <option value="browsing">Browsing</option>
               <option value="manual">Manual</option>
             </select>
           </div>
@@ -73,12 +74,15 @@
     </section>
 
     @if (busy() && !report()) {
-      <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+      <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-6">
         <app-metric-card label="Coding" value="—" hint="Editor time" status="loading">
           <svg icon lucideTimer [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Meetings" value="—" hint="Google Meet, Zoom, and Microsoft Teams" status="loading">
           <svg icon lucideVideo [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Browsing" value="—" hint="Pages you visited" status="loading">
+          <svg icon lucideGlobe [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Manual" value="—" hint="Work outside IDE" status="loading">
           <svg icon lucideTimer [size]="20"></svg>
@@ -91,12 +95,15 @@
         </app-metric-card>
       </section>
     } @else if (report(); as data) {
-      <section aria-label="Report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+      <section aria-label="Report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-6">
         <app-metric-card label="Coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time">
           <svg icon lucideTimer [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet, Zoom, and Microsoft Teams">
           <svg icon lucideVideo [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Browsing" [value]="formatDuration(browsingSeconds())" hint="Pages you visited">
+          <svg icon lucideGlobe [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
           <svg icon lucideTimer [size]="20"></svg>
@@ -205,7 +212,8 @@
           </app-section-card>
         </div>
 
-        <div class="min-w-0 lg:col-span-12">
+        <div class="grid min-w-0 gap-4 sm:gap-6 lg:col-span-12" [class.lg:grid-cols-2]="showMeetings() && showBrowsing()">
+          @if (showMeetings()) {
           <app-section-card
             title="Meet calls"
             description="Tracked Meet IDs from activity_events.session_id (opaque RunTime session keys)."
@@ -285,6 +293,18 @@
               </div>
             }
           </app-section-card>
+          }
+          @if (showBrowsing()) {
+          <app-section-card title="Browsing" description="Time on sites, grouped by domain. Page addresses stay on your account.">
+            <app-share-list
+              [rows]="browsingRows()"
+              [previewCount]="6"
+              [searchable]="true"
+              emptyText="No browsing in this range"
+              emptyDescription="Browsing appears after you enable it in the browser extension."
+            />
+          </app-section-card>
+          }
         </div>
 
         <div id="unassigned-time" class="min-w-0 scroll-mt-6 lg:col-span-12">
@@ -315,6 +335,111 @@
           </app-section-card>
         </div>
       </div>
+    }
+  }
+
+  <!-- ==================== TAB: GIT ==================== -->
+  @if (activeTab() === 'git') {
+    <section
+      aria-label="Git report filters"
+      class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <app-date-range-picker
+          [fullWidth]="false"
+          [compact]="true"
+          [preset]="dateSelection().preset"
+          (rangeChange)="onRangeChange($event)"
+        />
+        <div class="flex min-w-0 flex-1 items-center gap-2 sm:ms-auto sm:w-64 sm:flex-none">
+          <label for="gitProject" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Project</label>
+          <select id="gitProject" appField [(ngModel)]="filters.projectId" (ngModelChange)="loadGitMilestones()">
+            <option [ngValue]="undefined">All projects</option>
+            @for (project of projects(); track project.id) {
+              <option [value]="project.id">{{ project.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+    </section>
+
+    @if (gitBusy() && gitMilestones().length === 0) {
+      <section aria-label="Loading Git totals" class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2">
+        <app-metric-card label="Commits" value="—" hint="Successful local commits" status="loading">
+          <svg icon lucideGitCommit [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Pushes" value="—" hint="Pushes that advanced a remote" status="loading">
+          <svg icon lucideGitBranch [size]="20"></svg>
+        </app-metric-card>
+      </section>
+    } @else {
+      <section aria-label="Git totals" class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2">
+        <app-metric-card label="Commits" [value]="'' + gitTotals().commitCount" hint="Successful local commits">
+          <svg icon lucideGitCommit [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Pushes" [value]="'' + gitTotals().pushCount" hint="Pushes that advanced a remote">
+          <svg icon lucideGitBranch [size]="20"></svg>
+        </app-metric-card>
+      </section>
+
+      <app-section-card title="By project" description="Commit and push counts for the selected range. These do not add minutes.">
+        @if (gitByProject().length === 0) {
+          <app-empty-state title="No Git activity" description="Commits and pushes from your IDEs will show up here." />
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[28rem] border-collapse text-left text-sm">
+              <thead>
+                <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                  <th scope="col" class="py-3 pe-4 font-medium">Project</th>
+                  <th scope="col" class="py-3 pe-4 text-end font-medium">Commits</th>
+                  <th scope="col" class="py-3 text-end font-medium">Pushes</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of gitByProject(); track row.projectId ?? 'unassigned') {
+                  <tr class="border-b border-glass-line/60 last:border-0">
+                    <td class="py-3 pe-4 font-medium text-foreground">{{ row.projectName }}</td>
+                    <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ row.commits }}</td>
+                    <td class="py-3 text-end font-mono tabular-nums text-muted">{{ row.pushes }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </app-section-card>
+
+      <app-section-card
+        title="Activity"
+        [description]="'Newest first · times in ' + reportZone() + '. No commit messages or SHAs are stored.'"
+      >
+        @if (gitFeed().length === 0) {
+          <app-empty-state title="No milestones yet" description="Successful commits and pushes appear as soon as an IDE reports them." />
+        } @else {
+          <ul class="divide-y divide-glass-line">
+            @for (row of gitFeed(); track row.key) {
+              <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-foreground">
+                    {{ row.label }}
+                    <span class="font-normal text-muted">· {{ row.projectName }}</span>
+                  </p>
+                  <p class="font-mono text-xs tabular-nums text-muted">{{ row.occurredAt | date: 'medium' }}</p>
+                </div>
+                <span
+                  class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em]"
+                  [class.bg-emerald-500/15]="row.kind === 'commit'"
+                  [class.text-emerald-300]="row.kind === 'commit'"
+                  [class.bg-sky-500/15]="row.kind === 'push'"
+                  [class.text-sky-300]="row.kind === 'push'"
+                >
+                  {{ row.label }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </app-section-card>
     }
   }
 
@@ -351,11 +476,13 @@
         <app-skeleton-share-list label="Loading weekly summary" />
       } @else if (weeklyReport(); as wkData) {
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[44rem] border-collapse text-left text-sm">
+          <table class="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
               <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
                 <th scope="col" class="py-3 pe-4 font-medium">Project</th>
                 <th scope="col" class="py-3 pe-4 text-end font-medium">Coding</th>
+                <th scope="col" class="py-3 pe-4 text-end font-medium">Commits</th>
+                <th scope="col" class="py-3 pe-4 text-end font-medium">Pushes</th>
                 <th scope="col" class="py-3 pe-4 text-end font-medium">Meetings</th>
                 <th scope="col" class="py-3 pe-4 text-end font-medium">Manual</th>
                 <th scope="col" class="py-3 pe-4 text-end font-medium">Combined</th>
@@ -367,6 +494,8 @@
                 <tr class="border-b border-glass-line/60 last:border-0">
                   <td class="py-3 pe-4 font-medium text-foreground">{{ row.projectName }}</td>
                   <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.codingSeconds) }}</td>
+                  <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ row.commitCount ?? 0 }}</td>
+                  <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ row.pushCount ?? 0 }}</td>
                   <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.meetingSeconds) }}</td>
                   <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(row.manualSeconds ?? 0) }}</td>
                   <td class="py-3 pe-4 text-end font-mono font-medium tabular-nums text-foreground">{{ formatDuration(row.combinedSeconds) }}</td>
@@ -395,7 +524,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="6" class="py-6 text-center text-sm text-muted">No tracked work in this week yet.</td>
+                  <td colspan="8" class="py-6 text-center text-sm text-muted">No tracked work in this week yet.</td>
                 </tr>
               }
             </tbody>
@@ -403,6 +532,8 @@
               <tr class="border-t border-glass-line font-medium">
                 <td class="py-3 pe-4 text-foreground">Weekly total (overlap removed)</td>
                 <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(wkData.codingSeconds) }}</td>
+                <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ weeklyCommitTotal() }}</td>
+                <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ weeklyPushTotal() }}</td>
                 <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(wkData.meetingSeconds) }}</td>
                 <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ formatDuration(wkData.manualSeconds ?? 0) }}</td>
                 <td class="py-3 pe-4 text-end font-mono text-accent-text tabular-nums">{{ formatDuration(wkData.combinedSeconds) }}</td>

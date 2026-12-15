@@ -1,7 +1,7 @@
 import { Injectable, effect, inject } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { KeyedCache, TimedCache } from '../cache/request-cache';
-import { type Page, PAGE_SIZE, decodeCursor, pageFromRows } from '../pagination/cursor';
+import { type Page, PAGE_SIZE, decodeCursor, encodeCursor, pageFromRows } from '../pagination/cursor';
 import { DEFAULT_TEAM_SETTINGS, TeamSettingsService } from '../settings/team-settings.service';
 
 /** Team lists (members, projects) are reused for this long before the next request. */
@@ -258,7 +258,11 @@ export class TeamDataService {
    * One page of team members ordered by user_id (unique per team, so keyset-safe).
    * Display order is therefore by user id, not by join date.
    */
-  async listMembersPage(cursor: string | null, size = PAGE_SIZE): Promise<Page<TeamMemberRow>> {
+  async listMembersPage(
+    cursor: string | null,
+    size = PAGE_SIZE,
+    options?: { role?: 'admin' | 'member'; search?: string },
+  ): Promise<Page<TeamMemberRow>> {
     const client = this.auth.getClient();
     const membership = this.auth.membership();
     if (!client || !membership) {
@@ -275,6 +279,17 @@ export class TeamDataService {
       .eq('team_id', membership.teamId)
       .order('user_id')
       .limit(size + 1);
+    if (options?.role) {
+      query = query.eq('role', options.role);
+    }
+    const search = options?.search?.trim() ?? '';
+    if (search) {
+      const ids = await this.profileIdsMatchingName(search);
+      if (ids.length === 0) {
+        return { items: [], nextCursor: null, error: null };
+      }
+      query = query.in('user_id', ids);
+    }
     if (after !== null) {
       query = query.gt('user_id', after);
     }
@@ -320,6 +335,11 @@ export class TeamDataService {
    * Display names for specific users (bounded lookup; used for feed owners and loaded pages).
    * Names already loaded recently are reused; only unknown users are requested, in one query.
    */
+  /** Drops a cached display name so the next lookup reads the profile row. */
+  forgetDisplayName(userId: string): void {
+    this.displayNameCache.forget(userId);
+  }
+
   async displayNamesFor(userIds: readonly string[]): Promise<Map<string, string>> {
     const names = new Map<string, string>();
     if (!this.auth.getClient() || userIds.length === 0) {
@@ -626,6 +646,135 @@ export class TeamDataService {
   }
 
   /**
+   * One page of team devices for admins, newest first.
+   * Keyset on created_at. Search matches device label, owner name, or source.
+   * Active and inactive are derived from last activity, so those filters scan forward until the page fills.
+   */
+  async listTeamDevicesPage(
+    cursor: string | null,
+    options?: { status?: 'all' | TeamDeviceStatus; search?: string; size?: number },
+  ): Promise<Page<TeamDeviceRow>> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return errorPage('Not signed in.');
+    }
+    if (membership.role !== 'admin') {
+      return errorPage('Admin only.');
+    }
+    const after = decodeAfter(cursor);
+    if (after === undefined) {
+      return errorPage('Invalid cursor.');
+    }
+
+    const size = options?.size ?? PAGE_SIZE;
+    const status = options?.status ?? 'all';
+    const search = options?.search?.trim() ?? '';
+    const settings = await this.teamSettings.ensureLoaded();
+    const inactiveAfterMs = settings.deviceInactiveHours * 60 * 60 * 1000;
+
+    if (status === 'all' || status === 'revoked') {
+      const batch = await this.fetchTeamDeviceBatch(after, size + 1, search, status === 'revoked' ? 'revoked' : 'any');
+      if (batch.error) {
+        return errorPage(batch.error);
+      }
+      const hydrated = await this.hydrateTeamDevices(batch.rows, inactiveAfterMs);
+      return { error: null, ...pageFromRows(hydrated, size, (row) => row.createdAt) };
+    }
+
+    const matches: TeamDeviceRow[] = [];
+    let scanAfter = after;
+    let exhausted = false;
+    const batchSize = Math.max(size * 2, 40);
+    for (let pass = 0; pass < 8 && matches.length <= size && !exhausted; pass++) {
+      const batch = await this.fetchTeamDeviceBatch(scanAfter, batchSize, search, 'open');
+      if (batch.error) {
+        return errorPage(batch.error);
+      }
+      if (batch.rows.length === 0) {
+        exhausted = true;
+        break;
+      }
+      const hydrated = await this.hydrateTeamDevices(batch.rows, inactiveAfterMs);
+      for (const row of hydrated) {
+        if (row.status === status) {
+          matches.push(row);
+        }
+      }
+      scanAfter = batch.rows[batch.rows.length - 1].created_at;
+      exhausted = batch.rows.length < batchSize;
+    }
+
+    const items = matches.slice(0, size);
+    const last = items[items.length - 1];
+    const hasMore = matches.length > size || (!exhausted && last !== undefined);
+    return {
+      items,
+      nextCursor: hasMore && last !== undefined ? encodeCursor(last.createdAt) : null,
+      error: null,
+    };
+  }
+
+  /** Team-wide active / inactive / revoked totals. Does not return device rows. */
+  async countTeamDeviceStatuses(): Promise<{
+    active: number;
+    inactive: number;
+    revoked: number;
+    error: string | null;
+  }> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return { active: 0, inactive: 0, revoked: 0, error: 'Not signed in.' };
+    }
+    if (membership.role !== 'admin') {
+      return { active: 0, inactive: 0, revoked: 0, error: 'Admin only.' };
+    }
+
+    const settings = await this.teamSettings.ensureLoaded();
+    const inactiveAfterMs = settings.deviceInactiveHours * 60 * 60 * 1000;
+    const now = Date.now();
+    let active = 0;
+    let inactive = 0;
+    let revoked = 0;
+    const pageSize = 200;
+
+    for (let from = 0; from < 5000; from += pageSize) {
+      const { data, error } = await client
+        .from('devices')
+        .select('id, revoked_at')
+        .eq('team_id', membership.teamId)
+        .range(from, from + pageSize - 1);
+      if (error) {
+        return { active: 0, inactive: 0, revoked: 0, error: error.message };
+      }
+      const rows = data ?? [];
+      const openIds: string[] = [];
+      for (const row of rows) {
+        if (row.revoked_at) {
+          revoked += 1;
+        } else {
+          openIds.push(row.id as string);
+        }
+      }
+      const lastByDevice = await this.lastActivityByDevice(openIds);
+      for (const id of openIds) {
+        const lastActivityAt = lastByDevice.get(id) ?? null;
+        if (!lastActivityAt || now - Date.parse(lastActivityAt) > inactiveAfterMs) {
+          inactive += 1;
+        } else {
+          active += 1;
+        }
+      }
+      if (rows.length < pageSize) {
+        break;
+      }
+    }
+
+    return { active, inactive, revoked, error: null };
+  }
+
+  /**
    * Team-wide device list for admins (requires devices_select_team_admin RLS).
    * Status: revoked | inactive (no events past team inactive threshold) | active.
    */
@@ -702,6 +851,113 @@ export class TeamDataService {
     return { devices, error: null };
   }
 
+  private async profileIdsMatchingName(raw: string): Promise<string[]> {
+    const client = this.auth.getClient();
+    const cleaned = raw.replace(/[%_\\,]/g, '').trim();
+    if (!client || !cleaned) {
+      return [];
+    }
+    const { data, error } = await client
+      .from('profiles')
+      .select('user_id')
+      .ilike('display_name', `%${cleaned}%`)
+      .limit(100);
+    if (error || !data) {
+      return [];
+    }
+    return data.map((row) => row.user_id as string);
+  }
+
+  private async fetchTeamDeviceBatch(
+    after: string | null,
+    limit: number,
+    search: string,
+    revoked: 'any' | 'open' | 'revoked' = 'any',
+  ): Promise<{ rows: TeamDeviceDbRow[]; error: string | null }> {
+    const client = this.auth.getClient();
+    const membership = this.auth.membership();
+    if (!client || !membership) {
+      return { rows: [], error: 'Not signed in.' };
+    }
+
+    const cleaned = search.replace(/[%_\\,."()]/g, '').trim();
+    const ownerIds = cleaned ? await this.profileIdsMatchingName(cleaned) : [];
+    const source = deviceSourceFromSearch(cleaned);
+
+    const run = (columns: string) => {
+      let query = client
+        .from('devices')
+        .select(columns)
+        .eq('team_id', membership.teamId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (revoked === 'open') {
+        query = query.is('revoked_at', null);
+      } else if (revoked === 'revoked') {
+        query = query.not('revoked_at', 'is', null);
+      }
+      if (after !== null) {
+        query = query.lt('created_at', after);
+      }
+      if (cleaned) {
+        const clauses = [`label.ilike."%${cleaned}%"`];
+        if (ownerIds.length > 0) {
+          clauses.push(`owner_user_id.in.(${ownerIds.join(',')})`);
+        }
+        if (source) {
+          clauses.push(`source.eq.${source}`);
+        }
+        query = query.or(clauses.join(','));
+      }
+      return query;
+    };
+
+    let { data, error } = await run(TEAM_DEVICE_COLUMNS);
+    if (error && missingQueueColumn(error.message)) {
+      const fallback = await run(TEAM_DEVICE_COLUMNS_WITHOUT_QUEUE);
+      data = fallback.data as typeof data;
+      error = fallback.error;
+    }
+    if (error || !data) {
+      return { rows: [], error: error?.message ?? 'Could not load team devices.' };
+    }
+    return { rows: data as unknown as TeamDeviceDbRow[], error: null };
+  }
+
+  private async hydrateTeamDevices(rows: readonly TeamDeviceDbRow[], inactiveAfterMs: number): Promise<TeamDeviceRow[]> {
+    const ownerIds = [...new Set(rows.map((row) => row.owner_user_id))];
+    const names = await this.displayNamesFor(ownerIds);
+    const roles = await this.rolesFor(ownerIds);
+    const lastByDevice = await this.lastActivityByDevice(rows.map((row) => row.id));
+    const now = Date.now();
+    return rows.map((row) => {
+      const revokedAt = row.revoked_at ?? null;
+      const lastActivityAt = lastByDevice.get(row.id) ?? null;
+      let status: TeamDeviceStatus = 'active';
+      if (revokedAt) {
+        status = 'revoked';
+      } else if (!lastActivityAt || now - Date.parse(lastActivityAt) > inactiveAfterMs) {
+        status = 'inactive';
+      }
+      return {
+        id: row.id,
+        ownerUserId: row.owner_user_id,
+        ownerName: names.get(row.owner_user_id) || 'Unnamed member',
+        ownerRole: roles.get(row.owner_user_id) ?? 'member',
+        source: row.source,
+        label: row.label ?? null,
+        createdAt: row.created_at,
+        revokedAt,
+        lastActivityAt,
+        status,
+        queueDepth: row.queue_depth ?? null,
+        oldestQueuedAt: row.oldest_queued_at ?? null,
+        queueAuthBlocked: row.queue_auth_blocked === true,
+        queueReportedAt: row.queue_reported_at ?? null,
+      };
+    });
+  }
+
   private async rolesFor(userIds: readonly string[]): Promise<Map<string, 'admin' | 'member'>> {
     const client = this.auth.getClient();
     const membership = this.auth.membership();
@@ -756,28 +1012,58 @@ export class TeamDataService {
       return result;
     }
 
-    const lookups = await Promise.all(
-      deviceIds.map(async (deviceId) => {
-        const { data } = await client
-          .from('activity_events')
-          .select('occurred_at, project_id')
-          .eq('device_id', deviceId)
-          .order('occurred_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        return {
-          deviceId,
-          occurredAt: (data?.occurred_at as string | undefined) ?? null,
-          projectId: (data?.project_id as string | null | undefined) ?? null,
-        };
-      }),
-    );
-
-    for (const { deviceId, occurredAt, projectId } of lookups) {
-      if (occurredAt) {
-        result.set(deviceId, { occurredAt, projectId });
+    const chunkSize = 15;
+    for (let index = 0; index < deviceIds.length; index += chunkSize) {
+      const lookups = await Promise.all(
+        deviceIds.slice(index, index + chunkSize).map(async (deviceId) => {
+          const { data } = await client
+            .from('activity_events')
+            .select('occurred_at, project_id')
+            .eq('device_id', deviceId)
+            .order('occurred_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          return {
+            deviceId,
+            occurredAt: (data?.occurred_at as string | undefined) ?? null,
+            projectId: (data?.project_id as string | null | undefined) ?? null,
+          };
+        }),
+      );
+      for (const { deviceId, occurredAt, projectId } of lookups) {
+        if (occurredAt) {
+          result.set(deviceId, { occurredAt, projectId });
+        }
       }
     }
     return result;
   }
+}
+
+interface TeamDeviceDbRow {
+  id: string;
+  owner_user_id: string;
+  source: 'editor' | 'meet';
+  label: string | null;
+  created_at: string;
+  revoked_at: string | null;
+  queue_depth?: number | null;
+  oldest_queued_at?: string | null;
+  queue_auth_blocked?: boolean | null;
+  queue_reported_at?: string | null;
+}
+
+const TEAM_DEVICE_COLUMNS =
+  'id, owner_user_id, source, label, created_at, revoked_at, queue_depth, oldest_queued_at, queue_auth_blocked, queue_reported_at';
+const TEAM_DEVICE_COLUMNS_WITHOUT_QUEUE = 'id, owner_user_id, source, label, created_at, revoked_at';
+
+function deviceSourceFromSearch(value: string): 'editor' | 'meet' | null {
+  const normalized = value.toLowerCase();
+  if (normalized === 'meet' || normalized === 'chrome') {
+    return 'meet';
+  }
+  if (normalized === 'editor') {
+    return 'editor';
+  }
+  return null;
 }

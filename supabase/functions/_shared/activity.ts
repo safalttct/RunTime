@@ -10,6 +10,8 @@ const EVENT_TYPES = new Set([
   'meet_join',
   'meet_checkpoint',
   'meet_leave',
+  'git_commit',
+  'git_push',
 ]);
 
 export const INGEST_BATCH_MAX = 100;

@@ -8,7 +8,7 @@ export { formatDuration };
 export interface ReportFilters {
   range: 'today' | 'week' | 'custom';
   year: number;
-  source: 'all' | 'editor' | 'meet' | 'manual';
+  source: 'all' | 'editor' | 'meet' | 'manual' | 'browsing';
   projectId?: string;
   memberUserId?: string;
   from?: string;
@@ -23,6 +23,10 @@ export interface ReportProjectSlice {
   meetingSeconds: number;
   manualSeconds?: number;
   combinedSeconds: number;
+  /** Successful local commits in range. Do not add minutes. */
+  commitCount?: number;
+  /** Successful pushes that advanced a remote. Do not add minutes. */
+  pushCount?: number;
 }
 
 export interface ReportDaySlice {
@@ -76,6 +80,7 @@ export interface ReportPayload {
   browsingSeconds?: number;
   browsingRawSeconds?: number;
   browsingVisits?: ReportBrowsingVisit[];
+  browsingDomains?: { domain: string; seconds: number }[];
   projects: ReportProjectSlice[];
   timeline: ReportDaySlice[];
   contributors?: ReportContributor[];

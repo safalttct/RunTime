@@ -24,6 +24,16 @@
     </p>
   }
 
+  <app-segmented-control
+    groupLabel="Team reports view"
+    [options]="tabOptions"
+    [value]="activeTab()"
+    (valueChange)="setTab($event)"
+  />
+
+  @if (activeTab() === 'overview') {
+  <app-daily-timeline-card [groupByMember]="true" />
+
   <!-- Single compact report filter card: date pills + filters on one row -->
   <section
     aria-label="Team report filters"
@@ -43,10 +53,12 @@
         </div>
         <div class="flex min-w-0 flex-1 basis-48 items-center gap-2 2xl:w-48 2xl:flex-none">
           <label for="adminType" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Type</label>
-          <select id="adminType" appField [(ngModel)]="filters.source" (ngModelChange)="load()">
+          <select id="adminType" appField [(ngModel)]="filters.source" (ngModelChange)="onSourceChange($event)">
             <option value="all">All</option>
             <option value="editor">Coding</option>
             <option value="meet">Meetings</option>
+            <option value="browsing">Browsing</option>
+            <option value="manual">Manual</option>
           </select>
         </div>
         <div class="flex min-w-0 flex-1 basis-64 items-center gap-2 2xl:w-64 2xl:flex-none">
@@ -63,12 +75,15 @@
   </section>
 
   @if (busy() && !report()) {
-    <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <section aria-label="Loading report totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-6">
       <app-metric-card label="Team coding" value="—" hint="Editor time, all members" status="loading">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Team meetings" value="—" hint="Google Meet, Zoom, and Microsoft Teams" status="loading">
         <svg icon lucideVideo [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Team browsing" value="—" hint="Pages members visited" status="loading">
+        <svg icon lucideGlobe [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Combined" value="—" hint="Overlap removed" status="loading">
         <svg icon lucideLayers [size]="20"></svg>
@@ -100,12 +115,15 @@
       </div>
     </app-section-card>
   } @else if (report(); as data) {
-    <section aria-label="Team totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+    <section aria-label="Team totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-6">
       <app-metric-card label="Team coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time, all members">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Team meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet, Zoom, and Microsoft Teams">
         <svg icon lucideVideo [size]="20"></svg>
+      </app-metric-card>
+      <app-metric-card label="Team browsing" [value]="formatDuration(browsingSeconds())" hint="Pages members visited">
+        <svg icon lucideGlobe [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Team manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
         <svg icon lucideTimer [size]="20"></svg>
@@ -156,6 +174,60 @@
           emptyDescription="Change the date range above to look at another period."
         />
       </app-section-card>
+    </div>
+
+    <div class="grid gap-4 sm:gap-6" [class.lg:grid-cols-2]="showMeetings() && showBrowsing()">
+      @if (showMeetings()) {
+      <app-section-card title="Meet calls" description="Google Meet, Zoom, and Teams sessions in this range.">
+        @if (meetCallRows().length === 0) {
+          <app-empty-state
+            title="No Meet calls in this range"
+            description="Calls appear here after a browser extension syncs a session in the selected dates."
+          />
+        } @else {
+          <ul class="flex flex-col gap-2">
+            @for (call of visibleMeetCalls(); track call.meetId + call.startedAt + call.ownerUserId) {
+              <li
+                class="flex items-center justify-between gap-3 rounded-xl border border-glass-line border-s-4 bg-foreground/[0.03] px-3 py-2"
+                [style.border-inline-start-color]="meetingProviderColor(call.provider)"
+              >
+                <div class="min-w-0">
+                  <p class="inline-flex items-center gap-1.5 text-xs font-medium" [style.color]="meetingProviderColor(call.provider)">
+                    <span class="size-2.5 rounded-sm" [style.background-color]="meetingProviderColor(call.provider)" aria-hidden="true"></span>
+                    {{ meetingProviderLabel(call.provider) }}
+                    <span class="font-normal text-muted">· {{ call.memberName }}</span>
+                  </p>
+                  <p class="truncate text-sm text-foreground">{{ call.projectName }}</p>
+                  <p class="font-mono text-[11px] tabular-nums text-muted">{{ call.startedAt | date: 'medium' }}</p>
+                </div>
+                <p class="shrink-0 font-mono text-sm tabular-nums text-foreground">{{ formatDuration(call.seconds) }}</p>
+              </li>
+            }
+          </ul>
+          @if (meetCallRows().length > 4) {
+            <button
+              type="button"
+              class="mt-3 text-sm font-medium text-accent-text underline-offset-4 hover:underline"
+              (click)="callsExpanded.set(!callsExpanded())"
+            >
+              {{ callsExpanded() ? 'Show less' : 'Show all ' + meetCallRows().length }}
+            </button>
+          }
+        }
+      </app-section-card>
+      }
+
+      @if (showBrowsing()) {
+      <app-section-card title="Browsing" description="Time on sites, grouped by domain. Page addresses stay off this team view.">
+        <app-share-list
+          [rows]="browsingRows()"
+          [previewCount]="6"
+          [searchable]="true"
+          emptyText="No browsing in this range"
+          emptyDescription="Browsing appears after a member enables it in the browser extension."
+        />
+      </app-section-card>
+      }
     </div>
 
     <app-section-card
@@ -305,5 +377,150 @@
         </div>
       }
     </app-section-card>
+  }
+  }
+
+  @if (activeTab() === 'git') {
+    <section
+      aria-label="Git report filters"
+      class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <app-date-range-picker
+          [fullWidth]="false"
+          [compact]="true"
+          [preset]="dateSelection().preset"
+          (rangeChange)="onRangeChange($event)"
+        />
+        <div class="flex w-full flex-wrap items-center gap-3 2xl:ms-auto 2xl:w-auto">
+          <div class="flex min-w-0 flex-1 basis-64 items-center gap-2 2xl:w-64 2xl:flex-none">
+            <label for="adminGitMember" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Member</label>
+            <select id="adminGitMember" appField [(ngModel)]="filters.memberUserId" (ngModelChange)="loadGitMilestones()">
+              <option value="">All members</option>
+              @for (member of members(); track member.userId) {
+                <option [value]="member.userId">{{ member.displayName || 'Unnamed member' }}</option>
+              }
+            </select>
+          </div>
+          <div class="flex min-w-0 flex-1 basis-64 items-center gap-2 2xl:w-64 2xl:flex-none">
+            <label for="adminGitProject" class="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-muted">Project</label>
+            <select id="adminGitProject" appField [(ngModel)]="filters.projectId" (ngModelChange)="loadGitMilestones()">
+              <option [ngValue]="undefined">All projects</option>
+              @for (project of projects(); track project.id) {
+                <option [value]="project.id">{{ project.name }}</option>
+              }
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    @if (gitBusy() && gitMilestones().length === 0) {
+      <section aria-label="Loading Git totals" class="grid grid-cols-2 gap-3 sm:gap-4">
+        <app-metric-card label="Commits" value="—" hint="Successful local commits" status="loading">
+          <svg icon lucideGitCommit [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Pushes" value="—" hint="Pushes that advanced a remote" status="loading">
+          <svg icon lucideGitBranch [size]="20"></svg>
+        </app-metric-card>
+      </section>
+    } @else {
+      <section aria-label="Git totals" class="grid grid-cols-2 gap-3 sm:gap-4">
+        <app-metric-card label="Commits" [value]="'' + gitTotals().commitCount" hint="Successful local commits">
+          <svg icon lucideGitCommit [size]="20"></svg>
+        </app-metric-card>
+        <app-metric-card label="Pushes" [value]="'' + gitTotals().pushCount" hint="Pushes that advanced a remote">
+          <svg icon lucideGitBranch [size]="20"></svg>
+        </app-metric-card>
+      </section>
+
+      <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
+        <app-section-card title="By project" description="Commit and push counts. These do not add minutes.">
+          @if (gitByProject().length === 0) {
+            <app-empty-state title="No Git activity" description="Team commits and pushes will show up here." />
+          } @else {
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[24rem] border-collapse text-left text-sm">
+                <thead>
+                  <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                    <th scope="col" class="py-3 pe-4 font-medium">Project</th>
+                    <th scope="col" class="py-3 pe-4 text-end font-medium">Commits</th>
+                    <th scope="col" class="py-3 text-end font-medium">Pushes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of gitByProject(); track row.projectId ?? 'unassigned') {
+                    <tr class="border-b border-glass-line/60 last:border-0">
+                      <td class="py-3 pe-4 font-medium text-foreground">{{ row.projectName }}</td>
+                      <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ row.commits }}</td>
+                      <td class="py-3 text-end font-mono tabular-nums text-muted">{{ row.pushes }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </app-section-card>
+
+        <app-section-card title="By member" description="Who committed and pushed in this range.">
+          @if (gitByMember().length === 0) {
+            <app-empty-state title="No Git activity" description="Filter by member or widen the date range." />
+          } @else {
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[24rem] border-collapse text-left text-sm">
+                <thead>
+                  <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
+                    <th scope="col" class="py-3 pe-4 font-medium">Member</th>
+                    <th scope="col" class="py-3 pe-4 text-end font-medium">Commits</th>
+                    <th scope="col" class="py-3 text-end font-medium">Pushes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of gitByMember(); track row.userId) {
+                    <tr class="border-b border-glass-line/60 last:border-0">
+                      <td class="py-3 pe-4 font-medium text-foreground">{{ row.displayName }}</td>
+                      <td class="py-3 pe-4 text-end font-mono tabular-nums text-muted">{{ row.commits }}</td>
+                      <td class="py-3 text-end font-mono tabular-nums text-muted">{{ row.pushes }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </app-section-card>
+      </div>
+
+      <app-section-card
+        title="Activity"
+        [description]="'Newest first · times in ' + reportZone() + '. No commit messages or SHAs are stored.'"
+      >
+        @if (gitFeed().length === 0) {
+          <app-empty-state title="No milestones yet" description="Successful commits and pushes from team IDEs appear here." />
+        } @else {
+          <ul class="divide-y divide-glass-line">
+            @for (row of gitFeed(); track row.key) {
+              <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-foreground">
+                    {{ row.label }}
+                    <span class="font-normal text-muted">· {{ row.memberName }} · {{ row.projectName }}</span>
+                  </p>
+                  <p class="font-mono text-xs tabular-nums text-muted">{{ row.occurredAt | date: 'medium' }}</p>
+                </div>
+                <span
+                  class="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.08em]"
+                  [class.bg-emerald-500/15]="row.kind === 'commit'"
+                  [class.text-emerald-300]="row.kind === 'commit'"
+                  [class.bg-sky-500/15]="row.kind === 'push'"
+                  [class.text-sky-300]="row.kind === 'push'"
+                >
+                  {{ row.label }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </app-section-card>
+    }
   }
 </div>

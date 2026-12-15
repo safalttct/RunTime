@@ -46,12 +46,21 @@ interface SelectedSegmentDetail {
   segment: TimelineSegment;
 }
 
+interface GitMarker {
+  minute: number;
+  leftPct: number;
+  kind: 'commit' | 'push';
+  label: string;
+}
+
 interface TimelineRow {
   key: string;
   label: string;
   durationSeconds: number;
   durationShort: string;
   segments: TimelineSegment[];
+  /** Zero-minute Git milestones (commit / push). */
+  markers: GitMarker[];
   /** Per-site rows shown when a grouped browsing row is expanded. */
   children: TimelineRow[];
 }
@@ -102,6 +111,7 @@ interface RawInterval {
   pageTitle: string | null;
   pageUrl: string | null;
   provider: MeetingProvider | null;
+  ownerUserId: string;
 }
 
 interface MergedRange {
@@ -233,7 +243,97 @@ function segmentsFromIntervals(intervals: readonly RawInterval[]): {
   return { segments, durationSeconds };
 }
 
-function timelineRow(key: string, label: string, intervals: readonly RawInterval[], children: TimelineRow[] = []): TimelineRow {
+function projectRows(
+  intervals: readonly RawInterval[],
+  markersByProject: ReadonlyMap<string, GitMarker[]> = new Map(),
+  labelsByProject: ReadonlyMap<string, string> = new Map(),
+): TimelineRow[] {
+  const grouped = new Map<string, { label: string; intervals: RawInterval[] }>();
+  for (const iv of intervals) {
+    const bucket = grouped.get(iv.projectKey);
+    if (bucket) {
+      bucket.intervals.push(iv);
+    } else {
+      grouped.set(iv.projectKey, { label: iv.projectLabel, intervals: [iv] });
+    }
+  }
+  for (const [key, markers] of markersByProject) {
+    if (markers.length === 0 || grouped.has(key)) continue;
+    grouped.set(key, { label: labelsByProject.get(key) ?? 'Project', intervals: [] });
+  }
+
+  const built: TimelineRow[] = [];
+  const browseChildren: TimelineRow[] = [];
+  const browseIntervals: RawInterval[] = [];
+  for (const [key, bucket] of grouped) {
+    const markers = markersByProject.get(key) ?? [];
+    if (key.startsWith('browse:')) {
+      browseChildren.push(timelineRow(key, bucket.label, bucket.intervals));
+      browseIntervals.push(...bucket.intervals);
+    } else {
+      built.push(timelineRow(key, bucket.label, bucket.intervals, [], markers));
+    }
+  }
+  if (browseChildren.length > 0) {
+    browseChildren.sort((a, b) => b.durationSeconds - a.durationSeconds || a.label.localeCompare(b.label));
+    built.push(timelineRow('browse', 'Browsing', browseIntervals, browseChildren));
+  }
+  built.sort((a, b) => {
+    if (a.key === 'browse') return 1;
+    if (b.key === 'browse') return -1;
+    const markerBoost = (row: TimelineRow) => (row.markers.length > 0 && row.durationSeconds === 0 ? 1 : 0);
+    return (
+      b.durationSeconds - a.durationSeconds ||
+      markerBoost(b) - markerBoost(a) ||
+      a.label.localeCompare(b.label)
+    );
+  });
+  return built;
+}
+
+function memberRows(
+  intervals: readonly RawInterval[],
+  names: ReadonlyMap<string, string>,
+  markersByOwnerProject: ReadonlyMap<string, ReadonlyMap<string, GitMarker[]>> = new Map(),
+  labelsByProject: ReadonlyMap<string, string> = new Map(),
+): TimelineRow[] {
+  const byOwner = new Map<string, RawInterval[]>();
+  for (const interval of intervals) {
+    const list = byOwner.get(interval.ownerUserId) ?? [];
+    list.push(interval);
+    byOwner.set(interval.ownerUserId, list);
+  }
+  for (const ownerId of markersByOwnerProject.keys()) {
+    if (!byOwner.has(ownerId)) byOwner.set(ownerId, []);
+  }
+  return [...byOwner.entries()]
+    .map(([ownerId, owned]) => {
+      const ownerMarkers = markersByOwnerProject.get(ownerId) ?? new Map<string, GitMarker[]>();
+      const children = projectRows(owned, ownerMarkers, labelsByProject).flatMap((row) =>
+        row.children.length > 0 ? row.children.map((child) => ({ ...child, children: [] as TimelineRow[] })) : [row],
+      );
+      const name = names.get(ownerId)?.trim() || 'Team member';
+      const aggregatedMarkers = children.flatMap((child) => child.markers);
+      const work = timelineRow(
+        `user:${ownerId}`,
+        name,
+        owned.filter((interval) => interval.kind !== 'browsing'),
+        children,
+        aggregatedMarkers,
+      );
+      const full = timelineRow(`user:${ownerId}`, name, owned, children, aggregatedMarkers);
+      return { ...full, durationSeconds: work.durationSeconds, durationShort: work.durationShort };
+    })
+    .sort((a, b) => b.durationSeconds - a.durationSeconds || a.label.localeCompare(b.label));
+}
+
+function timelineRow(
+  key: string,
+  label: string,
+  intervals: readonly RawInterval[],
+  children: TimelineRow[] = [],
+  markers: GitMarker[] = [],
+): TimelineRow {
   const { segments, durationSeconds } = segmentsFromIntervals(intervals);
   return {
     key,
@@ -241,6 +341,7 @@ function timelineRow(key: string, label: string, intervals: readonly RawInterval
     durationSeconds,
     durationShort: formatHm(durationSeconds),
     segments,
+    markers,
     children,
   };
 }
@@ -422,7 +523,7 @@ function timelineRow(key: string, label: string, intervals: readonly RawInterval
           <div class="min-w-[680px]">
             <!-- Hour axis -->
             <div class="grid grid-cols-[12rem_1fr] items-end gap-3 pb-2">
-              <span class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">Project</span>
+              <span class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">{{ groupByMember() ? 'Member' : 'Project' }}</span>
               <div class="flex justify-between text-[10px] font-mono text-muted">
                 @for (tick of hourTicks; track $index) {
                   <span>{{ tick }}</span>
@@ -478,6 +579,16 @@ function timelineRow(key: string, label: string, intervals: readonly RawInterval
                         [attr.aria-label]="kindName(seg) + ' ' + row.label + ' ' + seg.tooltip + '. Click for details.'"
                         ></button>
                       }
+                      @for (marker of row.markers; track $index) {
+                        <span
+                          class="pointer-events-none absolute top-0.5 z-10 h-4 w-0.5 -translate-x-1/2 rounded-full"
+                          [class.bg-emerald-500]="marker.kind === 'commit'"
+                          [class.bg-sky-500]="marker.kind === 'push'"
+                          [style.left.%]="marker.leftPct"
+                          [title]="marker.label + ' · ' + row.label"
+                          [attr.aria-label]="marker.label + ' on ' + row.label"
+                        ></span>
+                      }
                     </div>
                   </div>
 
@@ -504,6 +615,16 @@ function timelineRow(key: string, label: string, intervals: readonly RawInterval
                               [attr.aria-label]="kindName(seg) + ' ' + child.label + ' ' + seg.tooltip + '. Click for details.'"
                             ></button>
                           }
+                          @for (marker of child.markers; track $index) {
+                            <span
+                              class="pointer-events-none absolute top-0.5 z-10 h-3 w-0.5 -translate-x-1/2 rounded-full"
+                              [class.bg-emerald-500]="marker.kind === 'commit'"
+                              [class.bg-sky-500]="marker.kind === 'push'"
+                              [style.left.%]="marker.leftPct"
+                              [title]="marker.label + ' · ' + child.label"
+                              [attr.aria-label]="marker.label + ' on ' + child.label"
+                            ></span>
+                          }
                         </div>
                       </div>
                     }
@@ -524,7 +645,9 @@ export class DailyTimelineCard {
   private readonly settings = inject(TeamSettingsService);
 
   readonly ownerUserId = input<string | undefined>(undefined);
-  readonly source = input<'all' | 'editor' | 'meet' | 'manual'>('all');
+  /** One row per person. Expand a member to see their projects and sites. */
+  readonly groupByMember = input(false);
+  readonly source = input<'all' | 'editor' | 'meet' | 'manual' | 'browsing'>('all');
   readonly projectId = input<string | undefined>(undefined);
 
   protected readonly hourTicks = HOUR_TICKS;
@@ -557,10 +680,11 @@ export class DailyTimelineCard {
     effect(() => {
       const ymd = this.selectedYmd();
       const ownerUserId = this.ownerUserId();
+      const groupByMember = this.groupByMember();
       const source = this.source();
       const projectId = this.projectId();
       this.settings.settings().reportTimeZone;
-      void this.loadDay(ymd, ownerUserId, source, projectId);
+      void this.loadDay(ymd, ownerUserId, groupByMember, source, projectId);
     });
   }
 
@@ -638,22 +762,24 @@ export class DailyTimelineCard {
   private async loadDay(
     ymd: string,
     ownerUserId: string | undefined,
-    source: 'all' | 'editor' | 'meet' | 'manual',
+    groupByMember: boolean,
+    source: 'all' | 'editor' | 'meet' | 'manual' | 'browsing',
     projectId: string | undefined,
   ): Promise<void> {
     const seq = ++this.loadSeq;
+    this.expandedKeys.set(new Set());
     this.loading.set(true);
     this.error.set(null);
 
     const dayFromIso = `${ymd}T00:00:00+05:30`;
     const dayToIso = `${ymd}T23:59:59.999+05:30`;
 
-    const includeBrowsing = source === 'all' && !projectId;
+    const includeBrowsing = (source === 'all' || source === 'browsing') && !projectId;
     const [res, manualRes, browsingRes] = await Promise.all([
-      source === 'manual'
+      source === 'manual' || source === 'browsing'
         ? Promise.resolve({ data: [] as ActivityEvent[], error: null })
-        : this.activity.dayEvents({ ymd, ownerUserId, source, projectId }),
-      source === 'editor' || source === 'meet'
+        : this.activity.dayEvents({ ymd, ownerUserId, source: source === 'all' ? 'all' : source, projectId }),
+      source === 'editor' || source === 'meet' || source === 'browsing'
         ? Promise.resolve({ data: [] as ManualWorkEntryRow[] })
         : this.reports.listManualEntries({ fromIso: dayFromIso, toIso: dayToIso, ownerUserId }),
       includeBrowsing
@@ -680,12 +806,20 @@ export class DailyTimelineCard {
       ...events.map((e) => e.projectId).filter((id): id is string => Boolean(id)),
       ...manualEntries.map((m) => m.projectId),
     ];
+    const visits = browsingRes.data ?? [];
     const projectNames = await this.team.projectNamesFor(projectIds);
+    const memberNames = groupByMember
+      ? await this.team.displayNamesFor([
+          ...events.map((event) => event.ownerUserId),
+          ...manualEntries.map((entry) => entry.ownerUserId),
+          ...visits.map((visit) => visit.ownerUserId),
+        ])
+      : new Map<string, string>();
     if (seq !== this.loadSeq) {
       return;
     }
 
-    this.buildTimeline(ymd, events, manualEntries, browsingRes.data ?? [], projectNames);
+    this.buildTimeline(ymd, events, manualEntries, visits, projectNames, groupByMember, memberNames);
     this.loading.set(false);
   }
 
@@ -695,6 +829,8 @@ export class DailyTimelineCard {
     manualEntries: ManualWorkEntryRow[],
     browsingVisits: BrowsingVisit[],
     projectNames: Map<string, string>,
+    groupByMember: boolean,
+    memberNames: ReadonlyMap<string, string>,
   ): void {
     const dayStartMs = zonedDayStartMs(ymd);
     const allIntervals: RawInterval[] = [];
@@ -711,10 +847,43 @@ export class DailyTimelineCard {
       return { projectKey: 'unassigned', projectLabel: 'Unassigned' };
     };
 
+    // Git milestones are markers only — never coding intervals.
+    // Keyed by owner so admin member-grouped rows keep each person's markers.
+    const markersByOwnerProject = new Map<string, Map<string, GitMarker[]>>();
+    const markerLabels = new Map<string, string>();
+    for (const ev of events) {
+      if (ev.source !== 'editor') continue;
+      if (ev.type !== 'git_commit' && ev.type !== 'git_push') continue;
+      const { projectKey, projectLabel } = resolveBucket(ev);
+      markerLabels.set(projectKey, projectLabel);
+      const minute = minuteOfIstDay(ev.occurredAt, dayStartMs);
+      const kind = ev.type === 'git_push' ? 'push' : 'commit';
+      const byProject = markersByOwnerProject.get(ev.ownerUserId) ?? new Map<string, GitMarker[]>();
+      const list = byProject.get(projectKey) ?? [];
+      list.push({
+        minute,
+        leftPct: (minute / MINUTES_PER_DAY) * 100,
+        kind,
+        label: kind === 'push' ? 'Push' : 'Commit',
+      });
+      byProject.set(projectKey, list);
+      markersByOwnerProject.set(ev.ownerUserId, byProject);
+    }
+
+    const markersByProject = new Map<string, GitMarker[]>();
+    for (const byProject of markersByOwnerProject.values()) {
+      for (const [projectKey, list] of byProject) {
+        const merged = markersByProject.get(projectKey) ?? [];
+        merged.push(...list);
+        markersByProject.set(projectKey, merged);
+      }
+    }
+
     // 1. Editor intervals: WakaTime 15-min idle timeout + 2-min tail credit.
     const editorBySession = new Map<string, ActivityEvent[]>();
     for (const ev of events) {
       if (ev.source !== 'editor') continue;
+      if (ev.type === 'git_commit' || ev.type === 'git_push') continue;
       const sid = `${ev.ownerUserId}:${ev.sessionId ?? ev.key}`;
       const list = editorBySession.get(sid) ?? [];
       list.push(ev);
@@ -750,6 +919,7 @@ export class DailyTimelineCard {
           pageTitle: null,
           pageUrl: null,
           provider: null,
+          ownerUserId: cur.ownerUserId,
         });
       }
     }
@@ -788,6 +958,7 @@ export class DailyTimelineCard {
               pageTitle: null,
               pageUrl: null,
               provider: open.provider ?? ev.provider ?? 'google_meet',
+              ownerUserId: open.ownerUserId,
             });
             emitted = true;
           }
@@ -811,6 +982,7 @@ export class DailyTimelineCard {
             pageTitle: null,
             pageUrl: null,
             provider: open.provider ?? 'google_meet',
+            ownerUserId: open.ownerUserId,
           });
         }
       }
@@ -833,6 +1005,7 @@ export class DailyTimelineCard {
         pageTitle: null,
         pageUrl: null,
         provider: null,
+        ownerUserId: entry.ownerUserId,
       });
     }
 
@@ -852,40 +1025,13 @@ export class DailyTimelineCard {
         pageTitle: visit.pageTitle || domain,
         pageUrl: visit.sanitizedUrl,
         provider: null,
+        ownerUserId: visit.ownerUserId,
       });
     }
 
-    const grouped = new Map<string, { label: string; intervals: RawInterval[] }>();
-    for (const iv of allIntervals) {
-      const bucket = grouped.get(iv.projectKey);
-      if (bucket) {
-        bucket.intervals.push(iv);
-      } else {
-        grouped.set(iv.projectKey, { label: iv.projectLabel, intervals: [iv] });
-      }
-    }
-
-    const built: TimelineRow[] = [];
-    const browseChildren: TimelineRow[] = [];
-    const browseIntervals: RawInterval[] = [];
-    for (const [key, bucket] of grouped) {
-      if (key.startsWith('browse:')) {
-        browseChildren.push(timelineRow(key, bucket.label, bucket.intervals));
-        browseIntervals.push(...bucket.intervals);
-      } else {
-        built.push(timelineRow(key, bucket.label, bucket.intervals));
-      }
-    }
-    if (browseChildren.length > 0) {
-      browseChildren.sort((a, b) => b.durationSeconds - a.durationSeconds || a.label.localeCompare(b.label));
-      built.push(timelineRow('browse', 'Browsing', browseIntervals, browseChildren));
-    }
-
-    built.sort((a, b) => {
-      if (a.key === 'browse') return 1;
-      if (b.key === 'browse') return -1;
-      return b.durationSeconds - a.durationSeconds;
-    });
+    const built = groupByMember
+      ? memberRows(allIntervals, memberNames, markersByOwnerProject, markerLabels)
+      : projectRows(allIntervals, markersByProject, markerLabels);
 
     const workIntervals = allIntervals.filter((interval) => interval.kind !== 'browsing');
     const workRows = built.filter((row) => row.key !== 'browse');

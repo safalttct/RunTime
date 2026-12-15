@@ -43,7 +43,7 @@ describe('Feature 1: Friday Work Summary (Asia/Kolkata weeks & WhatsApp)', () =>
     assert.match(text, /Total \(combined\): 0m/);
   });
 
-  it('formats an active week with notes, coding/meetings/manual breakdown, and matching total', () => {
+  it('formats an active week with notes, coding/meetings/manual/git breakdown, and matching total', () => {
     const text = formatWhatsAppSummary({
       weekLabel: 'Dec 7 – Dec 13, 2026',
       memberName: 'Safal',
@@ -55,12 +55,17 @@ describe('Feature 1: Friday Work Summary (Asia/Kolkata weeks & WhatsApp)', () =>
           meetingSeconds: 1800,
           manualSeconds: 600,
           combinedSeconds: 9000, // 2h 30m (overlap removed)
+          commitCount: 3,
+          pushCount: 1,
         },
       ],
       notesByProjectKey: new Map([['p1', 'Shipped Android Studio 0.1.3 and portal summary']]),
       totalCombinedSeconds: 9000,
     });
-    assert.match(text, /RunTime: 2h 30m \(Coding 2h, Meetings 30m, Manual 10m\)/);
+    assert.match(
+      text,
+      /RunTime · 2h coding · 30m meetings · 10m manual · 3 commits · 1 push/,
+    );
     assert.match(text, /Note: Shipped Android Studio 0\.1\.3 and portal summary/);
     assert.match(text, /Total \(combined\): 2h 30m/);
   });

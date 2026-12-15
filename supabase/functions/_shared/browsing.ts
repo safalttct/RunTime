@@ -62,10 +62,15 @@ export function sanitizeBrowsingUrl(raw: string): { domain: string; sanitizedUrl
   if (BLOCKED_SCHEMES.has(parsed.protocol)) {
     return null;
   }
-  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
-  if (!host || host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1') {
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '').replace(/^\[|\]$/g, '');
+  if (!hostname) {
     return null;
   }
+  const host = parsed.port
+    ? hostname.includes(':')
+      ? `[${hostname}]:${parsed.port}`
+      : `${hostname}:${parsed.port}`
+    : hostname;
 
   const segments = parsed.pathname.split('/').map((segment) => {
     if (!segment) return segment;

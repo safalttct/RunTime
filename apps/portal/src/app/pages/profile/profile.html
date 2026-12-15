@@ -1,0 +1,122 @@
+<div class="flex flex-col gap-6 lg:gap-8">
+  <app-page-header
+    eyebrow="Account"
+    title="Profile"
+    description="Update the name teammates see, manage your password, and connect GitHub."
+  />
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ message }}
+    </p>
+  }
+
+  @if (notice(); as message) {
+    <p role="status" class="rounded-2xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-foreground">
+      {{ message }}
+    </p>
+  }
+
+  <app-section-card title="Name" description="Shown in the account menu and on team reports.">
+    <form class="grid max-w-md gap-4" (ngSubmit)="saveName()">
+      <div class="flex flex-col gap-2">
+        <label for="profileEmail" class="text-sm font-medium text-foreground">Email</label>
+        <input id="profileEmail" appField type="email" [value]="email()" readonly />
+      </div>
+      <div class="flex flex-col gap-2">
+        <label for="profileName" class="text-sm font-medium text-foreground">Name</label>
+        <input
+          id="profileName"
+          appField
+          type="text"
+          name="displayName"
+          maxlength="80"
+          autocomplete="name"
+          [ngModel]="displayName()"
+          (ngModelChange)="displayName.set($event)"
+          required
+        />
+      </div>
+      <p class="text-sm text-muted">{{ roleLabel() }}</p>
+      <div>
+        <button appButton type="submit" [disabled]="nameBusy()">
+          {{ nameBusy() ? 'Saving…' : 'Save name' }}
+        </button>
+      </div>
+    </form>
+  </app-section-card>
+
+  <app-section-card
+    title="Password"
+    [description]="
+      hasPassword()
+        ? 'Change the password you use with your email.'
+        : 'You signed in with GitHub, so there is no current password. Set one if you also want to sign in with email.'
+    "
+  >
+    <form class="grid max-w-md gap-4" (ngSubmit)="savePassword()">
+      @if (hasPassword()) {
+        <div class="flex flex-col gap-2">
+          <label for="currentPassword" class="text-sm font-medium text-foreground">Current password</label>
+          <input
+            id="currentPassword"
+            appField
+            type="password"
+            name="currentPassword"
+            autocomplete="current-password"
+            [ngModel]="currentPassword()"
+            (ngModelChange)="currentPassword.set($event)"
+            required
+          />
+        </div>
+      }
+      <div class="flex flex-col gap-2">
+        <label for="nextPassword" class="text-sm font-medium text-foreground">New password</label>
+        <input
+          id="nextPassword"
+          appField
+          type="password"
+          name="nextPassword"
+          autocomplete="new-password"
+          minlength="6"
+          [ngModel]="nextPassword()"
+          (ngModelChange)="nextPassword.set($event)"
+          required
+        />
+      </div>
+      <div class="flex flex-col gap-2">
+        <label for="confirmPassword" class="text-sm font-medium text-foreground">Confirm new password</label>
+        <input
+          id="confirmPassword"
+          appField
+          type="password"
+          name="confirmPassword"
+          autocomplete="new-password"
+          minlength="6"
+          [ngModel]="confirmPassword()"
+          (ngModelChange)="confirmPassword.set($event)"
+          required
+        />
+      </div>
+      <div>
+        <button appButton type="submit" [disabled]="passwordBusy()">
+          {{ passwordBusy() ? 'Saving…' : hasPassword() ? 'Update password' : 'Add password' }}
+        </button>
+      </div>
+    </form>
+  </app-section-card>
+
+  <app-section-card title="GitHub" description="Used for sign-in and importing repositories.">
+    @if (github(); as account) {
+      <p class="text-sm text-foreground">
+        Connected as <span class="font-medium">{{ account.username }}</span>
+      </p>
+    } @else if (githubEnabled()) {
+      <button appButton type="button" variant="secondary" [disabled]="githubBusy()" (click)="connectGitHub()">
+        {{ githubBusy() ? 'Opening GitHub…' : 'Connect GitHub' }}
+      </button>
+    } @else {
+      <p class="text-sm text-muted">GitHub sign-in is not enabled for this workspace.</p>
+    }
+  </app-section-card>
+</div>

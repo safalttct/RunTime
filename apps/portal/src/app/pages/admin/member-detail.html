@@ -4,18 +4,23 @@
     [title]="memberName()"
     [description]="periodDescription()"
   >
+    <div class="flex items-center gap-3">
+      <app-avatar [name]="memberName()" size="md" />
+      <div class="min-w-0 text-start">
+        <p class="text-sm text-muted">Last activity: {{ relative(lastActivity()) }}</p>
+        @if (weekendLabel(); as wkLabel) {
+          <span class="mt-1 inline-flex items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-text">
+            Weekend support · {{ wkLabel }}
+          </span>
+        }
+      </div>
+    </div>
     <a appButton variant="secondary" routerLink="/admin/members">All members</a>
   </app-page-header>
 
-  <div class="flex flex-wrap items-center gap-3">
-    <app-avatar [name]="memberName()" size="md" />
-    <p class="text-sm text-muted">Last activity: {{ relative(lastActivity()) }}</p>
-    @if (weekendLabel(); as wkLabel) {
-      <span class="inline-flex items-center rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-text">
-        Weekend support · {{ wkLabel }}
-      </span>
-    }
-  </div>
+  @if (userId()) {
+    <app-daily-timeline-card [ownerUserId]="userId()" />
+  }
 
   <app-date-range-picker align="start" [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
 
@@ -34,7 +39,7 @@
     </app-empty-state>
   }
 
-  <section aria-label="Key figures" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+  <section aria-label="Key figures" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
     <app-metric-card
       label="Coding time"
       [value]="codingValue()"
@@ -46,10 +51,18 @@
     <app-metric-card
       label="Meeting time"
       [value]="meetingValue()"
-      hint="Google Meet time in this period"
+      hint="Google Meet, Zoom, and Teams"
       [status]="kpiStatus()"
     >
       <svg icon lucideVideo [size]="20"></svg>
+    </app-metric-card>
+    <app-metric-card
+      label="Browsing time"
+      [value]="browsingValue()"
+      hint="Pages this member visited"
+      [status]="kpiStatus()"
+    >
+      <svg icon lucideGlobe [size]="20"></svg>
     </app-metric-card>
     <app-metric-card
       label="Combined time"
@@ -113,15 +126,15 @@
 
   <div class="grid gap-4 sm:gap-6 lg:grid-cols-12">
     <div class="min-w-0 lg:col-span-5">
-      <app-section-card title="Time mix" description="Coding versus meetings in this period.">
+      <app-section-card title="Time mix" description="Coding, meetings, and browsing in this period.">
         @if (periodBusy() && !period()) {
           <app-skeleton-donut label="Loading time mix" />
         } @else {
           <app-donut-chart
             [segments]="distribution()"
             [centerValue]="distributionCenter()"
-            centerLabel="Combined"
-            ariaLabel="Member coding and meeting time distribution"
+            centerLabel="This period"
+            ariaLabel="Member coding, meeting, and browsing time distribution"
             emptyText="No time in this period"
             emptyDescription="Coding and meetings split this chart once this member has activity."
             emptyActionLabel="Open reports"

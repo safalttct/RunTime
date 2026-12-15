@@ -89,6 +89,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./pages/reports/member-reports').then((m) => m.MemberReportsPage),
       },
+      {
+        path: 'profile',
+        title: 'Profile · RunTime',
+        loadComponent: () => import('./pages/profile/profile').then((m) => m.ProfilePage),
+      },
     ],
   },
   {
@@ -160,6 +165,11 @@ export const routes: Routes = [
         title: 'Team Reports · RunTime',
         loadComponent: () =>
           import('./pages/reports/admin-reports').then((m) => m.AdminReportsPage),
+      },
+      {
+        path: 'profile',
+        title: 'Profile · RunTime',
+        loadComponent: () => import('./pages/profile/profile').then((m) => m.ProfilePage),
       },
     ],
   },

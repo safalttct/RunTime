@@ -5,16 +5,13 @@
     description="Browse non-admin members and open anyone’s tracked coding and meeting time."
   />
 
-  @if (error(); as message) {
+  @if (memberList.error(); as message) {
     <p role="alert" class="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
       {{ message }}
     </p>
   }
 
-  <app-section-card
-    title="Members"
-    [description]="busy() ? 'Loading…' : filtered().length + ' of ' + members().length + ' members'"
-  >
+  <app-section-card title="Members" [description]="listDescription()">
     <div class="mb-4 max-w-md">
       <label for="memberFilter" class="mb-2 block text-sm font-medium text-foreground">Search</label>
       <input
@@ -28,7 +25,7 @@
       />
     </div>
 
-    @if (busy() && members().length === 0) {
+    @if (memberList.loading() && memberList.items().length === 0) {
       <div class="flex flex-col gap-2" role="status" aria-live="polite">
         <span class="sr-only">Loading members</span>
         @for (i of [0, 1, 2, 3, 4]; track i) {
@@ -47,14 +44,14 @@
           </div>
         }
       </div>
-    } @else if (filtered().length === 0) {
+    } @else if (memberList.items().length === 0) {
       <app-empty-state
         title="No members found"
         description="Team members (non-admin) will appear here once they join RunTime Team."
       />
     } @else {
       <ul class="flex flex-col gap-2">
-        @for (member of filtered(); track member.userId) {
+        @for (member of memberList.items(); track member.userId) {
           <li>
             <a
               [routerLink]="['/admin/members', member.userId]"
@@ -72,6 +69,11 @@
           </li>
         }
       </ul>
+      <app-load-more
+        [hasMore]="memberList.hasMore()"
+        [loading]="memberList.loading()"
+        (loadMore)="memberList.loadMore()"
+      />
     }
   </app-section-card>
 </div>

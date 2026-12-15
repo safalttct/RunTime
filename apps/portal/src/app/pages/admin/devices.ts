@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LucideMonitorSmartphone, LucideTriangleExclamationPoint, LucideX } from '@lucide/angular';
 import { relativeTime } from '../../core/analytics/dashboard-math';
+import { PagedList } from '../../core/pagination/paged-list';
 import { formatQueueStatus } from '../../core/devices/connection-check';
 import {
   TeamDataService,
@@ -14,6 +15,7 @@ import { ButtonDirective } from '../../shared/ui/button.directive';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { FieldDirective } from '../../shared/ui/field.directive';
 import { Skeleton } from '../../shared/ui/skeleton';
+import { LoadMore } from '../../shared/ui/load-more';
 import { MetricCard } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
@@ -33,6 +35,7 @@ type StatusFilter = 'all' | TeamDeviceStatus;
     FieldDirective,
     LucideMonitorSmartphone,
     Skeleton,
+    LoadMore,
     LucideTriangleExclamationPoint,
     LucideX,
     MetricCard,
@@ -42,15 +45,22 @@ type StatusFilter = 'all' | TeamDeviceStatus;
   ],
   templateUrl: './devices.html',
 })
-export class AdminDevicesPage implements OnInit {
+export class AdminDevicesPage implements OnInit, OnDestroy {
   private readonly team = inject(TeamDataService);
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly devices = signal<TeamDeviceRow[]>([]);
-  protected readonly busy = signal(true);
+  protected readonly deviceList = new PagedList<TeamDeviceRow>((cursor) =>
+    this.team.listTeamDevicesPage(cursor, {
+      status: this.statusFilter(),
+      search: this.filter().trim(),
+    }),
+  );
   protected readonly actionBusy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly filter = signal('');
   protected readonly statusFilter = signal<StatusFilter>('all');
+  protected readonly countsReady = signal(false);
+  protected readonly statusCounts = signal({ active: 0, inactive: 0, revoked: 0 });
 
   protected readonly statusOptions: readonly SegmentOption[] = [
     { value: 'all', label: 'All' },
@@ -59,49 +69,43 @@ export class AdminDevicesPage implements OnInit {
     { value: 'revoked', label: 'Revoked' },
   ];
 
-  protected readonly activeCount = computed(
-    () => this.devices().filter((d) => d.status === 'active').length,
-  );
-  protected readonly inactiveCount = computed(
-    () => this.devices().filter((d) => d.status === 'inactive').length,
-  );
-  protected readonly revokedCount = computed(
-    () => this.devices().filter((d) => d.status === 'revoked').length,
-  );
-
-  protected readonly filtered = computed(() => {
-    const q = this.filter().trim().toLowerCase();
-    const status = this.statusFilter();
-    return this.devices().filter((device) => {
-      if (status !== 'all' && device.status !== status) {
-        return false;
-      }
-      if (!q) {
-        return true;
-      }
-      const haystack = [
-        device.ownerName,
-        device.label ?? '',
-        device.source,
-        device.status,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
+  protected readonly alertMessage = computed(() => this.error() ?? this.deviceList.error());
+  protected readonly activeCount = computed(() => this.statusCounts().active);
+  protected readonly inactiveCount = computed(() => this.statusCounts().inactive);
+  protected readonly revokedCount = computed(() => this.statusCounts().revoked);
+  protected readonly listDescription = computed(() => {
+    if (this.deviceList.loading() && this.deviceList.items().length === 0) {
+      return 'Loading…';
+    }
+    const shown = this.deviceList.items().length;
+    return this.deviceList.hasMore() ? `Showing ${shown}` : `${shown} devices`;
   });
 
   async ngOnInit(): Promise<void> {
-    await this.reload();
+    void this.loadCounts();
+    await this.deviceList.reset();
+  }
+
+  ngOnDestroy(): void {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
   }
 
   protected setFilter(value: string): void {
     this.filter.set(value);
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+    }
+    this.searchTimer = setTimeout(() => {
+      void this.deviceList.reset();
+    }, 250);
   }
 
   protected setStatusFilter(value: string): void {
     if (value === 'all' || value === 'active' || value === 'inactive' || value === 'revoked') {
       this.statusFilter.set(value);
+      void this.deviceList.reset();
     }
   }
 
@@ -113,27 +117,13 @@ export class AdminDevicesPage implements OnInit {
     return formatQueueStatus(device);
   }
 
-  protected statusLabel(status: TeamDeviceStatus): string {
-    if (status === 'active') {
-      return 'Active';
-    }
-    if (status === 'inactive') {
-      return 'Inactive';
-    }
-    return 'Revoked';
-  }
-
   protected sourceLabel(source: 'editor' | 'meet'): string {
     return source === 'meet' ? 'Chrome · Meet' : 'Editor';
   }
 
   protected async reload(): Promise<void> {
-    this.busy.set(true);
-    this.error.set(null);
-    const result = await this.team.listTeamDevices();
-    this.devices.set(result.devices);
-    this.error.set(result.error);
-    this.busy.set(false);
+    void this.loadCounts();
+    await this.deviceList.reset();
   }
 
   protected async revoke(device: TeamDeviceRow): Promise<void> {
@@ -149,5 +139,13 @@ export class AdminDevicesPage implements OnInit {
       return;
     }
     await this.reload();
+  }
+
+  private async loadCounts(): Promise<void> {
+    const counts = await this.team.countTeamDeviceStatuses();
+    if (!counts.error) {
+      this.statusCounts.set({ active: counts.active, inactive: counts.inactive, revoked: counts.revoked });
+    }
+    this.countsReady.set(true);
   }
 }
