@@ -1,4 +1,4 @@
-import type { ActivityEvent, DeviceQueueReport } from '@runtime/tracking-core';
+import type { ActivityEvent, BrowsingVisitPayload, DeviceQueueReport } from '@runtime/tracking-core';
 
 export interface PairCompleteResult {
   deviceToken: string;
@@ -117,6 +117,31 @@ export async function ingestEvents(
   return data.ackedIds ?? data.acknowledgedIds ?? data.acknowledged ?? [];
 }
 
+/** Upload browsing visits. Ended visits are removed locally only after the server acks them. */
+export async function ingestBrowsingVisits(
+  supabaseUrl: string,
+  deviceToken: string,
+  visits: BrowsingVisitPayload[],
+  queue: DeviceQueueReport,
+): Promise<string[] | null> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/ingest`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${deviceToken}`,
+    },
+    body: JSON.stringify({ events: [], queue, browsingVisits: visits }),
+  });
+  if (res.status === 401 || res.status === 403) {
+    throw new DeviceAuthError(res.status, 'Device token rejected.');
+  }
+  if (!res.ok) {
+    return null;
+  }
+  const data = (await res.json()) as { visitIds?: string[] };
+  return Array.isArray(data.visitIds) ? data.visitIds : null;
+}
+
 export async function fetchProjects(
   supabaseUrl: string,
   deviceToken: string,
@@ -157,6 +182,43 @@ export async function fetchProjects(
   }
 
   return out;
+}
+
+export interface TodaySummaryResult {
+  date: string;
+  ownerUserId: string;
+  timeZone: string;
+  meetingSeconds: number;
+}
+
+/** Today's meeting seconds. The popup adds this browser's browsing time itself. */
+export async function fetchTodaySummary(
+  supabaseUrl: string,
+  deviceToken: string,
+): Promise<TodaySummaryResult | null> {
+  const res = await fetch(`${trimSlash(supabaseUrl)}/functions/v1/today-summary`, {
+    headers: { Authorization: `Bearer ${deviceToken}` },
+  });
+  if (res.status === 401 || res.status === 403) {
+    throw new DeviceAuthError(res.status, 'Device token rejected.');
+  }
+  if (!res.ok) {
+    return null;
+  }
+  const data = (await res.json()) as Partial<TodaySummaryResult>;
+  if (
+    typeof data.date !== 'string' ||
+    typeof data.meetingSeconds !== 'number' ||
+    !Number.isFinite(data.meetingSeconds)
+  ) {
+    return null;
+  }
+  return {
+    date: data.date,
+    ownerUserId: typeof data.ownerUserId === 'string' ? data.ownerUserId : '',
+    timeZone: typeof data.timeZone === 'string' && data.timeZone ? data.timeZone : 'Asia/Kolkata',
+    meetingSeconds: Math.max(0, Math.floor(data.meetingSeconds)),
+  };
 }
 
 /** Find or create a team project by name (device token). */

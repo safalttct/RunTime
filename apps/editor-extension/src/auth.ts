@@ -10,9 +10,6 @@ export const PENDING_SIGNIN_STATE_KEY = 'runtime.pendingSignInState';
 export const EXTENSION_PATH_KEY = 'runtime.extensionPath';
 const INSTALL_MARKER_FILE = 'install-marker.json';
 
-/** Absolute device-session lifetime after enroll/pair (matches Chrome: 12 hours). */
-export const DEVICE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-
 const DEFAULT_PORTAL_URL = 'https://myruntime.vercel.app';
 
 export function getPortalUrl(): string {
@@ -33,55 +30,6 @@ export function deviceLabel(): string {
     vscode.workspace.getConfiguration('runtime').get<string>('deviceLabel', '').trim() ||
     `${vscode.env.appName} @ ${vscode.env.machineId.slice(0, 8)}`
   );
-}
-
-export function sessionTimestamps(
-  now = Date.now(),
-  opts?: { expiresAt?: string; ttlHours?: number },
-): {
-  enrolledAt: string;
-  expiresAt: string;
-} {
-  let expiresAt: string | undefined = opts?.expiresAt?.trim() || undefined;
-  if (expiresAt) {
-    const parsed = Date.parse(expiresAt);
-    if (!Number.isFinite(parsed)) {
-      expiresAt = undefined;
-    }
-  }
-  if (!expiresAt) {
-    const ttlHours = opts?.ttlHours;
-    const ttlMs =
-      typeof ttlHours === 'number' && Number.isFinite(ttlHours) && ttlHours > 0
-        ? Math.round(ttlHours) * 60 * 60 * 1000
-        : DEVICE_SESSION_TTL_MS;
-    expiresAt = new Date(now + ttlMs).toISOString();
-  }
-  return {
-    enrolledAt: new Date(now).toISOString(),
-    expiresAt,
-  };
-}
-
-export function isSessionExpired(
-  enrolledAt: string | undefined,
-  expiresAt: string | undefined,
-  now = Date.now(),
-): boolean {
-  if (expiresAt) {
-    const expires = Date.parse(expiresAt);
-    if (Number.isFinite(expires)) {
-      return now >= expires;
-    }
-  }
-  if (enrolledAt) {
-    const enrolled = Date.parse(enrolledAt);
-    if (Number.isFinite(enrolled)) {
-      return now >= enrolled + DEVICE_SESSION_TTL_MS;
-    }
-  }
-  // No timestamps: treat as unsigned so Sign In is shown (re-auth required).
-  return true;
 }
 
 /** Packaged VSIX uses name `runtime` → id `runtime.runtime` (see scripts/package.mjs). */
@@ -166,6 +114,10 @@ export function parseEnrollUri(uri: vscode.Uri): EnrollPayload | { error: string
   };
 }
 
+/**
+ * Device sessions stay valid until explicit sign-out, uninstall, or server revocation (401/403).
+ * Clear any legacy `sessionExpiresAt` timestamp so upgrades from older builds stay connected.
+ */
 export async function applyDeviceSession(
   secrets: vscode.SecretStorage,
   globalState: vscode.Memento,
@@ -177,12 +129,8 @@ export async function applyDeviceSession(
   },
 ): Promise<void> {
   await secrets.store(DEVICE_TOKEN_KEY, opts.token);
-  const stamps = sessionTimestamps(Date.now(), {
-    expiresAt: opts.sessionExpiresAt,
-    ttlHours: opts.sessionTtlHours,
-  });
-  await globalState.update(SESSION_ENROLLED_AT_KEY, stamps.enrolledAt);
-  await globalState.update(SESSION_EXPIRES_AT_KEY, stamps.expiresAt);
+  await globalState.update(SESSION_ENROLLED_AT_KEY, new Date().toISOString());
+  await globalState.update(SESSION_EXPIRES_AT_KEY, undefined);
   await globalState.update(PENDING_SIGNIN_STATE_KEY, undefined);
 
   if (opts.supabaseUrl) {

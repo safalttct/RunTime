@@ -6,6 +6,8 @@
 
   <!-- Only core IntelliJ Platform required for MVP; no hard Flutter/Dart plugin dependency. -->
   <depends>com.intellij.modules.platform</depends>
+  <!-- Bundled with Android Studio; used for commit/push milestones (zero coding minutes). -->
+  <depends optional="true" config-file="runtime-git.xml">Git4Idea</depends>
 
   <extensions defaultExtensionNs="com.intellij">
     <applicationService serviceImplementation="app.myruntime.androidstudio.RunTimeAppService"/>

@@ -49,6 +49,7 @@
   <ItemGroup>
     <Compile Include="CommandIds.cs" />
     <Compile Include="DpapiSessionStore.cs" />
+    <Compile Include="GitMilestoneTracker.cs" />
     <Compile Include="LoopbackSignIn.cs" />
     <Compile Include="RunTimePackage.cs" />
     <Compile Include="TextViewListener.cs" />

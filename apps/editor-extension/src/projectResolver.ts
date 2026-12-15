@@ -132,11 +132,24 @@ const UNASSIGNED: ResolvedProject = {
   repoName: undefined,
 };
 
+/**
+ * Matches standalone document basenames (e.g. `foo.plan.md`, `notes.md`, `draft.txt`)
+ * so an external document can never auto-create a team project.
+ * Legitimate repo/project names containing dots (e.g. `RunTime.Web`, `Next.js`, `api.v2`)
+ * and explicit user aliases are NOT matched here.
+ */
+export function isStandaloneDocumentBasename(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  return /\.(plan\.md|md|markdown|txt|rst|adoc|pdf|log)$/i.test(lower);
+}
+
 export class ProjectResolver {
   private aliases: ProjectAliasRow[] = [];
   private projects: ProjectRow[] = [];
   private catalogFetchedAt = 0;
   private ensureInFlight = new Map<string, Promise<ProjectRow | undefined>>();
+  /** Most recently resolved in-workspace project in this IDE window (used for multi-root plan attribution). */
+  private lastWorkspaceContext: ResolvedProject | undefined;
 
   constructor(
     private readonly catalogTtlMs = 15 * 60_000,
@@ -196,35 +209,101 @@ export class ProjectResolver {
   }
 
   /**
-   * Resolve from an open document, or fall back to the first workspace folder
-   * so the status bar can show/create a project without waiting for keystrokes.
-   * Out-of-workspace files without their own git repo (e.g. ~/.cursor/plans/*.plan.md)
-   * fall back to the active workspace folder instead of becoming filename projects.
+   * Resolve from an open document, or fall back to an unambiguous workspace folder.
+   * - Single-root window: out-of-workspace plans/docs (e.g. `~/.cursor/plans/*.plan.md`)
+   *   attribute to that window's workspace project.
+   * - Multi-root window: requires evidence of the originating workspace (the last active
+   *   in-workspace project in this window, or a unique workspace reference in the document).
+   *   If ambiguous, returns Unassigned so it flows through the existing review inbox.
+   * - No workspace: returns Unassigned and never auto-creates a project from a filename.
    */
   resolveBest(doc?: vscode.TextDocument): ResolvedProject {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+
     if (doc && doc.uri.scheme === 'file') {
-      const fromDoc = this.resolveForPath(doc.uri.fsPath);
-      if (fromDoc.repoName || fromDoc.workspaceFolder) {
+      const fromDoc = this.resolveForPath(doc.uri.fsPath, { assumeFile: true });
+      if (fromDoc.repoName || fromDoc.workspaceFolder || fromDoc.gitRoot) {
+        this.lastWorkspaceContext = fromDoc;
         return fromDoc;
       }
+
+      if (folders.length === 1) {
+        return this.resolveForPath(folders[0].uri.fsPath, { assumeFile: false });
+      }
+      if (folders.length > 1) {
+        const fromHistory = this.matchingLastWorkspaceContext(folders);
+        if (fromHistory) {
+          return fromHistory;
+        }
+        const fromEvidence = this.inferWorkspaceFromDocument(doc, folders);
+        if (fromEvidence) {
+          return fromEvidence;
+        }
+      }
+      return { ...UNASSIGNED };
     }
 
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (folder) {
-      return this.resolveForPath(folder.uri.fsPath);
+    if (folders.length === 1) {
+      return this.resolveForPath(folders[0].uri.fsPath, { assumeFile: false });
+    }
+    if (folders.length > 1) {
+      const fromHistory = this.matchingLastWorkspaceContext(folders);
+      if (fromHistory) {
+        return fromHistory;
+      }
     }
 
     return { ...UNASSIGNED };
   }
 
-  resolveForDocument(doc: vscode.TextDocument | undefined): ResolvedProject {
-    if (!doc || doc.uri.scheme !== 'file') {
-      return this.resolveBest();
+  private matchingLastWorkspaceContext(
+    folders: readonly vscode.WorkspaceFolder[],
+  ): ResolvedProject | undefined {
+    const prev = this.lastWorkspaceContext;
+    if (!prev?.workspaceFolder) {
+      return undefined;
     }
-    return this.resolveForPath(doc.uri.fsPath);
+    const prevNorm = normalizeKey(prev.workspaceFolder);
+    const match = folders.find((f) => normalizeKey(f.uri.fsPath) === prevNorm);
+    return match ? this.resolveForPath(match.uri.fsPath, { assumeFile: false }) : undefined;
   }
 
-  resolveForPath(folderOrFilePath: string): ResolvedProject {
+  private inferWorkspaceFromDocument(
+    doc: vscode.TextDocument,
+    folders: readonly vscode.WorkspaceFolder[],
+  ): ResolvedProject | undefined {
+    let text = '';
+    try {
+      text = typeof doc.getText === 'function' ? doc.getText().slice(0, 16_000) : '';
+    } catch {
+      return undefined;
+    }
+    if (!text) {
+      return undefined;
+    }
+    const lowerText = text.replace(/\\/g, '/').toLowerCase();
+    const hits: vscode.WorkspaceFolder[] = [];
+    for (const folder of folders) {
+      const normPath = normalizeKey(folder.uri.fsPath);
+      const base = path.basename(folder.uri.fsPath).toLowerCase();
+      if (
+        (normPath && lowerText.includes(normPath)) ||
+        (base.length >= 3 && new RegExp(`\\b${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text))
+      ) {
+        hits.push(folder);
+      }
+    }
+    if (hits.length === 1) {
+      return this.resolveForPath(hits[0].uri.fsPath, { assumeFile: false });
+    }
+    return undefined;
+  }
+
+  resolveForDocument(doc: vscode.TextDocument | undefined): ResolvedProject {
+    return this.resolveBest(doc);
+  }
+
+  resolveForPath(folderOrFilePath: string, opts?: { assumeFile?: boolean }): ResolvedProject {
     const folder =
       vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folderOrFilePath)) ??
       vscode.workspace.workspaceFolders?.find(
@@ -232,8 +311,13 @@ export class ProjectResolver {
           folderOrFilePath === f.uri.fsPath ||
           folderOrFilePath.startsWith(`${f.uri.fsPath}${path.sep}`),
       );
-    const isFile =
-      fs.existsSync(folderOrFilePath) && fs.statSync(folderOrFilePath).isFile();
+    let statIsFile = false;
+    try {
+      statIsFile = fs.existsSync(folderOrFilePath) && fs.statSync(folderOrFilePath).isFile();
+    } catch {
+      statIsFile = false;
+    }
+    const isFile = opts?.assumeFile === true || statIsFile;
     const startPath = isFile ? path.dirname(folderOrFilePath) : folderOrFilePath;
     const workspacePath = folder?.uri.fsPath ?? (isFile ? undefined : folderOrFilePath);
 
@@ -326,6 +410,13 @@ export class ProjectResolver {
   /** Match or auto-create team project for a resolved workspace/repo. */
   async assignProject(resolved: ResolvedProject): Promise<ResolvedProject> {
     if (resolved.projectId || !resolved.repoName) {
+      return resolved;
+    }
+    // Never auto-create a project from a standalone document basename without a git/workspace root.
+    if (!resolved.gitRoot && !resolved.workspaceFolder) {
+      return resolved;
+    }
+    if (!resolved.gitRoot && isStandaloneDocumentBasename(resolved.repoName)) {
       return resolved;
     }
     const ensured = await this.ensureNamedProject(resolved.repoName);

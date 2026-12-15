@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":core"))
     intellijPlatform {
         intellijIdeaCommunity("2024.2.4")
+        bundledPlugin("Git4Idea")
         pluginVerifier()
         zipSigner()
     }

@@ -1,0 +1,5 @@
+<idea-plugin>
+  <extensions defaultExtensionNs="com.intellij">
+    <checkinHandlerFactory implementation="app.myruntime.androidstudio.RuntimeGitCheckinHandlerFactory"/>
+  </extensions>
+</idea-plugin>

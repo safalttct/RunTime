@@ -5,7 +5,7 @@ import {
   sendBatchWithIsolation,
   type ActivityEvent,
 } from '@runtime/tracking-core';
-import { ingestEvents, isDeviceAuthError, isPermanentIngestRejection } from './api';
+import { ingestBrowsingVisits, ingestEvents, isDeviceAuthError, isPermanentIngestRejection } from './api';
 import { clearExpiredDeviceSession, pauseDeviceSession, patchStorage, readStorage } from './storage';
 
 const BATCH_SIZE = Math.min(40, INGEST_BATCH_MAX);
@@ -57,6 +57,12 @@ export async function getSyncState(): Promise<{
   if (!storage.deviceToken) {
     return { state: 'offline', depth };
   }
+  // An empty queue has nothing left to retry. Drop a leftover error so the popup
+  // does not stay on "Error (0)" after the failed events were already handled.
+  if (storage.syncError && depth === 0) {
+    await patchStorage({ syncError: undefined });
+    return { state: flushing ? 'syncing' : 'idle', depth };
+  }
   if (storage.syncError) {
     return { state: 'error', error: storage.syncError, depth };
   }
@@ -81,6 +87,33 @@ export async function reportSignedOutQueue(): Promise<void> {
     return;
   }
   await reportQueue(supabaseUrl, deviceToken, eventQueue, true);
+}
+
+async function flushBrowsingQueue(
+  supabaseUrl: string,
+  deviceToken: string,
+  events: readonly ActivityEvent[],
+): Promise<void> {
+  const storage = await readStorage();
+  const queued = storage.browsingQueue ?? [];
+  if (queued.length === 0) {
+    return;
+  }
+  const batch = queued.slice(0, BATCH_SIZE);
+  const visitIds = await ingestBrowsingVisits(
+    supabaseUrl,
+    deviceToken,
+    batch,
+    deviceQueueReport(events, false),
+  );
+  if (!visitIds) {
+    return;
+  }
+  const acked = new Set(visitIds);
+  const latest = (await readStorage()).browsingQueue ?? [];
+  await patchStorage({
+    browsingQueue: latest.filter((visit) => !(visit.ended && acked.has(visit.id))),
+  });
 }
 
 async function reportQueue(
@@ -120,7 +153,11 @@ export async function flushQueue(): Promise<void> {
       return;
     }
     if (eventQueue.length === 0) {
+      await flushBrowsingQueue(supabaseUrl, deviceToken, eventQueue);
       await reportQueue(supabaseUrl, deviceToken, eventQueue, false);
+      if (storage.syncError) {
+        await patchStorage({ syncError: undefined });
+      }
       return;
     }
 
@@ -159,6 +196,7 @@ export async function flushQueue(): Promise<void> {
     }
 
     const remainingQueue = (await readStorage()).eventQueue ?? [];
+    await flushBrowsingQueue(supabaseUrl, deviceToken, remainingQueue);
     await reportQueue(supabaseUrl, deviceToken, remainingQueue, false);
     if (remainingQueue.length > 0) {
       scheduleFlush(250);

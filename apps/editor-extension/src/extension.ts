@@ -22,6 +22,7 @@ import {
 import { ActivityCollector } from './collector';
 import { CodingTimer, formatTimerLabel } from './codingTimer';
 import { ensureCursorAgentHooksInstalled } from './cursorHooks';
+import { GitMilestoneTracker } from './gitMilestones';
 import { EventQueue } from './queue';
 import { ProjectResolver } from './projectResolver';
 import { StatusBarController } from './statusBar';
@@ -31,6 +32,7 @@ let collector: ActivityCollector | undefined;
 let statusBar: StatusBarController | undefined;
 let resolver: ProjectResolver | undefined;
 let codingTimer: CodingTimer | undefined;
+let gitMilestones: GitMilestoneTracker | undefined;
 let secrets: vscode.SecretStorage | undefined;
 let globalState: vscode.Memento | undefined;
 let cachedDeviceToken: string | undefined;
@@ -209,6 +211,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   collector = new ActivityCollector(queue, resolver, codingTimer, (project) => {
     statusBar?.setProject(project);
   });
+  gitMilestones = new GitMilestoneTracker(queue, resolver);
 
   await queue.load();
   statusBar.show();
@@ -219,6 +222,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
   statusBar.setProject(collector.project);
   collector.start();
+  gitMilestones.start();
 
   let signedIn = await ensureActiveSession();
 
@@ -499,6 +503,7 @@ async function checkForExtensionUpdate(context: vscode.ExtensionContext): Promis
 }
 
 export async function deactivate(): Promise<void> {
+  gitMilestones?.dispose();
   await collector?.dispose();
   codingTimer?.dispose();
   statusBar?.hide();

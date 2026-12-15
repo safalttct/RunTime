@@ -1,37 +1,63 @@
-import type { ActivityEvent } from '@runtime/tracking-core';
+import type { ActivityEvent, BrowsingVisitPayload, MeetingProvider } from '@runtime/tracking-core';
 import type { ProjectRow } from './api';
+import type { CachedTodaySummary } from './today-format';
+
+export interface ActiveBrowsingVisit {
+  visitId: string;
+  tabId: number;
+  windowId: number;
+  startedAt: string;
+  lastCheckpointAt: string;
+  domain: string;
+  sanitizedUrl: string;
+  pageTitle: string;
+}
 
 export interface CallSessionState {
   sessionId: string;
   ownerTabId: number;
+  ownerFrameId?: number;
   projectId?: string;
   joinedAt: string;
   lastCheckpointAt: string;
   pickerShown: boolean;
   manual?: boolean;
   elapsedSeconds: number;
+  provider?: MeetingProvider;
 }
-
-/** Absolute device-session lifetime after enroll/pair (12 hours). */
-export const DEVICE_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export interface RuntimeStorage {
   supabaseUrl?: string;
   deviceToken?: string;
   /** ISO timestamp when the device was enrolled or paired. */
   enrolledAt?: string;
-  /** ISO timestamp when the device session expires. */
+  /** @deprecated Legacy field cleared on new pairings; devices do not expire on a timer. */
   sessionExpiresAt?: string;
   eventQueue?: ActivityEvent[];
+  browsingQueue?: BrowsingVisitPayload[];
   projects?: ProjectRow[];
   sessions?: Record<string, CallSessionState>;
   syncError?: string;
+  browsingTrackingEnabled?: boolean;
+  browsingPaused?: boolean;
+  ignoredDomains?: string[];
+  activeBrowsingVisit?: ActiveBrowsingVisit;
+  browsingTodaySeconds?: number;
+  browsingTodayDate?: string;
+  zoomHandoffNotice?: boolean;
+  teamsHandoffNotice?: boolean;
+  browsingFlagSynced?: boolean;
+  todaySummary?: CachedTodaySummary;
 }
 
 const DEFAULTS: RuntimeStorage = {
   eventQueue: [],
+  browsingQueue: [],
   sessions: {},
   projects: [],
+  ignoredDomains: [],
+  browsingTrackingEnabled: false,
+  browsingPaused: false,
 };
 
 const STORAGE_KEYS: (keyof RuntimeStorage)[] = [
@@ -40,9 +66,20 @@ const STORAGE_KEYS: (keyof RuntimeStorage)[] = [
   'enrolledAt',
   'sessionExpiresAt',
   'eventQueue',
+  'browsingQueue',
   'projects',
   'sessions',
   'syncError',
+  'browsingTrackingEnabled',
+  'browsingPaused',
+  'ignoredDomains',
+  'activeBrowsingVisit',
+  'browsingTodaySeconds',
+  'browsingTodayDate',
+  'zoomHandoffNotice',
+  'teamsHandoffNotice',
+  'browsingFlagSynced',
+  'todaySummary',
 ];
 
 /** Serialize session read-modify-write so project assignment can't be clobbered. */
@@ -50,29 +87,13 @@ let sessionWriteChain: Promise<unknown> = Promise.resolve();
 
 export function deviceSessionTimestamps(
   now = Date.now(),
-  opts?: { sessionExpiresAt?: string; sessionTtlHours?: number },
 ): {
   enrolledAt: string;
-  sessionExpiresAt: string;
+  sessionExpiresAt: undefined;
 } {
-  let sessionExpiresAt = opts?.sessionExpiresAt?.trim() || undefined;
-  if (sessionExpiresAt) {
-    const parsed = Date.parse(sessionExpiresAt);
-    if (!Number.isFinite(parsed)) {
-      sessionExpiresAt = undefined;
-    }
-  }
-  if (!sessionExpiresAt) {
-    const ttlHours = opts?.sessionTtlHours;
-    const ttlMs =
-      typeof ttlHours === 'number' && Number.isFinite(ttlHours) && ttlHours > 0
-        ? Math.round(ttlHours) * 60 * 60 * 1000
-        : DEVICE_SESSION_TTL_MS;
-    sessionExpiresAt = new Date(now + ttlMs).toISOString();
-  }
   return {
     enrolledAt: new Date(now).toISOString(),
-    sessionExpiresAt,
+    sessionExpiresAt: undefined,
   };
 }
 
@@ -152,6 +173,9 @@ export async function clearDeviceSession(): Promise<RuntimeStorage> {
     projects: [],
     sessions: {},
     eventQueue: [],
+    browsingQueue: [],
+    activeBrowsingVisit: undefined,
     syncError: undefined,
+    todaySummary: undefined,
   });
 }

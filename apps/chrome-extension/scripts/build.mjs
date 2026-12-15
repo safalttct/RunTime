@@ -36,6 +36,18 @@ await esbuild.build({
 
 await esbuild.build({
   ...shared,
+  entryPoints: [path.join(root, 'src/zoom-content.ts')],
+  outfile: path.join(dist, 'zoom-content.js'),
+});
+
+await esbuild.build({
+  ...shared,
+  entryPoints: [path.join(root, 'src/teams-content.ts')],
+  outfile: path.join(dist, 'teams-content.js'),
+});
+
+await esbuild.build({
+  ...shared,
   entryPoints: [path.join(root, 'src/popup.ts')],
   outfile: path.join(dist, 'popup.js'),
 });

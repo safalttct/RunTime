@@ -4,6 +4,7 @@ import app.myruntime.core.ActivityTracker
 import app.myruntime.core.DeviceAuthException
 import app.myruntime.core.DeviceSession
 import app.myruntime.core.FlutterProjectResolver
+import app.myruntime.core.GitMilestones
 import app.myruntime.core.IngestHttpException
 import app.myruntime.core.InstallMarkerStore
 import app.myruntime.core.OwnerKey
@@ -34,6 +35,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.ex.AnActionListener
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.command.CommandProcessor
@@ -276,6 +278,53 @@ class RunTimeAppService : Disposable {
         if (FlutterProjectResolver.isIgnoredGeneratedOrBuildPath(path)) return
         val resolved = resolveProjectForWindow(project, path) ?: return
         tracker.recordActivity(resolved.projectId, language, Instant.now(), forceHeartbeat)
+    }
+
+    /** Successful Commit tool-window / Commit action. Arms a short push window for Commit and Push. */
+    fun onGitCommitSuccess(project: Project, repoRoot: String) {
+        val active = session ?: return
+        val tip = readHeadCommit(repoRoot) ?: return
+        val resolved = resolveProjectForWindow(project, repoRoot) ?: FlutterProjectResolver().resolve(Path.of(repoRoot))
+        val repoKey = resolved.gitRoot?.toString() ?: resolved.repoName ?: repoRoot
+        val event = GitMilestones.buildEvent(
+            kind = "commit",
+            repoKey = repoKey,
+            tipOrCommitId = tip,
+            projectId = resolved.projectId,
+            occurredAtIso = Instant.now().toString(),
+        ) ?: return
+        queue.enqueue(active.toOwnerKey(), event)
+        GitPushIntent.arm(repoRoot)
+        if (resolved.projectId == null && !resolved.repoName.isNullOrBlank()) {
+            ensureProjectInBackground(project, resolved.repoName!!)
+        }
+    }
+
+    /** Successful Push that advanced the upstream tip (after an armed push intent). */
+    fun onGitPushSuccess(project: Project, repoRoot: String, tip: String) {
+        val active = session ?: return
+        val resolved = resolveProjectForWindow(project, repoRoot) ?: FlutterProjectResolver().resolve(Path.of(repoRoot))
+        val repoKey = resolved.gitRoot?.toString() ?: resolved.repoName ?: repoRoot
+        val event = GitMilestones.buildEvent(
+            kind = "push",
+            repoKey = repoKey,
+            tipOrCommitId = tip,
+            projectId = resolved.projectId,
+            occurredAtIso = Instant.now().toString(),
+        ) ?: return
+        queue.enqueue(active.toOwnerKey(), event)
+    }
+
+    private fun readHeadCommit(repoRoot: String): String? {
+        val head = Path.of(repoRoot, ".git", "HEAD")
+        if (!java.nio.file.Files.isRegularFile(head)) return null
+        val raw = runCatching { java.nio.file.Files.readString(head).trim() }.getOrNull() ?: return null
+        if (raw.startsWith("ref:")) {
+            val ref = raw.removePrefix("ref:").trim()
+            val refFile = Path.of(repoRoot, ".git", ref)
+            return runCatching { java.nio.file.Files.readString(refFile).trim() }.getOrNull()
+        }
+        return raw.takeIf { it.length >= 7 }
     }
 
     private fun preferredPathForProject(project: Project, fallback: String? = null): String? {
@@ -575,6 +624,34 @@ class RunTimeStartupActivity : ProjectActivity {
         val service = RunTimeAppService.getInstance()
         service.promptSignInIfNeeded(project)
         service.onProjectOpened(project)
+
+        runCatching {
+            GitRepoChangeBridge(project) { root, tip ->
+                service.onGitPushSuccess(project, root, tip)
+            }.start()
+        }
+
+        runCatching {
+            val actionBus = ApplicationManager.getApplication().messageBus.connect(project)
+            actionBus.subscribe(
+                com.intellij.openapi.actionSystem.ex.AnActionListener.TOPIC,
+                object : com.intellij.openapi.actionSystem.ex.AnActionListener {
+                    override fun beforeActionPerformed(
+                        action: AnAction,
+                        event: AnActionEvent,
+                    ) {
+                        val id = com.intellij.openapi.actionSystem.ActionManager.getInstance().getId(action) ?: return
+                        val isPush =
+                            id == "Vcs.Push" ||
+                                id == "Git.Push" ||
+                                (id.contains("Push", ignoreCase = true) && id.contains("Git", ignoreCase = true))
+                        if (isPush) {
+                            GitPushIntent.armAll(project)
+                        }
+                    }
+                },
+            )
+        }
 
         // Document edits: only count user-initiated commands (excludes Gradle sync, codegen, indexing).
         EditorFactory.getInstance().eventMulticaster.addDocumentListener(

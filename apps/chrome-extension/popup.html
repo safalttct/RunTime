@@ -2,174 +2,549 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Runtime Meet</title>
+    <title>RunTime</title>
     <style>
       :root {
         color-scheme: dark;
         --bg: #111111;
-        --surface: #1c1c1c;
+        --surface: #1a1a1a;
         --text: #f3eee3;
-        --muted: #a39e96;
+        --muted: #9a958c;
         --accent: #d9541e;
-        --border: #383838;
+        --border: #2e2e2e;
       }
+      * { box-sizing: border-box; }
       body {
         margin: 0;
-        min-width: 280px;
-        padding: 12px 14px;
-        font: 14px/1.4 Inter, system-ui, sans-serif;
+        width: 300px;
+        padding: 12px;
+        font: 13px/1.35 Inter, system-ui, sans-serif;
         color: var(--text);
         background: var(--bg);
       }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
       h1 {
-        margin: 0 0 10px;
-        font: 700 16px/1.2 system-ui, sans-serif;
+        margin: 0;
+        font: 700 15px/1.2 system-ui, sans-serif;
         color: #fff;
       }
       h1 span { color: var(--accent); }
-      p.lead {
-        margin: 0 0 12px;
-        color: var(--muted);
-        font-size: 13px;
-      }
-      label {
-        display: block;
-        margin: 8px 0 4px;
-        font-size: 12px;
+      .header-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
         color: var(--muted);
       }
-      input {
-        width: 100%;
-        box-sizing: border-box;
-        border-radius: 8px;
+      .sync-pill {
+        padding: 2px 7px;
+        border-radius: 999px;
         border: 1px solid var(--border);
         background: var(--surface);
         color: var(--text);
-        padding: 8px 10px;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .sync-pill.error {
+        border-color: rgba(255, 130, 130, 0.45);
+        color: #ffb4b4;
+      }
+      .icon-btn {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        margin: 0;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface);
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .icon-btn:hover {
+        color: #fff;
+        border-color: #444;
+      }
+      .card {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 8px;
+      }
+      .today-card {
+        text-align: center;
+        padding: 12px 10px;
+      }
+      .today-split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .today-value {
+        font: 700 16px/1.2 system-ui, sans-serif;
+        color: #fff;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+      .today-label {
+        margin-top: 4px;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+      .today-stale {
+        margin-top: 4px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .section-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        margin: 0 0 6px;
+      }
+      .divider {
+        height: 1px;
+        background: var(--border);
+        margin: 9px 0;
+      }
+      .site-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .site-info {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .site-host {
+        min-width: 0;
+        font-weight: 600;
+        color: #fff;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 0;
+      }
+      .badge {
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+      .badge.ignored {
+        border-color: rgba(217, 84, 30, 0.5);
+        background: rgba(217, 84, 30, 0.16);
+        color: #ffb899;
+      }
+      label {
+        display: block;
+        margin: 6px 0 4px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      input[type="text"],
+      input[type="url"],
+      select {
+        width: 100%;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        padding: 6px 8px;
+        font-size: 12px;
       }
       .row {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         gap: 8px;
-        margin: 6px 0;
+        margin: 4px 0;
+        font-size: 12px;
       }
       .row strong { color: #fff; }
-      select {
-        width: 100%;
-        box-sizing: border-box;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: var(--surface);
-        color: var(--text);
-        padding: 8px 10px;
-        margin-bottom: 4px;
-      }
       button {
         border: 0;
-        border-radius: 8px;
-        padding: 8px 10px;
+        border-radius: 7px;
+        padding: 7px 10px;
         cursor: pointer;
-        font-weight: 600;
-        margin-top: 8px;
-        width: 100%;
-      }
-      .primary { background: var(--accent); color: #fff; }
-      .secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-      .linkish {
-        background: transparent;
-        color: var(--accent);
-        border: 0;
-        padding: 0;
-        margin-top: 10px;
-        width: auto;
         font-size: 12px;
         font-weight: 600;
-        text-align: left;
+        width: 100%;
+        margin-top: 6px;
       }
-      .actions { display: flex; gap: 8px; }
+      .btn-sm {
+        width: auto;
+        margin-top: 0;
+        padding: 4px 9px;
+        font-size: 11px;
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+      .primary { background: var(--accent); color: #fff; }
+      .secondary { background: #262626; color: var(--text); border: 1px solid var(--border); }
+      .linkish {
+        background: transparent;
+        color: var(--muted);
+        border: 0;
+        padding: 0;
+        margin: 0;
+        width: auto;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .linkish:hover { color: var(--text); }
+      .linkish.accent { color: var(--accent); }
+      .actions { display: flex; gap: 6px; margin-top: 6px; }
       .actions button { width: auto; flex: 1; margin-top: 0; }
-      #pair-error, #sign-in-error { color: #ffb4b4; min-height: 1.2em; font-size: 12px; }
+      .error { color: #ffb4b4; font-size: 11px; margin: 6px 0 0; }
       [hidden] { display: none !important; }
-      details { margin-top: 12px; }
+      details { margin-top: 8px; }
       summary {
         cursor: pointer;
         color: var(--muted);
-        font-size: 12px;
-      }
-      .version {
-        margin: 12px 0 0;
-        color: var(--muted);
         font-size: 11px;
-        letter-spacing: 0.02em;
+        user-select: none;
       }
-      #meet-gate-block strong { color: #fff; }
+      .add-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .add-row input { flex: 1; min-width: 0; }
+      #ignored-list {
+        list-style: none;
+        padding: 0;
+        margin: 8px 0 0;
+        max-height: 150px;
+        overflow-y: auto;
+      }
+      #ignored-list li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        padding: 4px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      #ignored-list li span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text);
+      }
       #update-banner {
-        margin: 0 0 12px;
-        padding: 10px;
-        border-radius: 10px;
+        margin: 0 0 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
         border: 1px solid rgba(217, 84, 30, 0.45);
         background: rgba(217, 84, 30, 0.14);
         font-size: 12px;
-        line-height: 1.4;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
       }
-      #update-banner strong { color: #fff; display: block; margin-bottom: 2px; }
-      #update-banner button { margin-top: 8px; padding: 6px 10px; font-size: 12px; }
+      #update-banner strong { color: #fff; font-size: 12px; }
+      .footer {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-top: 2px;
+      }
+      .footer-links {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #open-portal { width: 100%; }
+      #browsing-trace {
+        margin: 6px 0 0;
+        padding-left: 16px;
+        max-height: 120px;
+        overflow: auto;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      #settings-view {
+        max-height: 520px;
+        overflow-y: auto;
+      }
+      .settings-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .settings-header h2 {
+        margin: 0;
+        font: 700 14px/1.2 system-ui, sans-serif;
+        color: #fff;
+      }
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .toggle-copy {
+        min-width: 0;
+      }
+      .toggle-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: #fff;
+      }
+      .toggle-sub {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .switch {
+        position: relative;
+        display: inline-block;
+        width: 36px;
+        height: 20px;
+        margin: 0;
+        flex-shrink: 0;
+      }
+      .switch input {
+        opacity: 0;
+        width: 36px;
+        height: 20px;
+        margin: 0;
+        position: absolute;
+        inset: 0;
+        cursor: pointer;
+        z-index: 1;
+      }
+      .slider {
+        position: absolute;
+        inset: 0;
+        background: #333;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        transition: background 0.15s ease;
+      }
+      .slider::before {
+        content: '';
+        position: absolute;
+        height: 14px;
+        width: 14px;
+        left: 2px;
+        top: 2px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s ease;
+      }
+      .switch input:checked + .slider {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .switch input:checked + .slider::before {
+        transform: translateX(16px);
+      }
+      .switch input:focus-visible + .slider {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>
-    <h1><span>Runtime</span> Meet</h1>
-
-    <div id="update-banner" hidden>
-      <strong id="update-title">Update available</strong>
-      <span id="update-text">Update to the latest version to get new features.</span>
-      <button type="button" class="primary" id="update-btn">Update now</button>
-    </div>
-
-    <div id="sign-in-block">
-      <p class="lead">Sign in on RunTime to connect this extension. No pairing code needed.</p>
-      <button type="button" class="primary" id="sign-in-btn">Sign in to RunTime</button>
-      <p id="sign-in-error"></p>
-      <details id="pair-details">
-        <summary>Use a pairing code instead</summary>
-        <div id="pair-block">
-          <label for="supabase-url">Supabase URL</label>
-          <input id="supabase-url" type="url" placeholder="https://xxx.supabase.co" />
-          <label for="pair-code">Pairing code</label>
-          <input id="pair-code" type="text" autocomplete="one-time-code" />
-          <label for="device-label">Device label (optional)</label>
-          <input id="device-label" type="text" placeholder="Chrome — Work laptop" />
-          <p id="pair-error"></p>
-          <button type="button" class="secondary" id="pair-btn">Pair with code</button>
+    <div id="main-view">
+      <div class="header">
+        <h1><span>Run</span>Time</h1>
+        <div class="header-meta">
+          <span class="sync-pill" id="sync" hidden>Synced</span>
+          <span id="ext-version">v—</span>
+          <button
+            type="button"
+            class="icon-btn"
+            id="settings-btn"
+            aria-label="Extension settings"
+            title="Extension settings"
+            hidden
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
         </div>
-      </details>
-    </div>
-
-    <div id="meet-gate-block" hidden>
-      <p class="lead">
-        Runtime Meet only works on <strong>meet.google.com</strong>.
-        Open or focus a Google Meet tab, then click the extension again.
-      </p>
-      <button type="button" class="linkish" id="disconnect-btn-gate">Disconnect this browser</button>
-    </div>
-
-    <div id="main-block" hidden>
-      <div class="row"><span>Project</span><strong id="project">Unassigned</strong></div>
-      <div class="row"><span>Elapsed</span><strong id="elapsed">0:00</strong></div>
-      <div class="row"><span>Sync</span><strong id="sync">—</strong></div>
-      <div class="row"><span>Call</span><strong id="meet-code">Meet: —</strong></div>
-      <label for="project-select">Project (mid-call)</label>
-      <select id="project-select">
-        <option value="">Unassigned</option>
-      </select>
-      <div class="actions">
-        <button type="button" class="secondary" id="manual-start">Start</button>
-        <button type="button" class="secondary" id="manual-stop">Stop</button>
       </div>
-      <button type="button" class="secondary" id="flush">Flush queue</button>
-      <button type="button" class="linkish" id="disconnect-btn">Disconnect this browser</button>
+
+      <p id="sync-detail" class="error" hidden></p>
+
+      <div id="update-banner" hidden>
+        <strong id="update-title">Update available</strong>
+        <button type="button" class="primary btn-sm" id="update-btn">Update</button>
+      </div>
+
+      <div id="sign-in-block" class="card" hidden>
+        <p class="muted">Sign in on RunTime to connect this browser.</p>
+        <button type="button" class="primary" id="sign-in-btn">Sign in to RunTime</button>
+        <p id="sign-in-error" class="error" hidden></p>
+        <details id="pair-details">
+          <summary>Use pairing code</summary>
+          <div id="pair-block">
+            <label for="supabase-url">Supabase URL</label>
+            <input id="supabase-url" type="url" placeholder="https://xxx.supabase.co" />
+            <label for="pair-code">Pairing code</label>
+            <input id="pair-code" type="text" autocomplete="one-time-code" />
+            <label for="device-label">Device label</label>
+            <input id="device-label" type="text" placeholder="Chrome" />
+            <p id="pair-error" class="error"></p>
+            <button type="button" class="secondary" id="pair-btn">Pair</button>
+          </div>
+        </details>
+      </div>
+
+      <div id="today-block" class="card today-card" hidden>
+        <div class="today-split">
+          <div>
+            <div class="today-value" id="today-meeting">—</div>
+            <div class="today-label">MEETING</div>
+          </div>
+          <div>
+            <div class="today-value" id="today-browsing">—</div>
+            <div class="today-label">BROWSING</div>
+          </div>
+        </div>
+        <div class="today-stale" id="today-stale" hidden>Last synced</div>
+      </div>
+
+      <div id="main-block" class="card" hidden>
+        <div class="site-row">
+          <span class="section-label" style="margin:0" id="meet-code">Meeting</span>
+          <strong id="elapsed" style="font-size:12px">0:00</strong>
+        </div>
+        <div class="row"><span>Project</span><strong id="project">Unassigned</strong></div>
+        <select id="project-select" aria-label="Meeting project">
+          <option value="">Unassigned</option>
+        </select>
+        <button type="button" class="primary" id="open-picker" hidden>Assign project</button>
+        <p id="meeting-error" class="error" hidden></p>
+        <div class="actions">
+          <button type="button" class="secondary" id="manual-start">Start</button>
+          <button type="button" class="secondary" id="manual-stop">Stop</button>
+        </div>
+      </div>
+
+      <div id="browsing-block" class="card" hidden>
+        <div class="site-row">
+          <div class="site-info">
+            <span class="site-host" id="current-site-host">—</span>
+            <span class="badge" id="current-site-badge" hidden>Ignored</span>
+          </div>
+          <button type="button" class="secondary btn-sm" id="identify-site" hidden>Identify</button>
+          <button type="button" class="secondary btn-sm" id="ignore-site" hidden>Ignore this site</button>
+          <button type="button" class="secondary btn-sm" id="resume-site" hidden>Unignore this site</button>
+        </div>
+        <p class="muted" id="current-site-note" hidden style="margin-top:4px"></p>
+
+        <div class="divider"></div>
+
+        <div id="browsing-opt-in">
+          <p class="muted">Browsing tracking is off.</p>
+          <button type="button" class="primary" id="enable-browsing">Enable browsing</button>
+        </div>
+
+        <div id="browsing-controls" hidden>
+          <div class="site-row">
+            <span class="muted">Browsing <strong id="browsing-today" style="color:#fff">0:00</strong> · <span id="browsing-status">Idle</span></span>
+            <button type="button" class="secondary btn-sm" id="pause-browsing">Pause</button>
+          </div>
+        </div>
+
+        <p id="browsing-error" class="error" hidden></p>
+
+        <p class="muted" id="zoom-handoff" hidden style="margin-top:6px">
+          Zoom native app handoff is not tracked. Join in browser to track.
+        </p>
+      </div>
+
+      <div id="paired-footer" class="footer" hidden>
+        <button type="button" class="secondary" id="open-portal">Open portal</button>
+        <div class="footer-links">
+          <button type="button" class="linkish" id="flush">Sync now</button>
+          <button type="button" class="linkish accent" id="disconnect-btn">Disconnect</button>
+        </div>
+      </div>
     </div>
 
-    <p class="version" id="ext-version">v—</p>
+    <div id="settings-view" hidden>
+      <div class="settings-header">
+        <button type="button" class="icon-btn" id="settings-back" aria-label="Back to RunTime" title="Back">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
+        <h2>Extension settings</h2>
+      </div>
+
+      <div class="card">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <div class="toggle-title">Browsing tracking</div>
+            <div class="toggle-sub" id="settings-browsing-sub">Off by default. Meetings track independently.</div>
+          </div>
+          <label class="switch" aria-label="Toggle browsing tracking">
+            <input type="checkbox" role="switch" id="settings-browsing-toggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <p id="settings-error" class="error" hidden></p>
+      </div>
+
+      <div class="card">
+        <div class="section-label" id="ignored-domains-summary">Ignored sites (0)</div>
+        <p class="muted">Sites excluded from browsing reports. Meetings are unaffected.</p>
+        <div class="add-row">
+          <input id="ignored-domain" type="text" placeholder="example.com" aria-label="Hostname to ignore" />
+          <button type="button" class="secondary btn-sm" id="add-ignored">Add</button>
+        </div>
+        <ul id="ignored-list"></ul>
+        <details id="browsing-trace-details">
+          <summary>Browsing trace</summary>
+          <ol id="browsing-trace"></ol>
+        </details>
+      </div>
+    </div>
 
     <script type="module" src="popup.js"></script>
   </body>

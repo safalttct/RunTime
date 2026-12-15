@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using EnvDTE;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
@@ -37,6 +38,7 @@ namespace RunTime.VisualStudio
         private OwnerScopedQueue? _queue;
         private RuntimeApiClient? _api;
         private ActivityTracker? _tracker;
+        private GitMilestoneTracker? _gitMilestones;
         private DeviceSession? _session;
         private readonly ProjectAssignmentCoordinator _projects = new ProjectAssignmentCoordinator();
         private IVsSolution? _solutionService;
@@ -62,6 +64,9 @@ namespace RunTime.VisualStudio
         private string _currentProjectLabel = "Unassigned";
 
         internal static RunTimePackage? Instance { get; private set; }
+
+        internal string? SolutionPath => _solutionPath;
+        internal string? LastFilePath => _lastFilePath;
 
         protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
         {
@@ -96,8 +101,14 @@ namespace RunTime.VisualStudio
                     _queue.Enqueue(active.ToOwnerKey(), ev);
                 }
             });
+            _gitMilestones = new GitMilestoneTracker(this);
 
             await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+
+            if (await GetServiceAsync(typeof(DTE)) is DTE dte)
+            {
+                _gitMilestones.Start(dte);
+            }
 
             if (await GetServiceAsync(typeof(SVsSolution)) is IVsSolution solution)
             {
@@ -143,6 +154,22 @@ namespace RunTime.VisualStudio
             _lastFilePath = filePath;
             var resolved = ResolveCurrentProject(filePath);
             _tracker?.RecordActivity(resolved.ProjectId, language, DateTimeOffset.UtcNow, forceHeartbeat);
+        }
+
+        /// <summary>Enqueue a zero-minute git milestone for the repository that performed the operation.</summary>
+        internal void EnqueueGitMilestone(string kind, string repoRoot, string tipOrCommitId)
+        {
+            var active = _session;
+            if (active == null || _queue == null) return;
+            var resolved = _projects.ResolveLocal(repoRoot, _solutionPath);
+            var repoKey = resolved.GitRoot ?? resolved.RepoName ?? repoRoot;
+            var ev = GitMilestones.BuildEvent(kind, repoKey, tipOrCommitId, resolved.ProjectId, DateTimeOffset.UtcNow);
+            if (ev == null) return;
+            _queue.Enqueue(active.ToOwnerKey(), ev);
+            if (resolved.ProjectId == null && !string.IsNullOrWhiteSpace(resolved.RepoName))
+            {
+                EnsureProjectInBackground(resolved.RepoName!);
+            }
         }
 
         internal void OnDocumentFocus(string? filePath)
@@ -648,6 +675,7 @@ namespace RunTime.VisualStudio
             {
                 _flushTimer?.Dispose();
                 _statusTimer?.Dispose();
+                _gitMilestones?.Dispose();
                 _tracker?.StopAtLastActivity();
                 TryClearSessionIfPendingUninstall();
             }
