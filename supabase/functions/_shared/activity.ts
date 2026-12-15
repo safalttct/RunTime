@@ -33,7 +33,7 @@ export interface ParsedActivityEvent {
   projectId?: string;
   language?: string;
   sessionId?: string;
-  provider?: 'google_meet' | 'zoom';
+  provider?: 'google_meet' | 'zoom' | 'microsoft_teams';
 }
 
 export function parseActivityEvent(raw: RawActivityEvent): ParsedActivityEvent | null {
@@ -68,9 +68,9 @@ export function parseActivityEvent(raw: RawActivityEvent): ParsedActivityEvent |
     sessionId = raw.sessionId;
   }
 
-  let provider: 'google_meet' | 'zoom' | undefined;
+  let provider: 'google_meet' | 'zoom' | 'microsoft_teams' | undefined;
   if (raw.provider !== undefined && raw.provider !== null) {
-    if (raw.provider !== 'google_meet' && raw.provider !== 'zoom') return null;
+    if (raw.provider !== 'google_meet' && raw.provider !== 'zoom' && raw.provider !== 'microsoft_teams') return null;
     if (source !== 'meet') return null;
     provider = raw.provider;
   }

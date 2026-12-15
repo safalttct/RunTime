@@ -297,3 +297,68 @@ test('export print, pdf, and xlsx match the browsing headline and hide team URLs
   assert.equal(selfText.includes('angular.dev'), true);
   assert.equal(selfText.includes('0h 15m') || selfText.includes(String(self.browsingSeconds)), true);
 });
+
+test('teams 10:00-10:20 overlapping coding 10:10-10:30 is 20, 20, and 30 combined', () => {
+  const report = engine.buildReport(
+    [
+      {
+        id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        owner_user_id: owner,
+        source: 'meet',
+        type: 'meet_join',
+        occurred_at: '2026-12-14T04:30:00.000Z',
+        project_id: null,
+        session_id: 'teams-session-opaque',
+      },
+      {
+        id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        owner_user_id: owner,
+        source: 'meet',
+        type: 'meet_leave',
+        occurred_at: '2026-12-14T04:50:00.000Z',
+        project_id: null,
+        session_id: 'teams-session-opaque',
+      },
+      {
+        id: '12121212-1212-4121-8121-121212121212',
+        owner_user_id: owner,
+        source: 'editor',
+        type: 'heartbeat',
+        occurred_at: '2026-12-14T04:40:00.000Z',
+        project_id: null,
+        session_id: 'editor-session',
+      },
+      {
+        id: '14141414-1414-4141-8141-141414141414',
+        owner_user_id: owner,
+        source: 'editor',
+        type: 'heartbeat',
+        occurred_at: '2026-12-14T04:50:00.000Z',
+        project_id: null,
+        session_id: 'editor-session',
+      },
+      {
+        id: '13131313-1313-4131-8131-131313131313',
+        owner_user_id: owner,
+        source: 'editor',
+        type: 'heartbeat',
+        occurred_at: '2026-12-14T05:00:00.000Z',
+        project_id: null,
+        session_id: 'editor-session',
+      },
+    ],
+    [],
+    2026,
+    undefined,
+    'all',
+    new Map(),
+    new Map(),
+    new Date('2026-12-14T04:00:00.000Z'),
+    new Date('2026-12-14T05:00:00.000Z'),
+    [],
+    'Asia/Kolkata',
+  );
+  assert.equal(report.meetingSeconds, 20 * 60);
+  assert.equal(report.codingSeconds, 20 * 60);
+  assert.equal(report.combinedSeconds, 30 * 60);
+});

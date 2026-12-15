@@ -57,6 +57,7 @@ const CODING_GAP_MIN = 15;
 const TAIL_CREDIT_MIN = 2;
 const GOOGLE_MEET_COLOR = '#FFBA00';
 const ZOOM_COLOR = '#0B5CFF';
+const TEAMS_COLOR = '#5B5FC7';
 
 const HOUR_TICKS = [
   '12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a',
@@ -112,14 +113,20 @@ interface MergedRange {
 }
 
 function sourceDisplayLabel(interval: Pick<RawInterval, 'source' | 'provider'>): string {
-  if (interval.source === 'meet') return interval.provider === 'zoom' ? 'Zoom' : 'Google Meet';
+  if (interval.source === 'meet') {
+    if (interval.provider === 'zoom') return 'Zoom';
+    if (interval.provider === 'microsoft_teams') return 'Microsoft Teams';
+    return 'Google Meet';
+  }
   if (interval.source === 'manual') return 'Manual';
   if (interval.source === 'browsing') return 'Browsing';
   return 'Coding';
 }
 
 function meetingColor(provider: MeetingProvider | null): string {
-  return provider === 'zoom' ? ZOOM_COLOR : GOOGLE_MEET_COLOR;
+  if (provider === 'zoom') return ZOOM_COLOR;
+  if (provider === 'microsoft_teams') return TEAMS_COLOR;
+  return GOOGLE_MEET_COLOR;
 }
 
 function kindLabel(kind: SegmentKind): string {
@@ -402,6 +409,10 @@ function timelineRow(key: string, label: string, intervals: readonly RawInterval
               Zoom
             </li>
             <li class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-sm" style="background-color: #5B5FC7" aria-hidden="true"></span>
+              Teams
+            </li>
+            <li class="inline-flex items-center gap-1.5">
               <span class="size-2.5 rounded-sm bg-foreground/45" aria-hidden="true"></span>
               Browsing
             </li>
@@ -596,7 +607,11 @@ export class DailyTimelineCard {
 
   protected kindName(segment: TimelineSegment): string {
     if (segment.kind === 'meeting') {
-      return segment.provider === 'zoom' ? 'Zoom' : 'Google Meet';
+      return segment.provider === 'zoom'
+        ? 'Zoom'
+        : segment.provider === 'microsoft_teams'
+          ? 'Microsoft Teams'
+          : 'Google Meet';
     }
     return kindLabel(segment.kind);
   }
@@ -688,8 +703,9 @@ export class DailyTimelineCard {
         return { projectKey: `p:${ev.projectId}`, projectLabel: projectNames.get(ev.projectId) ?? 'Project' };
       }
       if (ev.source === 'meet') {
-        const zoom = ev.provider === 'zoom';
-        return { projectKey: zoom ? 'meet:zoom' : 'meet:google', projectLabel: zoom ? 'Zoom' : 'Google Meet' };
+        if (ev.provider === 'zoom') return { projectKey: 'meet:zoom', projectLabel: 'Zoom' };
+        if (ev.provider === 'microsoft_teams') return { projectKey: 'meet:teams', projectLabel: 'Microsoft Teams' };
+        return { projectKey: 'meet:google', projectLabel: 'Google Meet' };
       }
       return { projectKey: 'unassigned', projectLabel: 'Unassigned' };
     };

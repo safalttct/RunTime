@@ -67,7 +67,7 @@
       <app-metric-card label="Team coding" value="—" hint="Editor time, all members" status="loading">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
-      <app-metric-card label="Team meetings" value="—" hint="Google Meet time, all members" status="loading">
+      <app-metric-card label="Team meetings" value="—" hint="Google Meet, Zoom, and Microsoft Teams" status="loading">
         <svg icon lucideVideo [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Combined" value="—" hint="Overlap removed" status="loading">
@@ -104,7 +104,7 @@
       <app-metric-card label="Team coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time, all members">
         <svg icon lucideTimer [size]="20"></svg>
       </app-metric-card>
-      <app-metric-card label="Team meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time, all members">
+      <app-metric-card label="Team meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet, Zoom, and Microsoft Teams">
         <svg icon lucideVideo [size]="20"></svg>
       </app-metric-card>
       <app-metric-card label="Team manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">

@@ -229,6 +229,12 @@ export class MemberReportsPage implements OnInit {
     }));
   });
 
+  protected meetingProviderLabel(provider: MeetCallRow['provider'] | null | undefined): string {
+    if (provider === 'zoom') return 'Zoom';
+    if (provider === 'microsoft_teams') return 'Microsoft Teams';
+    return 'Google Meet';
+  }
+
   protected readonly dateSelection = signal<DateRangeSelection>(buildDateRangeSelection('today'));
 
   protected filters: ReportFilters = {

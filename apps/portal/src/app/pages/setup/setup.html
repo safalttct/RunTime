@@ -2,7 +2,7 @@
   <app-page-header
     eyebrow="Plugins"
     title="Plugins"
-    description="Open source plugins for automatic programming metrics. Download the Meet and IDE extensions, load them in a few clicks, and pair your workspace."
+    description="Open source plugins for automatic programming metrics. Download the browser and IDE extensions, load them in a few clicks, and pair your workspace."
   >
     <a appButton variant="secondary" [routerLink]="devicesPath()">
       <svg lucideKeyRound [size]="16" class="shrink-0"></svg>
@@ -15,34 +15,47 @@
     <app-glass-card tier="elevated" padding="md" class="flex flex-col justify-between gap-5">
       <div class="flex flex-col gap-3">
         <div class="flex items-start justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
-            </span>
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/edge-logo.png" alt="Microsoft Edge" class="size-full object-contain" />
-            </span>
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/brave-logo.png" alt="Brave" class="size-full object-contain" />
-            </span>
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/opera-logo.png" alt="Opera" class="size-full object-contain" />
-            </span>
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/yandex-logo.png" alt="Yandex Browser" class="size-full object-contain" />
-            </span>
-            <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
-              <img src="/images/zoom-logo.png" alt="Zoom" class="size-full object-contain" />
-            </span>
+          <div class="flex min-w-0 flex-1 flex-col gap-3">
+            <div class="flex flex-col gap-2">
+              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Browsers</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/chrome-logo.png" alt="Google Chrome" class="size-full object-contain" />
+                </span>
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/edge-logo.png" alt="Microsoft Edge" class="size-full object-contain" />
+                </span>
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/brave-logo.png" alt="Brave" class="size-full object-contain" />
+                </span>
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/opera-logo.png" alt="Opera" class="size-full object-contain" />
+                </span>
+              </div>
+            </div>
+            <div class="flex flex-col gap-2">
+              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Meetings</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/meet-logo.png" alt="Google Meet" class="size-full object-contain" />
+                </span>
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/zoom-logo.png" alt="Zoom" class="size-full object-contain" />
+                </span>
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2">
+                  <img src="/images/teams-logo.png" alt="Microsoft Teams" class="size-full object-contain" />
+                </span>
+              </div>
+            </div>
           </div>
-          <span class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
+          <span class="inline-flex shrink-0 items-center rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-1 font-mono text-xs text-muted">
             v{{ chromeVersion }} · Manifest V3
           </span>
         </div>
         <div>
-          <h2 class="font-heading text-lg font-medium text-foreground">Meet extension</h2>
+          <h2 class="font-heading text-lg font-medium text-foreground">Browser extension</h2>
           <p class="mt-1 text-sm leading-relaxed text-muted">
-            Tracks confirmed Google Meet and Zoom calls in Chrome, Edge, Brave, Opera, and Yandex Browser, with lobby detection, searchable project assignment, and offline queue recovery.
+            One extension for the browser you work in and the meetings you join. Install it in Chrome, Edge, Brave, or Opera to track Google Meet, Zoom, and Microsoft Teams, with lobby detection, searchable project assignment, and offline queue recovery.
           </p>
         </div>
       </div>
@@ -82,6 +95,24 @@
           <p class="mt-1 text-sm leading-relaxed text-muted">
             Tracks active coding sessions across VS Code, Cursor, and Antigravity workspaces with automatic project and Git repository mapping.
           </p>
+          <ul class="mt-4 grid gap-2 sm:grid-cols-2">
+            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Heartbeats</p>
+              <p class="mt-1 text-sm text-foreground">Every 2 minutes while you edit, save, or switch files.</p>
+            </li>
+            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Idle timeout</p>
+              <p class="mt-1 text-sm text-foreground">Pauses on its own after 15 minutes away from the editor.</p>
+            </li>
+            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Project map</p>
+              <p class="mt-1 text-sm text-foreground">Uses the Git repo and records the language you are writing.</p>
+            </li>
+            <li class="rounded-xl border border-glass-line bg-foreground/[0.03] px-3 py-2.5">
+              <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Agent time</p>
+              <p class="mt-1 text-sm text-foreground">Cursor agent sessions count, then the queue syncs when you are back online.</p>
+            </li>
+          </ul>
         </div>
       </div>
 
@@ -254,7 +285,7 @@
               </span>
               <h3 class="font-heading text-lg font-medium text-foreground">Open the extensions page &amp; enable Developer mode</h3>
               <p class="text-sm leading-relaxed text-muted">
-                The same unpacked package loads in <strong class="font-medium text-foreground">Chrome, Edge, Brave, Opera, and Yandex Browser</strong>.
+                The same unpacked package loads in <strong class="font-medium text-foreground">Chrome, Edge, Brave, and Opera</strong>.
                 Open the extensions page for your browser and switch on
                 <strong class="font-medium text-foreground">Developer mode</strong>.
               </p>
@@ -344,7 +375,7 @@
                         <span class="font-mono text-xs text-muted">{{ chromeVersion }}</span>
                       </div>
                       <p class="mt-0.5 text-xs text-muted">
-                        Tracks confirmed Google Meet call duration by project.
+                        Tracks confirmed Google Meet, Zoom, and Teams calls by project.
                       </p>
                     </div>
                   </div>
@@ -396,7 +427,7 @@
                 </div>
                 <div class="flex flex-col gap-3 p-4">
                   <p class="text-xs leading-relaxed text-muted">
-                    Connect this browser to track your Google Meet sessions by project.
+                    Connect this browser to track Google Meet, Zoom, and Teams sessions by project.
                   </p>
                   <div class="rounded-xl border-2 border-accent bg-accent-strong px-4 py-2.5 text-center text-xs font-medium text-white shadow-glass-accent">
                     Sign in to RunTime
@@ -406,7 +437,7 @@
                   </div>
                 </div>
                 <figcaption class="border-t border-glass-line bg-foreground/[0.02] px-4 py-2 text-xs text-muted">
-                  Once connected, join any Google Meet and pick a project when prompted.
+                  Once connected, join a Google Meet, Zoom, or Teams call and pick a project when prompted.
                 </figcaption>
               </figure>
             </div>
@@ -542,7 +573,7 @@
                 /
                 <kbd class="rounded border border-glass-line bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs text-foreground">Cmd+Shift+P</kbd>),
                 run <strong class="font-medium text-foreground">Runtime: Sign In</strong>, then finish login in the browser —
-                the same portal login used by the Meet extension.
+                the same portal login used by the browser extension.
               </p>
               <p class="text-xs leading-relaxed text-muted">
                 Your device stays signed in across updates until you sign out or revoke it from Devices. You can also use a one-time pairing code as a fallback
@@ -836,7 +867,7 @@
       <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
         <h3 class="text-sm font-medium text-foreground">Keep the Chrome folder</h3>
         <p class="mt-1.5 text-xs leading-relaxed text-muted">
-          Because the Meet extension is loaded unpacked, deleting or moving the extracted folder disables it in Chrome, Edge, Brave, Opera, and Yandex Browser.
+          Because the browser extension is loaded unpacked, deleting or moving the extracted folder disables it in Chrome, Edge, Brave, and Opera.
         </p>
       </div>
       <div class="rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">

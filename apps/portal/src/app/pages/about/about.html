@@ -63,7 +63,7 @@
         </span>
         <p class="text-sm leading-relaxed text-foreground sm:text-base">
           RunTime helps software teams understand where their time goes without having to piece together the day
-          by hand. By automatically tracking coding sessions, Google Meet calls, and Zoom meetings by project, we give developers
+          by hand. By automatically tracking coding sessions, Google Meet calls, Zoom meetings, and Microsoft Teams calls by project, we give developers
           and team leads a clear picture of their work and more time to focus on building software.
         </p>
       </div>
@@ -151,15 +151,15 @@
 
     <div class="relative md:hidden">
       <svg
-        viewBox="0 0 360 656"
+        viewBox="0 0 360 700"
         class="h-auto w-full"
         role="img"
-        aria-label="Diagram showing IDE and Meet extensions streaming activity through RunTime Sync into the RunTime Portal"
+        aria-label="Diagram showing IDE and browser extensions streaming activity through RunTime Sync into the RunTime Portal"
       >
         <defs>
           <path id="path-ide-sync-m" d="M 180 116 L 180 160" />
-          <path id="path-chrome-sync-m" d="M 180 280 L 180 324" />
-          <path id="path-sync-portal-m" d="M 180 440 L 180 484" />
+          <path id="path-chrome-sync-m" d="M 180 316 L 180 360" />
+          <path id="path-sync-portal-m" d="M 180 476 L 180 520" />
         </defs>
         <g fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5" stroke-linecap="round">
           <use href="#path-ide-sync-m" />
@@ -185,8 +185,8 @@
         </g>
         <g class="fill-muted text-[11px] font-medium">
           <text x="194" y="142">coding heartbeats</text>
-          <text x="194" y="306">meet sessions</text>
-          <text x="194" y="466">live metrics</text>
+          <text x="194" y="342">meeting sessions</text>
+          <text x="194" y="502">live metrics</text>
         </g>
         <g
           transform="translate(16, 4)"
@@ -219,37 +219,40 @@
           class="cursor-pointer outline-none"
           tabindex="0"
           role="button"
-          aria-label="Meet extension timing details"
+          aria-label="Browser extension timing details"
           (mouseenter)="hoveredNode.set('chrome')"
           (mouseleave)="hoveredNode.set(null)"
           (focus)="hoveredNode.set('chrome')"
           (blur)="hoveredNode.set(null)"
           (click)="hoveredNode.set(hoveredNode() === 'chrome' ? null : 'chrome')"
         >
-          <rect width="328" height="104" rx="18" class="transition-all duration-200" [attr.fill]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'" [attr.fill-opacity]="hoveredNode() === 'chrome' ? '0.1' : '0.04'" [attr.stroke]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'" [attr.stroke-opacity]="hoveredNode() === 'chrome' ? '0.65' : '0.16'" stroke-width="1.4" />
-          <text x="16" y="26" class="fill-foreground text-[13px] font-medium">Meet extension</text>
-          <text x="16" y="42" class="fill-muted text-[11px]">Google Meet · Zoom</text>
-          <rect x="16" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
-          <image href="/images/chrome-logo.png" x="22" y="60" width="20" height="20" />
-          <rect x="54" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
-          <image href="/images/edge-logo.png" x="60" y="60" width="20" height="20" />
-          <rect x="92" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
-          <image href="/images/brave-logo.png" x="98" y="60" width="20" height="20" />
-          <rect x="130" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
-          <image href="/images/opera-logo.png" x="136" y="60" width="20" height="20" />
-          <rect x="168" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
-          <image href="/images/yandex-logo.png" x="174" y="60" width="20" height="20" />
-          <rect x="206" y="54" width="32" height="32" rx="9" class="fill-foreground/[0.06]" />
-          <image href="/images/zoom-logo.png" x="212" y="60" width="20" height="20" />
+          <rect width="328" height="140" rx="18" class="transition-all duration-200" [attr.fill]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'" [attr.fill-opacity]="hoveredNode() === 'chrome' ? '0.1' : '0.04'" [attr.stroke]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'" [attr.stroke-opacity]="hoveredNode() === 'chrome' ? '0.65' : '0.16'" stroke-width="1.4" />
+          <text x="16" y="22" class="fill-foreground text-[13px] font-medium">Browser extension</text>
+          <text x="16" y="42" class="fill-muted text-[10px]">Browsers</text>
+          <rect x="16" y="48" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/chrome-logo.png" x="19" y="51" width="20" height="20" />
+          <rect x="48" y="48" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/edge-logo.png" x="51" y="51" width="20" height="20" />
+          <rect x="80" y="48" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/brave-logo.png" x="83" y="51" width="20" height="20" />
+          <rect x="112" y="48" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/opera-logo.png" x="115" y="51" width="20" height="20" />
+          <text x="16" y="92" class="fill-muted text-[10px]">Meetings</text>
+          <rect x="16" y="98" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/meet-logo.png" x="19" y="101" width="20" height="20" />
+          <rect x="48" y="98" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/zoom-logo.png" x="51" y="101" width="20" height="20" />
+          <rect x="80" y="98" width="26" height="26" rx="7" class="fill-foreground/[0.06]" />
+          <image href="/images/teams-logo.png" x="83" y="101" width="20" height="20" />
         </g>
-        <g transform="translate(112, 332)">
+        <g transform="translate(112, 368)">
           <rect width="136" height="100" rx="22" fill="var(--accent, #ea580c)" fill-opacity="0.12" stroke="var(--accent, #ea580c)" stroke-opacity="0.45" stroke-width="1.5" />
           <circle cx="68" cy="32" r="11" fill="var(--accent, #ea580c)" fill-opacity="0.18" />
           <circle cx="68" cy="32" r="5" fill="var(--accent, #ea580c)" />
           <text x="68" y="64" text-anchor="middle" class="fill-foreground text-[13px] font-semibold">RunTime Sync</text>
           <text x="68" y="80" text-anchor="middle" class="fill-muted text-[10.5px]">Paired token · Project map</text>
         </g>
-        <g transform="translate(16, 492)">
+        <g transform="translate(16, 528)">
           <rect width="328" height="156" rx="20" class="fill-foreground/[0.04] stroke-glass-line" stroke-width="1.2" />
           <text x="20" y="32" class="fill-foreground text-[14px] font-semibold">RunTime Portal</text>
           <text x="20" y="50" class="fill-muted text-[11px]">Real-time workspace</text>
@@ -281,9 +284,9 @@
         </div>
       } @else if (hoveredNode() === 'chrome') {
         <div role="tooltip" class="mt-3 rounded-2xl border border-accent/40 bg-background/95 p-3.5 text-xs leading-relaxed text-muted shadow-glass">
-          <p class="font-medium text-accent-text">Meet extension · Time calculation</p>
+          <p class="font-medium text-accent-text">Browser extension · Time calculation</p>
           <ul class="mt-2 flex flex-col gap-1.5">
-            <li><strong class="text-foreground">Lobby detection</strong> starts when you join a Google Meet or Zoom call</li>
+            <li><strong class="text-foreground">Lobby detection</strong> starts when you join a Google Meet, Zoom, or Teams call</li>
             <li><strong class="text-foreground">Live heartbeats</strong> track active call duration until you leave</li>
             <li><strong class="text-foreground">Mid-call project picker</strong> with automatic offline queue</li>
           </ul>
@@ -293,10 +296,10 @@
 
     <div class="relative hidden md:block">
       <svg
-        viewBox="0 0 880 280"
+        viewBox="0 0 880 304"
         class="h-auto w-full"
         role="img"
-        aria-label="Animated diagram showing IDE and Meet extensions streaming activity heartbeats through RunTime Sync into the RunTime Portal"
+        aria-label="Animated diagram showing IDE and browser extensions streaming activity heartbeats through RunTime Sync into the RunTime Portal"
       >
         <defs>
           <linearGradient id="rt-flow-grad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -312,7 +315,7 @@
             </feMerge>
           </filter>
           <path id="path-ide-sync" d="M 236 80 C 308 80, 312 140, 384 140" />
-          <path id="path-chrome-sync" d="M 236 200 C 308 200, 312 140, 384 140" />
+          <path id="path-chrome-sync" d="M 236 212 C 308 212, 312 140, 384 140" />
           <path id="path-sync-portal" d="M 520 140 L 636 140" />
         </defs>
 
@@ -429,7 +432,7 @@
           class="cursor-pointer outline-none"
           tabindex="0"
           role="button"
-          aria-label="Meet extension timing details"
+          aria-label="Browser extension timing details"
           (mouseenter)="hoveredNode.set('chrome')"
           (mouseleave)="hoveredNode.set(null)"
           (focus)="hoveredNode.set('chrome')"
@@ -438,7 +441,7 @@
         >
           <rect
             width="220"
-            height="104"
+            height="128"
             rx="18"
             class="transition-all duration-200"
             [attr.fill]="hoveredNode() === 'chrome' ? 'var(--accent, #ea580c)' : 'currentColor'"
@@ -447,20 +450,23 @@
             [attr.stroke-opacity]="hoveredNode() === 'chrome' ? '0.65' : '0.16'"
             stroke-width="1.4"
           />
-          <text x="16" y="24" class="fill-foreground text-[13px] font-medium">Meet extension</text>
-          <text x="16" y="39" class="fill-muted text-[10px]">Google Meet · Zoom</text>
-          <rect x="12" y="52" width="28" height="28" rx="8" class="fill-foreground/[0.06]" />
-          <image href="/images/chrome-logo.png" x="16" y="56" width="20" height="20" />
-          <rect x="44" y="52" width="28" height="28" rx="8" class="fill-foreground/[0.06]" />
-          <image href="/images/edge-logo.png" x="48" y="56" width="20" height="20" />
-          <rect x="76" y="52" width="28" height="28" rx="8" class="fill-foreground/[0.06]" />
-          <image href="/images/brave-logo.png" x="80" y="56" width="20" height="20" />
-          <rect x="108" y="52" width="28" height="28" rx="8" class="fill-foreground/[0.06]" />
-          <image href="/images/opera-logo.png" x="112" y="56" width="20" height="20" />
-          <rect x="140" y="52" width="28" height="28" rx="8" class="fill-foreground/[0.06]" />
-          <image href="/images/yandex-logo.png" x="144" y="56" width="20" height="20" />
-          <rect x="172" y="52" width="28" height="28" rx="8" class="fill-foreground/[0.06]" />
-          <image href="/images/zoom-logo.png" x="176" y="56" width="20" height="20" />
+          <text x="14" y="18" class="fill-foreground text-[12px] font-medium">Browser extension</text>
+          <text x="14" y="36" class="fill-muted text-[9px]">Browsers</text>
+          <rect x="14" y="42" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/chrome-logo.png" x="15" y="43" width="20" height="20" />
+          <rect x="40" y="42" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/edge-logo.png" x="41" y="43" width="20" height="20" />
+          <rect x="66" y="42" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/brave-logo.png" x="67" y="43" width="20" height="20" />
+          <rect x="92" y="42" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/opera-logo.png" x="93" y="43" width="20" height="20" />
+          <text x="14" y="80" class="fill-muted text-[9px]">Meetings</text>
+          <rect x="14" y="86" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/meet-logo.png" x="15" y="87" width="20" height="20" />
+          <rect x="40" y="86" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/zoom-logo.png" x="41" y="87" width="20" height="20" />
+          <rect x="66" y="86" width="22" height="22" rx="6" class="fill-foreground/[0.06]" />
+          <image href="/images/teams-logo.png" x="67" y="87" width="20" height="20" />
         </g>
 
         <!-- Node 3: RunTime Sync Hub -->
@@ -538,9 +544,9 @@
           role="tooltip"
           class="pointer-events-none absolute bottom-4 left-4 z-20 w-72 rounded-2xl border border-accent/40 bg-background/95 p-3.5 text-xs leading-relaxed text-muted shadow-glass backdrop-blur-xl sm:left-[28%]"
         >
-          <p class="font-medium text-accent-text">Meet extension · Time calculation</p>
+          <p class="font-medium text-accent-text">Browser extension · Time calculation</p>
           <ul class="mt-2 flex flex-col gap-1.5">
-            <li><strong class="text-foreground">Lobby detection</strong> starts when you join a Google Meet or Zoom call</li>
+            <li><strong class="text-foreground">Lobby detection</strong> starts when you join a Google Meet, Zoom, or Teams call</li>
             <li><strong class="text-foreground">Live heartbeats</strong> track active call duration until you leave</li>
             <li><strong class="text-foreground">Mid-call project picker</strong> with automatic offline queue</li>
           </ul>
@@ -590,13 +596,16 @@
             </div>
             <div class="min-w-0">
               <h3 class="truncate font-heading text-lg font-medium text-foreground">Safal Naushad</h3>
-              <p class="text-xs text-muted">Creator &amp; Maintainer</p>
+              <p class="text-xs text-muted">Software Engineer · Tamimah Telecom</p>
             </div>
           </div>
+          <p class="text-sm leading-relaxed text-muted">
+            7+ years delivering enterprise software, from system design and full-stack engineering through production.
+          </p>
         </div>
 
         <a
-          href="https://github.com/SafalNaushad"
+          href="https://www.linkedin.com/in/safal-naushad/"
           target="_blank"
           rel="noopener noreferrer"
           appButton
@@ -605,10 +614,10 @@
         >
           <svg viewBox="0 0 24 24" fill="currentColor" class="size-4 shrink-0" aria-hidden="true">
             <path
-              d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"
             />
           </svg>
-          github.com/SafalNaushad
+          linkedin.com/in/safal-naushad
           <svg lucideExternalLink [size]="15" class="shrink-0"></svg>
         </a>
       </div>
@@ -621,9 +630,7 @@
       <div class="max-w-3xl">
         <p class="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Plugins</p>
         <p class="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-          Install the RunTime extension for Cursor or VS Code to track coding time automatically. Add the
-          Meet extension in Chrome, Edge, Brave, Opera, or Yandex Browser to log Google Meet and Zoom calls and choose a project when you join. Your dashboard brings
-          both together so you can see how much time you spend on each project.
+          Editor plugins track coding time in the IDE you already use. The browser extension installs in Chrome, Edge, Brave, or Opera and logs Google Meet, Zoom, and Microsoft Teams calls so you can choose a project when you join. Your dashboard brings both together so you can see how much time you spend on each project.
         </p>
       </div>
       @if (auth.user()) {
@@ -634,21 +641,31 @@
       }
     </div>
 
-    <ul class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Supported plugins">
-      @for (plugin of plugins; track plugin.name) {
-        <li>
-          <a
-            [routerLink]="setupPath()"
-            class="group flex flex-col items-center gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 text-center transition-colors hover:border-accent/50 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <span class="flex size-14 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2.5">
-              <img [src]="plugin.logo" [alt]="plugin.name" class="size-full object-contain" />
-            </span>
-            <span class="text-sm font-medium text-foreground">{{ plugin.name }}</span>
-            <span class="text-xs text-muted">{{ plugin.platform }}</span>
-          </a>
-        </li>
+    <div class="mt-6 flex flex-col gap-6">
+      @for (group of pluginGroups; track group.id) {
+        <section [attr.aria-label]="group.label">
+          <h3 class="font-heading text-sm font-medium text-foreground">{{ group.label }}</h3>
+          <p class="mt-1 text-sm text-muted">{{ group.description }}</p>
+          <ul class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            @for (plugin of group.items; track plugin.name) {
+              <li>
+                <a
+                  [routerLink]="setupPath()"
+                  class="group flex flex-col items-center gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4 text-center transition-colors hover:border-accent/50 hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <span class="flex size-14 items-center justify-center overflow-hidden rounded-2xl border border-glass-line bg-foreground/[0.04] p-2.5">
+                    <img [src]="plugin.logo" [alt]="plugin.name" class="size-full object-contain" />
+                  </span>
+                  <span class="text-sm font-medium text-foreground">{{ plugin.name }}</span>
+                  @if (group.id === 'editors') {
+                    <span class="text-xs text-muted">{{ plugin.platform }}</span>
+                  }
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
       }
-    </ul>
+    </div>
   </app-glass-card>
 </ng-template>

@@ -159,7 +159,7 @@ const PLUGIN_NAMES: Record<ConnectionTarget, string> = {
   visual_studio: 'RunTime for Visual Studio',
   android_studio: 'RunTime for Android Studio',
   editor: 'RunTime for VS Code / Cursor / Antigravity',
-  chrome: 'RunTime Meet (Chrome, Edge, Brave, Opera, Yandex)',
+  chrome: 'RunTime Meet (Chrome, Edge, Brave, Opera)',
 };
 
 const GUIDE_FRAGMENTS: Record<ConnectionTarget, string> = {
@@ -225,7 +225,7 @@ export function evaluateDeviceConnection(
       statusHeadline: 'Paired, waiting for first activity',
       nextAction:
         target === 'chrome'
-          ? 'Join a Google Meet call in Chrome, Edge, Brave, Opera, or Yandex Browser to verify the first event arrives.'
+          ? 'Join a Google Meet call in Chrome, Edge, Brave, or Opera to verify the first event arrives.'
           : 'Open a file in your IDE and make an edit or save to send the first heartbeat.',
       nextActionRoute: '/app/setup',
       nextActionFragment: GUIDE_FRAGMENTS[target],

@@ -77,7 +77,7 @@
         <app-metric-card label="Coding" value="—" hint="Editor time" status="loading">
           <svg icon lucideTimer [size]="20"></svg>
         </app-metric-card>
-        <app-metric-card label="Meetings" value="—" hint="Google Meet time" status="loading">
+        <app-metric-card label="Meetings" value="—" hint="Google Meet, Zoom, and Microsoft Teams" status="loading">
           <svg icon lucideVideo [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Manual" value="—" hint="Work outside IDE" status="loading">
@@ -95,7 +95,7 @@
         <app-metric-card label="Coding" [value]="formatDuration(data.codingSeconds)" hint="Editor time">
           <svg icon lucideTimer [size]="20"></svg>
         </app-metric-card>
-        <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet time">
+        <app-metric-card label="Meetings" [value]="formatDuration(data.meetingSeconds)" hint="Google Meet, Zoom, and Microsoft Teams">
           <svg icon lucideVideo [size]="20"></svg>
         </app-metric-card>
         <app-metric-card label="Manual" [value]="formatDuration(data.manualSeconds ?? 0)" hint="Manual work entries">
@@ -221,7 +221,7 @@
                   <li class="flex flex-col gap-3 rounded-2xl border border-glass-line bg-foreground/[0.03] p-4">
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">
-                        <p class="truncate font-mono text-xs text-foreground">{{ call.meetId }}</p>
+                        <p class="truncate font-mono text-xs text-foreground">{{ meetingProviderLabel(call.provider) }}</p>
                         <p class="mt-1 truncate text-sm font-medium text-foreground">{{ call.projectName }}</p>
                         @if (projectHints().get(call.projectId ?? 'unassigned'); as hint) {
                           <p class="truncate text-xs text-muted">{{ hint }}</p>
@@ -235,10 +235,11 @@
               </ul>
               <div class="hidden max-h-96 overflow-auto lg:block">
                 <table class="w-full border-collapse text-left text-sm">
-                  <caption class="sr-only">Google Meet calls with Meet ID</caption>
+                  <caption class="sr-only">Meeting sessions with provider and opaque session id</caption>
                   <thead class="sticky top-0 bg-background">
                     <tr class="border-b border-glass-line text-xs uppercase tracking-[0.12em] text-muted">
-                      <th scope="col" class="py-3 pe-4 font-medium">Meet ID</th>
+                      <th scope="col" class="py-3 pe-4 font-medium">Session</th>
+                      <th scope="col" class="py-3 pe-4 font-medium">Provider</th>
                       <th scope="col" class="py-3 pe-4 font-medium">Project</th>
                       <th scope="col" class="py-3 pe-4 font-medium">Started</th>
                       <th scope="col" class="py-3 text-end font-medium">Duration</th>
@@ -248,6 +249,7 @@
                     @for (call of meetCallRows(); track call.meetId + call.startedAt) {
                       <tr class="border-b border-glass-line/60 last:border-0">
                         <td class="py-3 pe-4 font-mono text-xs text-foreground">{{ call.meetId }}</td>
+                        <td class="py-3 pe-4">{{ meetingProviderLabel(call.provider) }}</td>
                         <td class="py-3 pe-4">
                           <p class="text-foreground">{{ call.projectName }}</p>
                           @if (projectHints().get(call.projectId ?? 'unassigned'); as hint) {

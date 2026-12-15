@@ -3,7 +3,7 @@ import { AuthService } from '../auth/auth.service';
 import { zonedDayEndMs, zonedDayStartMs } from './dashboard-math';
 
 export type ActivitySource = 'editor' | 'meet';
-export type MeetingProvider = 'google_meet' | 'zoom';
+export type MeetingProvider = 'google_meet' | 'zoom' | 'microsoft_teams';
 
 export interface ActivityEvent {
   key: string;
@@ -26,6 +26,7 @@ export interface MeetCallRow {
   startedAt: string;
   endedAt: string;
   seconds: number;
+  provider: MeetingProvider;
 }
 
 export interface BrowsingVisit {
@@ -78,7 +79,7 @@ function meetingProvider(source: ActivitySource, value: string | null | undefine
   if (source !== 'meet') {
     return null;
   }
-  return value === 'zoom' ? 'zoom' : 'google_meet';
+  return value === 'zoom' ? 'zoom' : value === 'microsoft_teams' ? 'microsoft_teams' : 'google_meet';
 }
 
 /**
@@ -298,7 +299,7 @@ export class ActivityAnalyticsService {
 
     let query = client
       .from('activity_events')
-      .select('owner_user_id, type, occurred_at, project_id, session_id')
+      .select('owner_user_id, type, occurred_at, project_id, session_id, provider')
       .eq('source', 'meet')
       .not('session_id', 'is', null)
       .gte('occurred_at', options.sinceIso)
@@ -323,6 +324,7 @@ export class ActivityAnalyticsService {
       occurred_at: string;
       project_id: string | null;
       session_id: string;
+      provider: string | null;
     };
 
     const byKey = new Map<string, MeetEvent[]>();
@@ -354,6 +356,7 @@ export class ActivityAnalyticsService {
         startedAt: first.occurred_at,
         endedAt: last.occurred_at,
         seconds: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, Math.floor((endMs - startMs) / 1000)) : 0,
+        provider: meetingProvider('meet', list.find((row) => row.provider)?.provider ?? first.provider) ?? 'google_meet',
       });
     }
 

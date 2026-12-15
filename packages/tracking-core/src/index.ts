@@ -15,6 +15,9 @@ export type ActivityEventType =
   | 'meet_checkpoint'
   | 'meet_leave';
 
+/** Null on older meet events means Google Meet. */
+export type MeetingProvider = 'google_meet' | 'zoom' | 'microsoft_teams';
+
 export interface ActivityEvent {
   /** Stable client-generated UUID; reused on retries. */
   id: string;
@@ -26,6 +29,18 @@ export interface ActivityEvent {
   language?: string;
   /** Opaque session or call key for local deduplication. */
   sessionId?: string;
+  /** Meeting provider. Omitted by older clients; the server treats that as Google Meet. */
+  provider?: MeetingProvider;
+}
+
+export interface BrowsingVisitPayload {
+  id: string;
+  startedAt: string;
+  endedAt: string;
+  domain: string;
+  sanitizedUrl: string;
+  pageTitle: string;
+  ended: boolean;
 }
 
 /** Offline queue snapshot a device reports with ingest. */

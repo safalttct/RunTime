@@ -90,6 +90,7 @@ Deno.serve(async (req) => {
       project_id: event.projectId ?? null,
       language: event.language ?? null,
       session_id: event.sessionId ?? null,
+      provider: event.provider ?? null,
     }));
 
     const { error: insertError } = await admin

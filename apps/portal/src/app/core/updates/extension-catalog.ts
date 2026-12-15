@@ -31,7 +31,7 @@ export const PUBLISHED_EXTENSIONS: readonly PublishedExtension[] = [
   },
   {
     target: 'chrome',
-    name: 'RunTime Meet (Chrome, Edge, Brave, Opera, Yandex)',
+    name: 'RunTime Meet (Chrome, Edge, Brave, Opera)',
     version: CHROME_EXTENSION_VERSION,
     install: 'unpacked-zip',
   },
