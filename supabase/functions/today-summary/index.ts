@@ -3,7 +3,9 @@ import {
   CODING_GAP_SECONDS,
   rangeBounds,
   ymdInZone,
+  type AdjRow,
   type EventRow,
+  type ManualRow,
 } from '../_shared/report-engine.ts';
 import { sha256Hex } from '../_shared/hash.ts';
 import { bearerToken, handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
@@ -78,6 +80,48 @@ Deno.serve(async (req) => {
       settings.reportTimeZone,
     );
 
+    // Combined total matches the portal Today card: editor + meetings + manual, overlaps removed.
+    const { data: allEvents, error: allEventsError } = await admin
+      .from('activity_events')
+      .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
+      .eq('owner_user_id', device.owner_user_id)
+      .gte('occurred_at', fetchFrom.toISOString())
+      .lte('occurred_at', fetchTo.toISOString())
+      .order('occurred_at', { ascending: true });
+
+    if (allEventsError) {
+      console.error(allEventsError);
+      return jsonResponse(500, { error: 'Could not load today summary.' });
+    }
+
+    const { data: adjustments } = await admin
+      .from('time_adjustments')
+      .select('owner_user_id, from_project_id, to_project_id, starts_at, ends_at')
+      .eq('team_id', device.team_id)
+      .eq('owner_user_id', device.owner_user_id);
+
+    const { data: manualEntries } = await admin
+      .from('manual_work_entries')
+      .select('id, owner_user_id, project_id, starts_at, ends_at, note')
+      .eq('team_id', device.team_id)
+      .eq('owner_user_id', device.owner_user_id)
+      .lt('starts_at', fetchTo.toISOString())
+      .gt('ends_at', fetchFrom.toISOString());
+
+    const combined = buildReport(
+      (allEvents ?? []) as EventRow[],
+      (adjustments ?? []) as AdjRow[],
+      year,
+      undefined,
+      'all',
+      new Map(),
+      new Map(),
+      from,
+      to,
+      (manualEntries ?? []) as ManualRow[],
+      settings.reportTimeZone,
+    );
+
     // Track the latest counted event timestamp (overall & per project) so clients never drop live tail
     // between the last persisted heartbeat and wall-clock asOf.
     const inDayRows = rows.filter(
@@ -99,6 +143,7 @@ Deno.serve(async (req) => {
       asOf: new Date().toISOString(),
       lastEventAt: overallLastEventAt,
       codingSeconds: Math.max(0, Math.floor(payload.codingSeconds)),
+      combinedSeconds: Math.max(0, Math.floor(combined.combinedSeconds)),
       // Per-project totals so each IDE window can show its own project time (not the shared day total).
       projects: (payload.projects ?? []).map((row) => ({
         projectId: row.projectId ?? null,
