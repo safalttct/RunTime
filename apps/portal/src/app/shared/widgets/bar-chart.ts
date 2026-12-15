@@ -83,10 +83,15 @@ const TOP_PADDING = 16;
             <g
               class="cursor-pointer outline-none transition-opacity"
               tabindex="0"
+              role="button"
+              [attr.aria-pressed]="hoveredIndex() === i"
               [attr.opacity]="hoveredIndex() === null || hoveredIndex() === i ? 1 : 0.35"
               (mouseenter)="hoveredIndex.set(i)"
               (focus)="hoveredIndex.set(i)"
               (blur)="hoveredIndex.set(null)"
+              (click)="toggleBar(i)"
+              (keydown.enter)="toggleBar(i)"
+              (keydown.space)="$event.preventDefault(); toggleBar(i)"
             >
               <!-- Full-column hit target so hovering above short or zero bars still works -->
               <rect
@@ -171,6 +176,10 @@ export class BarChart {
 
   protected readonly hoveredIndex = signal<number | null>(null);
   protected readonly hasData = computed(() => this.data().some((bar) => bar.value > 0));
+
+  protected toggleBar(index: number): void {
+    this.hoveredIndex.update((current) => (current === index ? null : index));
+  }
 
   protected readonly width = computed(() => Math.max(1, this.data().length) * SLOT);
   protected readonly height = computed(() => HEIGHT);

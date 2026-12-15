@@ -2,26 +2,32 @@
   <div class="min-h-dvh bg-background px-4 py-6 sm:px-6 lg:px-10">
     <div class="route-enter mx-auto flex w-full max-w-5xl flex-col gap-6">
       <header
-        class="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-glass-line bg-glass-strong px-4 py-3 shadow-glass backdrop-blur-xl sm:px-6"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-glass-line bg-glass-strong px-3 py-2.5 shadow-glass backdrop-blur-xl sm:px-6"
       >
         <a
           routerLink="/"
           aria-label="RunTime home"
-          class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          class="min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
-          <app-brand-logo size="md" />
+          <app-brand-logo size="header" />
         </a>
-        <div class="flex items-center gap-3">
-          <app-theme-toggle />
+        <div class="flex shrink-0 items-center gap-2 sm:gap-3">
+          <app-theme-toggle compact />
           @if (auth.user()) {
-            <a [routerLink]="homePath()" appButton variant="primary">
+            <a [routerLink]="homePath()" appButton variant="primary" class="hidden sm:inline-flex">
               Open dashboard
               <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
             </a>
+            <a [routerLink]="homePath()" appButton variant="primary" class="sm:hidden px-3">
+              Open
+            </a>
           } @else {
-            <a routerLink="/login" appButton variant="primary">
+            <a routerLink="/login" appButton variant="primary" class="hidden sm:inline-flex">
               Sign in
               <svg lucideArrowRight [size]="16" class="shrink-0"></svg>
+            </a>
+            <a routerLink="/login" appButton variant="primary" class="sm:hidden px-3">
+              Sign in
             </a>
           }
         </div>

@@ -71,7 +71,12 @@ const IDLE_LINK = 'text-muted hover:bg-foreground/[0.06] hover:text-foreground';
       class="flex h-full flex-col gap-6 overflow-y-auto rounded-3xl border border-glass-line bg-glass-strong p-4 shadow-glass backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-glass-strong"
     >
       <div class="flex items-center justify-between gap-3 px-2 pt-2">
-        <a routerLink="/" aria-label="RunTime home" class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+        <a
+          routerLink="/"
+          aria-label="RunTime home"
+          class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+          (click)="navigate.emit()"
+        >
           <app-brand-logo size="md" />
         </a>
       </div>
@@ -140,6 +145,7 @@ const IDLE_LINK = 'text-muted hover:bg-foreground/[0.06] hover:text-foreground';
           </p>
           <a
             [routerLink]="devicesPath()"
+            (click)="navigate.emit()"
             class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-medium text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Set up tracking
@@ -147,7 +153,8 @@ const IDLE_LINK = 'text-muted hover:bg-foreground/[0.06] hover:text-foreground';
           </a>
         </div>
         <div class="lg:hidden">
-          <app-theme-toggle />
+          <p class="mb-2 px-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">Appearance</p>
+          <app-theme-toggle block />
         </div>
       </div>
     </nav>

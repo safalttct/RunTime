@@ -22,16 +22,16 @@ import { RouteEnter } from '../ui/route-enter';
     <div class="relative min-h-dvh overflow-x-clip">
       <div class="mx-auto flex min-h-dvh w-full max-w-[1400px] flex-col px-4 pb-10 sm:px-6 lg:px-10">
         <header
-          class="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-glass-line bg-glass-strong px-4 py-2.5 shadow-glass backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-glass-strong sm:px-5"
+          class="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-glass-line bg-glass-strong px-3 py-2 shadow-glass backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-glass-strong sm:px-5 safe-pad-t"
         >
           <a
             routerLink="/login"
             aria-label="RunTime home"
-            class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            class="min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
           >
-            <app-brand-logo size="sm" />
+            <app-brand-logo size="header" />
           </a>
-          <app-theme-toggle />
+          <app-theme-toggle compact class="shrink-0" />
         </header>
 
         <main appRouteEnter class="grid flex-1 items-center gap-10 py-8 lg:grid-cols-2 lg:gap-16 lg:py-12">

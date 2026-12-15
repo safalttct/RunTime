@@ -4,6 +4,24 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build -w @runtime/brand && npm run build -w @runtime/tracking-core && npm run build -w @runtime/portal",
   "outputDirectory": "apps/portal/dist/portal/browser",
+  "headers": [
+    {
+      "source": "/index.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/ngsw-worker.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/ngsw.json",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!.*\\.).*)",

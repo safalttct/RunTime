@@ -9,7 +9,6 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideFolderKanban, LucideLayers, LucideTimer, LucideUsersRound } from '@lucide/angular';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { formatDuration } from '@runtime/tracking-core';
 import {
@@ -68,7 +67,6 @@ import { ButtonDirective } from '../../shared/ui/button.directive';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { LoadMore } from '../../shared/ui/load-more';
-import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
@@ -102,11 +100,6 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     DateRangePicker,
     EmptyState,
     LoadMore,
-    LucideFolderKanban,
-    LucideLayers,
-    LucideTimer,
-    LucideUsersRound,
-    MetricCard,
     PageHeader,
     SectionCard,
     SegmentedControl,
@@ -242,13 +235,6 @@ export class AdminHomePage implements OnInit, OnDestroy {
       return null;
     }
     return { coding: payload.codingSeconds, meeting: payload.meetingSeconds, combined: payload.combinedSeconds };
-  });
-
-  protected readonly kpiStatus = computed<MetricStatus>(() => {
-    if (this.periodBusy()) {
-      return 'loading';
-    }
-    return this.error() && !this.period() ? 'error' : 'ready';
   });
 
   protected readonly codingValue = computed(() => this.valueOf(this.summary()?.coding));

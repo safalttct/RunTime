@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideCheck, LucideDownload, LucideFolderKanban, LucideLayers, LucideMonitorSmartphone, LucideTimer, LucideVideo } from '@lucide/angular';
+import { LucideCheck, LucideDownload, LucideMonitorSmartphone, LucideTimer } from '@lucide/angular';
 import { formatDuration } from '@runtime/tracking-core';
 import {
   ActivityAnalyticsService,
@@ -53,7 +53,6 @@ import { ButtonDirective } from '../../shared/ui/button.directive';
 import { DateRangePicker, DateRangeSelection, buildDateRangeSelection } from '../../shared/ui/date-range-picker';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { GlassCard } from '../../shared/ui/glass-card';
-import { MetricCard, MetricStatus } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
@@ -78,12 +77,8 @@ const ZERO = { coding: 0, meeting: 0, combined: 0 };
     GlassCard,
     LucideCheck,
     LucideDownload,
-    LucideFolderKanban,
-    LucideLayers,
     LucideMonitorSmartphone,
     LucideTimer,
-    LucideVideo,
-    MetricCard,
     PageHeader,
     SectionCard,
     SegmentedControl,
@@ -212,13 +207,6 @@ export class MemberHomePage implements OnInit {
       combined: payload.combinedSeconds,
       unassigned: payload.unassignedSeconds,
     };
-  });
-
-  protected readonly kpiStatus = computed<MetricStatus>(() => {
-    if (this.periodBusy()) {
-      return 'loading';
-    }
-    return this.error() && !this.period() ? 'error' : 'ready';
   });
 
   protected readonly codingValue = computed(() => this.valueOf(this.summary()?.coding));

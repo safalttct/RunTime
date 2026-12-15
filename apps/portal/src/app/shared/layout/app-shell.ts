@@ -10,6 +10,8 @@ import { BackgroundEffects } from './background-effects';
 import { MobileNavigation } from './mobile-navigation';
 import { UserMenu } from './user-menu';
 import { RouteEnter } from '../ui/route-enter';
+import { OfflineBanner } from '../ui/offline-banner';
+import { PwaUpdateBanner } from '../ui/pwa-update-banner';
 
 /** Authenticated application frame: floating glass sidebar on large screens, glass top bar and drawer below. */
 @Component({
@@ -28,6 +30,8 @@ import { RouteEnter } from '../ui/route-enter';
     UserMenu,
     LucideMenu,
     RouteEnter,
+    OfflineBanner,
+    PwaUpdateBanner,
   ],
   template: `
     <app-background-effects />
@@ -40,37 +44,45 @@ import { RouteEnter } from '../ui/route-enter';
 
     <div class="relative min-h-dvh overflow-x-clip">
       <div
-        class="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-6 px-3 pb-10 pt-3 sm:px-5 lg:px-6 lg:pt-6 2xl:px-8"
+        class="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-6 px-3 pb-10 pt-3 sm:px-5 lg:px-6 lg:pt-6 2xl:px-8 safe-pad-x safe-pad-b"
       >
         <aside class="sidebar-enter sticky top-6 hidden h-[calc(100dvh-3rem)] w-64 shrink-0 self-start lg:block xl:w-72">
           <app-sidebar [items]="nav()" />
         </aside>
 
-        <div class="flex min-w-0 flex-1 flex-col gap-6">
+        <div class="flex min-w-0 flex-1 flex-col gap-4 sm:gap-6">
           <header
-            class="sticky top-3 z-30 flex items-center justify-between gap-3 rounded-2xl border border-glass-line bg-glass-strong px-3 py-2 shadow-glass backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-glass-strong lg:static lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none lg:backdrop-blur-none"
+            class="sticky top-0 z-30 flex items-center justify-between gap-3 rounded-2xl border border-glass-line bg-glass-strong px-2 py-1.5 shadow-glass backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-glass-strong safe-pad-t lg:static lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:shadow-none lg:backdrop-blur-none lg:pt-0"
           >
-            <div class="flex min-w-0 items-center gap-3 lg:hidden">
+            <div class="flex min-w-0 items-center gap-2 lg:hidden">
               <button
+                #menuButton
                 type="button"
                 appButton
                 variant="secondary"
-                class="w-11 shrink-0 px-0"
+                class="size-11 shrink-0 px-0"
                 aria-label="Open navigation"
-                (click)="mobileNav().open()"
+                (click)="mobileNav().open(menuButton)"
               >
                 <svg lucideMenu [size]="18"></svg>
               </button>
-              <a routerLink="/" aria-label="RunTime home" class="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
-                <app-brand-logo size="sm" />
+              <a
+                routerLink="/"
+                aria-label="RunTime home"
+                class="min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                <app-brand-logo size="header" />
               </a>
             </div>
 
-            <div class="ms-auto flex items-center gap-2 sm:gap-3">
+            <div class="ms-auto flex items-center gap-2">
               <app-theme-toggle class="hidden lg:inline-flex" />
               <app-user-menu />
             </div>
           </header>
+
+          <app-offline-banner />
+          <app-pwa-update-banner />
 
           <main id="main-content" tabindex="-1" appRouteEnter class="min-w-0 flex-1 outline-none">
             <router-outlet />

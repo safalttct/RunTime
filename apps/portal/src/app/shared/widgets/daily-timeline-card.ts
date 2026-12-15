@@ -520,9 +520,9 @@ function timelineRow(
             </li>
           </ul>
 
-          <div class="min-w-[680px]">
+          <div class="min-w-[36rem] sm:min-w-[680px]">
             <!-- Hour axis -->
-            <div class="grid grid-cols-[12rem_1fr] items-end gap-3 pb-2">
+            <div class="grid grid-cols-[7.5rem_1fr] items-end gap-2 pb-2 sm:grid-cols-[12rem_1fr] sm:gap-3">
               <span class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">{{ groupByMember() ? 'Member' : 'Project' }}</span>
               <div class="flex justify-between text-[10px] font-mono text-muted">
                 @for (tick of hourTicks; track $index) {
@@ -535,14 +535,14 @@ function timelineRow(
             <div class="divide-y divide-glass-line border-y border-glass-line">
               @for (row of rows(); track row.key) {
                 <div>
-                  <div class="grid grid-cols-[12rem_1fr] items-center gap-3 py-2">
-                    <div class="flex items-center justify-between gap-2 pr-1">
+                  <div class="grid grid-cols-[7.5rem_1fr] items-center gap-2 py-2 sm:grid-cols-[12rem_1fr] sm:gap-3">
+                    <div class="flex items-center justify-between gap-1 pr-1 sm:gap-2">
                       @if (row.children.length > 0) {
                         <button
                           type="button"
                           (click)="toggleRow(row.key)"
                           [attr.aria-expanded]="isExpanded(row.key)"
-                          class="flex min-w-0 items-center gap-1 text-left text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:text-sm"
+                          class="flex min-h-11 min-w-0 items-center gap-1 text-left text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-0 sm:text-sm"
                           [attr.aria-label]="(isExpanded(row.key) ? 'Collapse ' : 'Expand ') + row.label"
                         >
                           <svg
@@ -594,8 +594,8 @@ function timelineRow(
 
                   @if (row.children.length > 0 && isExpanded(row.key)) {
                     @for (child of row.children; track child.key) {
-                      <div class="grid grid-cols-[12rem_1fr] items-center gap-3 bg-foreground/[0.02] py-1.5">
-                        <div class="flex items-center justify-between gap-2 pr-1 pl-5">
+                      <div class="grid grid-cols-[7.5rem_1fr] items-center gap-2 bg-foreground/[0.02] py-1.5 sm:grid-cols-[12rem_1fr] sm:gap-3">
+                        <div class="flex items-center justify-between gap-1 pr-1 pl-3 sm:gap-2 sm:pl-5">
                           <span class="truncate text-xs text-foreground/80" [title]="child.label">{{ child.label }}</span>
                           <span class="shrink-0 font-mono text-[11px] tabular-nums text-muted">{{ child.durationShort }}</span>
                         </div>

@@ -55,15 +55,21 @@ const ROW_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
           >
             @for (cell of cells(); track $index) {
               @if (cell) {
-                <span
-                  class="h-full min-h-3 w-full cursor-pointer rounded-[6px] transition-transform duration-150 hover:scale-110 hover:ring-2 hover:ring-foreground/70"
+                <button
+                  type="button"
+                  class="h-full min-h-3 w-full cursor-pointer rounded-[6px] transition-transform duration-150 hover:scale-110 hover:ring-2 hover:ring-foreground/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                   [class]="levelClass(cell.level)"
                   [class.scale-110]="hovered() === cell"
                   [style.outline]="hovered() === cell ? '2px solid color-mix(in oklab, var(--color-foreground) 70%, transparent)' : null"
                   [style.outline-offset]="hovered() === cell ? '1px' : null"
+                  [attr.aria-label]="cell.title"
+                  [attr.aria-pressed]="hovered() === cell"
                   (mouseenter)="hovered.set(cell)"
                   (mouseleave)="hovered.set(null)"
-                ></span>
+                  (focus)="hovered.set(cell)"
+                  (blur)="hovered.set(null)"
+                  (click)="toggleCell(cell)"
+                ></button>
               } @else {
                 <span class="h-full min-h-3 w-full" aria-hidden="true"></span>
               }
@@ -121,5 +127,9 @@ export class ActivityHeatmap {
 
   protected levelClass(level: HeatCell['level']): string {
     return LEVEL_CLASS[level];
+  }
+
+  protected toggleCell(cell: HeatCell): void {
+    this.hovered.update((current) => (current === cell ? null : cell));
   }
 }

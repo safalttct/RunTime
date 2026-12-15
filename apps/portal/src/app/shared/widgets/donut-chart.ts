@@ -60,6 +60,7 @@ const DOT: Record<DonutTone, string> = {
               [attr.stroke-dashoffset]="arc.offset"
               (mouseenter)="hovered.set(arc.label)"
               (mouseleave)="hovered.set(null)"
+              (click)="toggleSegment(arc.label)"
             />
           }
         </svg>
@@ -85,6 +86,7 @@ const DOT: Record<DonutTone, string> = {
               (mouseleave)="hovered.set(null)"
               (focus)="hovered.set(segment.label)"
               (blur)="hovered.set(null)"
+              (click)="toggleSegment(segment.label)"
             >
               <span class="flex min-w-0 items-center gap-2.5">
                 <span
@@ -173,5 +175,9 @@ export class DonutChart {
   protected hoveredValue(segment: DonutSegment): string {
     const space = segment.detail.indexOf(' · ');
     return space === -1 ? segment.detail : segment.detail.slice(0, space);
+  }
+
+  protected toggleSegment(label: string): void {
+    this.hovered.update((current) => (current === label ? null : label));
   }
 }

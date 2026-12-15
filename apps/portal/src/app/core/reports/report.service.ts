@@ -171,7 +171,8 @@ export class ReportService {
       }
       return { data: body as ReportPayload };
     } catch {
-      return { data: emptyReport(filters) };
+      // Never invent zero hours when the network fails — callers show an error/retry state.
+      return { error: 'Could not reach the report service. Check your connection and try again.' };
     }
   }
 

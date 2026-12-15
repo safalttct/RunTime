@@ -2,9 +2,11 @@ import {
   APP_INITIALIZER,
   ApplicationConfig,
   inject,
+  isDevMode,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
+import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { AuthService } from './core/auth/auth.service';
 
@@ -23,5 +25,9 @@ export const appConfig: ApplicationConfig = {
       multi: true,
       useFactory: initializeAuth,
     },
+    provideServiceWorker('ngsw-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerWhenStable:30000',
+    }),
   ],
 };

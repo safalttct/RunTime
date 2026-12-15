@@ -4,10 +4,10 @@
     title="Team reports"
     description="Compare team time across members and projects, triage unassigned time, and export the same filtered view."
   >
-    <button appButton variant="secondary" type="button" (click)="export('xlsx')" [disabled]="exporting()">
+    <button appButton variant="secondary" type="button" class="min-w-0 flex-1 sm:flex-none" (click)="export('xlsx')" [disabled]="exporting()">
       Export Excel
     </button>
-    <button appButton variant="secondary" type="button" (click)="export('pdf')" [disabled]="exporting()">
+    <button appButton variant="secondary" type="button" class="min-w-0 flex-1 sm:flex-none" (click)="export('pdf')" [disabled]="exporting()">
       Export PDF
     </button>
   </app-page-header>

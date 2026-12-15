@@ -1,5 +1,13 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -62,6 +70,7 @@ import {
   projectShareDetail,
   recentIstWeeks,
 } from '../../core/reports/weekly-summary';
+import { PwaService } from '../../core/pwa/pwa.service';
 import { ProjectRow, TeamDataService } from '../../core/team/team-data.service';
 import { ButtonDirective } from '../../shared/ui/button.directive';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -71,7 +80,6 @@ import { MetricCard } from '../../shared/ui/metric-card';
 import { PageHeader } from '../../shared/ui/page-header';
 import { SectionCard } from '../../shared/ui/section-card';
 import { SegmentOption, SegmentedControl } from '../../shared/ui/segmented-control';
-import { Skeleton } from '../../shared/ui/skeleton';
 import { SkeletonShareList } from '../../shared/ui/skeleton-patterns';
 import { DailyTimelineCard } from '../../shared/widgets/daily-timeline-card';
 import { ShareList, ShareRow } from '../../shared/widgets/share-list';
@@ -101,7 +109,6 @@ type ReportsTab = 'overview' | 'weekly' | 'inbox' | 'manual' | 'trends' | 'git';
     SectionCard,
     SegmentedControl,
     ShareList,
-    Skeleton,
     SkeletonShareList,
   ],
   templateUrl: './member-reports.html',
@@ -337,6 +344,9 @@ export class MemberReportsPage implements OnInit {
   protected assignFrom = '';
   protected assignTo = '';
 
+  private readonly pwa = inject(PwaService);
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
     this.route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => {
       if (fragment === 'needs-review') {
@@ -347,6 +357,13 @@ export class MemberReportsPage implements OnInit {
         this.setTab('manual');
       }
     });
+    // Defer PWA refresh while a manual entry is being written or edited.
+    this.pwa.setDirtyCheck(
+      () =>
+        this.activeTab() === 'manual' &&
+        (this.editingManualId() !== null || this.manualNote.trim().length > 0 || this.manualSaving()),
+    );
+    this.destroyRef.onDestroy(() => this.pwa.setDirtyCheck(null));
   }
 
   async ngOnInit(): Promise<void> {
