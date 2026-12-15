@@ -230,10 +230,9 @@ function spanLabel(selection: DateRangeSelection): string {
 @Component({
   selector: 'app-date-range-picker',
   host: {
-    class: 'relative block',
+    class: 'relative inline-flex max-w-full',
     '[class.w-full]': 'fullWidth()',
-    '[class.w-fit]': '!fullWidth()',
-    '[class.max-w-full]': '!fullWidth()',
+    '[class.block]': 'fullWidth()',
     '(document:keydown.escape)': 'closeMenu()',
     '(document:click)': 'onDocumentClick($event)',
   },
@@ -250,16 +249,18 @@ function spanLabel(selection: DateRangeSelection): string {
     <button
       #trigger
       type="button"
-      class="flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-glass-line bg-glass-strong px-3.5 py-2 text-start shadow-glass backdrop-blur-md transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      class="inline-flex min-h-11 max-w-full items-center gap-2 rounded-2xl border border-glass-line bg-glass-strong px-3 py-2 text-start shadow-glass backdrop-blur-md transition-colors hover:border-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      [class.w-full]="fullWidth()"
+      [class.justify-between]="fullWidth()"
       [attr.aria-expanded]="open()"
       [attr.aria-controls]="menuId"
+      [attr.aria-label]="'Period: ' + activeLabel() + ', ' + activeSpan()"
       aria-haspopup="dialog"
       (click)="toggleMenu()"
     >
-      <span class="min-w-0">
-        <span class="block truncate text-sm font-medium text-foreground">{{ activeLabel() }}</span>
-        <span class="mt-0.5 block truncate text-xs text-muted">{{ activeSpan() }}</span>
-      </span>
+      <svg lucideCalendar [size]="16" class="shrink-0 text-muted" aria-hidden="true"></svg>
+      <span class="min-w-0 truncate text-sm font-medium text-foreground">{{ activeLabel() }}</span>
+      <span class="hidden min-w-0 truncate text-xs text-muted sm:inline">{{ activeSpan() }}</span>
       <svg
         lucideChevronDown
         [size]="16"
@@ -362,7 +363,8 @@ export class DateRangePicker {
 
   readonly preset = input<DatePreset>('today');
   readonly align = input<'start' | 'end'>('start');
-  readonly fullWidth = input(true);
+  /** Stretch across the parent. Prefer compact (default) next to page actions. */
+  readonly fullWidth = input(false);
   readonly compact = input(false);
   readonly rangeChange = output<DateRangeSelection>();
 

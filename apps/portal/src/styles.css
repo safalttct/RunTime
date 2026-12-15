@@ -182,6 +182,21 @@ body {
   animation: sidebar-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Subtle viewport-entry reveal for cards and sections. */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(14px) scale(0.99);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .route-enter:has(router-outlet) > router-outlet + * > *,
   .route-enter:not(:has(router-outlet)) > *,
@@ -189,5 +204,11 @@ body {
   .ambient-drift-slow,
   .sidebar-enter {
     animation: none;
+  }
+
+  .scroll-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 }

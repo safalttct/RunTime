@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { GlassCard, GlassTier } from './glass-card';
+import { ScrollRevealDirective } from './scroll-reveal.directive';
 
 /** Titled glass panel used for every dashboard widget. Put controls in an element with the `actions` attribute. */
 @Component({
   selector: 'app-section-card',
   host: { class: 'block h-full' },
+  hostDirectives: [ScrollRevealDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [GlassCard],
   template: `
