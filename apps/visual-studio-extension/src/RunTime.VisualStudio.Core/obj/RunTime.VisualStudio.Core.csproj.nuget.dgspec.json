@@ -10,7 +10,7 @@
         "projectUniqueName": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\RunTime.VisualStudio.Core.csproj",
         "projectName": "RunTime.VisualStudio.Core",
         "projectPath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\RunTime.VisualStudio.Core.csproj",
-        "packagesPath": "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget",
+        "packagesPath": "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\e315de8f7af9e2df6e3bc526a92b0495\\nuget",
         "outputPath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
@@ -44,7 +44,7 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
-        "SdkAnalysisLevel": "10.0.400"
+        "SdkAnalysisLevel": "11.0.100"
       },
       "frameworks": {
         "netstandard2.0": {
@@ -73,7 +73,7 @@
           ],
           "assetTargetFallback": true,
           "warn": true,
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.401\\RuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101\\RuntimeIdentifierGraph.json"
         }
       }
     }

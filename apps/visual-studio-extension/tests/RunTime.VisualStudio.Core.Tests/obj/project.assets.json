@@ -845,7 +845,7 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget": {},
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\e315de8f7af9e2df6e3bc526a92b0495\\nuget": {},
     "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
@@ -854,7 +854,7 @@
       "projectUniqueName": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\tests\\RunTime.VisualStudio.Core.Tests\\RunTime.VisualStudio.Core.Tests.csproj",
       "projectName": "RunTime.VisualStudio.Core.Tests",
       "projectPath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\tests\\RunTime.VisualStudio.Core.Tests\\RunTime.VisualStudio.Core.Tests.csproj",
-      "packagesPath": "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\51446a18aa559765b6b2b0f33daed0a2\\nuget",
+      "packagesPath": "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\e315de8f7af9e2df6e3bc526a92b0495\\nuget",
       "outputPath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\tests\\RunTime.VisualStudio.Core.Tests\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
@@ -892,7 +892,7 @@
         "auditLevel": "low",
         "auditMode": "all"
       },
-      "SdkAnalysisLevel": "10.0.400"
+      "SdkAnalysisLevel": "11.0.100"
     },
     "frameworks": {
       "net10.0": {
@@ -928,7 +928,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.401/PortableRuntimeIdentifierGraph.json",
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json",
         "packagesToPrune": {
           "Microsoft.CSharp": "(,4.7.32767]",
           "Microsoft.VisualBasic": "(,10.4.32767]",

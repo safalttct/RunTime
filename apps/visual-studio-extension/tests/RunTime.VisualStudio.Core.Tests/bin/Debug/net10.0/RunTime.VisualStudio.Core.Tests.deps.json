@@ -20,7 +20,8 @@
         "runtime": {
           "lib/netcoreapp3.1/Microsoft.VisualStudio.CodeCoverage.Shim.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.524.48002"
+            "fileVersion": "17.1200.524.48002",
+            "localPath": "Microsoft.VisualStudio.CodeCoverage.Shim.dll"
           }
         }
       },
@@ -34,95 +35,124 @@
         "runtime": {
           "lib/netcoreapp3.1/Microsoft.TestPlatform.CoreUtilities.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.TestPlatform.CoreUtilities.dll"
           },
           "lib/netcoreapp3.1/Microsoft.TestPlatform.PlatformAbstractions.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.TestPlatform.PlatformAbstractions.dll"
           },
           "lib/netcoreapp3.1/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.VisualStudio.TestPlatform.ObjectModel.dll"
           }
         },
         "resources": {
           "lib/netcoreapp3.1/cs/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "cs"
+            "locale": "cs",
+            "localPath": "cs/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/cs/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "cs"
+            "locale": "cs",
+            "localPath": "cs/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/de/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "de"
+            "locale": "de",
+            "localPath": "de/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/de/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "de"
+            "locale": "de",
+            "localPath": "de/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/es/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "es"
+            "locale": "es",
+            "localPath": "es/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/es/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "es"
+            "locale": "es",
+            "localPath": "es/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/fr/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "fr"
+            "locale": "fr",
+            "localPath": "fr/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/fr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "fr"
+            "locale": "fr",
+            "localPath": "fr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/it/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "it"
+            "locale": "it",
+            "localPath": "it/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/it/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "it"
+            "locale": "it",
+            "localPath": "it/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/ja/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "ja"
+            "locale": "ja",
+            "localPath": "ja/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/ja/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "ja"
+            "locale": "ja",
+            "localPath": "ja/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/ko/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "ko"
+            "locale": "ko",
+            "localPath": "ko/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/ko/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "ko"
+            "locale": "ko",
+            "localPath": "ko/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/pl/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "pl"
+            "locale": "pl",
+            "localPath": "pl/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/pl/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "pl"
+            "locale": "pl",
+            "localPath": "pl/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/pt-BR/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "pt-BR"
+            "locale": "pt-BR",
+            "localPath": "pt-BR/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/pt-BR/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "pt-BR"
+            "locale": "pt-BR",
+            "localPath": "pt-BR/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/ru/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "ru"
+            "locale": "ru",
+            "localPath": "ru/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/ru/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "ru"
+            "locale": "ru",
+            "localPath": "ru/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/tr/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "tr"
+            "locale": "tr",
+            "localPath": "tr/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/tr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "tr"
+            "locale": "tr",
+            "localPath": "tr/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hans/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "zh-Hans"
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hans/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "zh-Hans"
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hant/Microsoft.TestPlatform.CoreUtilities.resources.dll": {
-            "locale": "zh-Hant"
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/Microsoft.TestPlatform.CoreUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hant/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll": {
-            "locale": "zh-Hant"
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/Microsoft.VisualStudio.TestPlatform.ObjectModel.resources.dll"
           }
         }
       },
@@ -134,142 +164,186 @@
         "runtime": {
           "lib/netcoreapp3.1/Microsoft.TestPlatform.CommunicationUtilities.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.TestPlatform.CommunicationUtilities.dll"
           },
           "lib/netcoreapp3.1/Microsoft.TestPlatform.CrossPlatEngine.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.TestPlatform.CrossPlatEngine.dll"
           },
           "lib/netcoreapp3.1/Microsoft.TestPlatform.Utilities.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.TestPlatform.Utilities.dll"
           },
           "lib/netcoreapp3.1/Microsoft.VisualStudio.TestPlatform.Common.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "Microsoft.VisualStudio.TestPlatform.Common.dll"
           },
           "lib/netcoreapp3.1/testhost.dll": {
             "assemblyVersion": "15.0.0.0",
-            "fileVersion": "17.1200.24.56501"
+            "fileVersion": "17.1200.24.56501",
+            "localPath": "testhost.dll"
           }
         },
         "resources": {
           "lib/netcoreapp3.1/cs/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "cs"
+            "locale": "cs",
+            "localPath": "cs/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/cs/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "cs"
+            "locale": "cs",
+            "localPath": "cs/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/cs/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "cs"
+            "locale": "cs",
+            "localPath": "cs/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/de/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "de"
+            "locale": "de",
+            "localPath": "de/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/de/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "de"
+            "locale": "de",
+            "localPath": "de/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/de/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "de"
+            "locale": "de",
+            "localPath": "de/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/es/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "es"
+            "locale": "es",
+            "localPath": "es/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/es/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "es"
+            "locale": "es",
+            "localPath": "es/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/es/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "es"
+            "locale": "es",
+            "localPath": "es/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/fr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "fr"
+            "locale": "fr",
+            "localPath": "fr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/fr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "fr"
+            "locale": "fr",
+            "localPath": "fr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/fr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "fr"
+            "locale": "fr",
+            "localPath": "fr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/it/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "it"
+            "locale": "it",
+            "localPath": "it/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/it/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "it"
+            "locale": "it",
+            "localPath": "it/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/it/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "it"
+            "locale": "it",
+            "localPath": "it/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/ja/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "ja"
+            "locale": "ja",
+            "localPath": "ja/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/ja/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "ja"
+            "locale": "ja",
+            "localPath": "ja/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/ja/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "ja"
+            "locale": "ja",
+            "localPath": "ja/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/ko/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "ko"
+            "locale": "ko",
+            "localPath": "ko/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/ko/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "ko"
+            "locale": "ko",
+            "localPath": "ko/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/ko/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "ko"
+            "locale": "ko",
+            "localPath": "ko/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/pl/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "pl"
+            "locale": "pl",
+            "localPath": "pl/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/pl/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "pl"
+            "locale": "pl",
+            "localPath": "pl/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/pl/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "pl"
+            "locale": "pl",
+            "localPath": "pl/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/pt-BR/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "pt-BR"
+            "locale": "pt-BR",
+            "localPath": "pt-BR/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/pt-BR/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "pt-BR"
+            "locale": "pt-BR",
+            "localPath": "pt-BR/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/pt-BR/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "pt-BR"
+            "locale": "pt-BR",
+            "localPath": "pt-BR/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/ru/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "ru"
+            "locale": "ru",
+            "localPath": "ru/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/ru/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "ru"
+            "locale": "ru",
+            "localPath": "ru/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/ru/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "ru"
+            "locale": "ru",
+            "localPath": "ru/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/tr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "tr"
+            "locale": "tr",
+            "localPath": "tr/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/tr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "tr"
+            "locale": "tr",
+            "localPath": "tr/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/tr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "tr"
+            "locale": "tr",
+            "localPath": "tr/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hans/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "zh-Hans"
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hans/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "zh-Hans"
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hans/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "zh-Hans"
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hant/Microsoft.TestPlatform.CommunicationUtilities.resources.dll": {
-            "locale": "zh-Hant"
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/Microsoft.TestPlatform.CommunicationUtilities.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hant/Microsoft.TestPlatform.CrossPlatEngine.resources.dll": {
-            "locale": "zh-Hant"
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/Microsoft.TestPlatform.CrossPlatEngine.resources.dll"
           },
           "lib/netcoreapp3.1/zh-Hant/Microsoft.VisualStudio.TestPlatform.Common.resources.dll": {
-            "locale": "zh-Hant"
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/Microsoft.VisualStudio.TestPlatform.Common.resources.dll"
           }
         }
       },
@@ -277,7 +351,8 @@
         "runtime": {
           "lib/netstandard2.0/Newtonsoft.Json.dll": {
             "assemblyVersion": "13.0.0.0",
-            "fileVersion": "13.0.1.25517"
+            "fileVersion": "13.0.1.25517",
+            "localPath": "Newtonsoft.Json.dll"
           }
         }
       },
@@ -291,7 +366,8 @@
         "runtime": {
           "lib/netstandard2.0/xunit.abstractions.dll": {
             "assemblyVersion": "2.0.0.0",
-            "fileVersion": "2.0.0.0"
+            "fileVersion": "2.0.0.0",
+            "localPath": "xunit.abstractions.dll"
           }
         }
       },
@@ -299,7 +375,8 @@
         "runtime": {
           "lib/net6.0/xunit.assert.dll": {
             "assemblyVersion": "2.9.3.0",
-            "fileVersion": "2.9.3.0"
+            "fileVersion": "2.9.3.0",
+            "localPath": "xunit.assert.dll"
           }
         }
       },
@@ -316,7 +393,8 @@
         "runtime": {
           "lib/netstandard1.1/xunit.core.dll": {
             "assemblyVersion": "2.9.3.0",
-            "fileVersion": "2.9.3.0"
+            "fileVersion": "2.9.3.0",
+            "localPath": "xunit.core.dll"
           }
         }
       },
@@ -327,7 +405,8 @@
         "runtime": {
           "lib/netstandard1.1/xunit.execution.dotnet.dll": {
             "assemblyVersion": "2.9.3.0",
-            "fileVersion": "2.9.3.0"
+            "fileVersion": "2.9.3.0",
+            "localPath": "xunit.execution.dotnet.dll"
           }
         }
       },

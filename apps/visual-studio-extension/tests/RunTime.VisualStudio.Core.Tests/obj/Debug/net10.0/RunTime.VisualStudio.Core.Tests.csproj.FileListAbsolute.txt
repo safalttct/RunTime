@@ -100,3 +100,4 @@ D:\GitHub\RunTime\apps\visual-studio-extension\tests\RunTime.VisualStudio.Core.T
 D:\GitHub\RunTime\apps\visual-studio-extension\tests\RunTime.VisualStudio.Core.Tests\obj\Debug\net10.0\RunTime.VisualStudio.Core.Tests.pdb
 D:\GitHub\RunTime\apps\visual-studio-extension\tests\RunTime.VisualStudio.Core.Tests\obj\Debug\net10.0\RunTime.VisualStudio.Core.Tests.genruntimeconfig.cache
 D:\GitHub\RunTime\apps\visual-studio-extension\tests\RunTime.VisualStudio.Core.Tests\obj\Debug\net10.0\ref\RunTime.VisualStudio.Core.Tests.dll
+D:\GitHub\RunTime\apps\visual-studio-extension\tests\RunTime.VisualStudio.Core.Tests\bin\Debug\net10.0\RunTime.VisualStudio.Core.Tests.runtimeconfig.dev.json

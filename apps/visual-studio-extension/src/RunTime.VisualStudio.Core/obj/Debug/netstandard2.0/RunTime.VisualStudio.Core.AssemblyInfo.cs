@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RunTime.VisualStudio.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e8294f71aef469c1d7e7784ede6d78c92f8f4333")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cb5991c29bd2387cf75e73f8d815377709135f79")]
 [assembly: System.Reflection.AssemblyProductAttribute("RunTime.VisualStudio.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RunTime.VisualStudio.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

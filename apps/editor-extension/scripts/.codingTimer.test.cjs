@@ -69,8 +69,22 @@ var CodingTimer = class {
   tickTimer;
   onChange;
   loadedDay;
+  reportTimeZone = REPORT_TIME_ZONE;
   setOnChange(handler) {
     this.onChange = handler;
+  }
+  /** Day boundary from today-summary. Unknown zones stay on Asia/Kolkata. */
+  setReportTimeZone(timeZone) {
+    try {
+      Intl.DateTimeFormat("en-CA", { timeZone });
+    } catch {
+      return;
+    }
+    if (this.reportTimeZone === timeZone) {
+      return;
+    }
+    this.reportTimeZone = timeZone;
+    this.rollDayIfNeeded(/* @__PURE__ */ new Date());
   }
   get active() {
     return this.sessionStartedAt !== null;
@@ -98,7 +112,7 @@ var CodingTimer = class {
    * Different day → replace with API (day already rolled).
    */
   applyServerToday(codingSeconds, date, now = Date.now()) {
-    const today = kolkataDateKey(new Date(now));
+    const today = this.dateKey(new Date(now));
     const seconds = Math.max(0, Math.floor(codingSeconds));
     if (date !== today) {
       return;
@@ -160,8 +174,16 @@ var CodingTimer = class {
   emit(now = Date.now()) {
     this.onChange?.(this.currentSeconds(now), this.active);
   }
+  dateKey(now = /* @__PURE__ */ new Date()) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: this.reportTimeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(now);
+  }
   loadTodayFromStore() {
-    const today = kolkataDateKey();
+    const today = this.dateKey();
     const storedDate = this.globalState.get(TODAY_DATE_KEY);
     if (storedDate === today) {
       this.settledSeconds = Math.max(0, this.globalState.get(TODAY_SECONDS_KEY) ?? 0);
@@ -175,7 +197,7 @@ var CodingTimer = class {
     void this.globalState.update(TODAY_SECONDS_KEY, 0);
   }
   rollDayIfNeeded(now) {
-    const today = kolkataDateKey(now);
+    const today = this.dateKey(now);
     if (this.loadedDay === today) {
       return;
     }
@@ -187,7 +209,7 @@ var CodingTimer = class {
     void this.globalState.update(TODAY_SECONDS_KEY, 0);
   }
   persistSync() {
-    void this.globalState.update(TODAY_DATE_KEY, this.loadedDay ?? kolkataDateKey());
+    void this.globalState.update(TODAY_DATE_KEY, this.loadedDay ?? this.dateKey());
     void this.globalState.update(TODAY_SECONDS_KEY, this.settledSeconds);
   }
 };
