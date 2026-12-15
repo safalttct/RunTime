@@ -372,6 +372,8 @@
           <svg icon lucideGitBranch [size]="20"></svg>
         </app-metric-card>
       </section>
+    } @else if (gitError(); as gitErr) {
+      <app-empty-state title="Could not load Git activity" [description]="gitErr" />
     } @else {
       <section aria-label="Git totals" class="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2">
         <app-metric-card label="Commits" [value]="'' + gitTotals().commitCount" hint="Successful local commits">

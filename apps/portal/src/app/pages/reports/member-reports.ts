@@ -138,6 +138,8 @@ export class MemberReportsPage implements OnInit {
 
   protected readonly gitMilestones = signal<GitMilestoneRow[]>([]);
   protected readonly gitBusy = signal(false);
+  protected readonly gitError = signal<string | null>(null);
+  private gitLoadSeq = 0;
   protected readonly gitTotals = computed(() => summarizeGitMilestones(this.gitMilestones()));
   protected readonly gitByProject = computed(() => {
     const names = new Map(this.projects().map((project) => [project.id, project.name]));
@@ -387,7 +389,7 @@ export class MemberReportsPage implements OnInit {
     this.filters.year = selection.year;
     this.filters.from = selection.from;
     this.filters.to = selection.to;
-    await Promise.all([this.load(), this.loadGitMilestones()]);
+    await this.load();
   }
 
   protected onSourceChange(source: ReportFilters['source']): void {
@@ -449,17 +451,23 @@ export class MemberReportsPage implements OnInit {
     const userId = this.auth.user()?.id;
     if (!userId) {
       this.gitMilestones.set([]);
+      this.gitError.set(null);
       return;
     }
+    const seq = ++this.gitLoadSeq;
     this.gitBusy.set(true);
+    this.gitError.set(null);
     const report = this.report();
     let fromIso = report ? new Date(report.from).toISOString() : undefined;
     let toIso = report ? new Date(report.to).toISOString() : undefined;
     if (!fromIso || !toIso) {
       const result = await this.reports.fetchReport({ ...this.filters, scope: 'self' });
+      if (seq !== this.gitLoadSeq) return;
       if (result.error || !result.data) {
         this.gitBusy.set(false);
-        if (result.error) this.error.set(result.error);
+        const msg = result.error ?? 'Could not resolve date range for Git activity.';
+        this.gitError.set(msg);
+        this.error.set(msg);
         return;
       }
       fromIso = new Date(result.data.from).toISOString();
@@ -472,10 +480,13 @@ export class MemberReportsPage implements OnInit {
       ownerUserId: userId,
       projectId: this.filters.projectId,
     });
+    if (seq !== this.gitLoadSeq) return;
     if (res.error) {
+      this.gitError.set(res.error);
       this.error.set(res.error);
       this.gitMilestones.set([]);
     } else {
+      this.gitError.set(null);
       const mapped: GitMilestoneRow[] = [];
       for (const event of res.data) {
         const kind = parseGitMilestoneType(event.type);
