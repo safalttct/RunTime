@@ -37,7 +37,7 @@
   <!-- Single compact report filter card: date pills + filters on one row -->
   <section
     aria-label="Team report filters"
-    class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
+    class="relative z-20 rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
   >
     <div class="flex flex-wrap items-center gap-3">
       <app-date-range-picker [fullWidth]="false" [compact]="true" [preset]="dateSelection().preset" (rangeChange)="onRangeChange($event)" />
@@ -383,7 +383,7 @@
   @if (activeTab() === 'git') {
     <section
       aria-label="Git report filters"
-      class="rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
+      class="relative z-20 rounded-2xl border border-glass-line bg-glass p-3 shadow-glass backdrop-blur-md sm:px-4"
     >
       <div class="flex flex-wrap items-center gap-3">
         <app-date-range-picker

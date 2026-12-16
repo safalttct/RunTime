@@ -231,6 +231,7 @@ function spanLabel(selection: DateRangeSelection): string {
   selector: 'app-date-range-picker',
   host: {
     class: 'relative inline-flex max-w-full',
+    '[class.z-30]': 'open()',
     '[class.w-full]': 'fullWidth()',
     '[class.block]': 'fullWidth()',
     '(document:keydown.escape)': 'closeMenu()',
@@ -291,7 +292,7 @@ function spanLabel(selection: DateRangeSelection): string {
       <div
         role="dialog"
         [attr.aria-label]="'Select period'"
-        class="absolute z-40 mt-2 hidden w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-glass-line bg-glass-strong p-2 shadow-glass backdrop-blur-xl sm:block"
+        class="absolute top-full z-50 mt-2 hidden w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl border border-glass-line bg-glass-solid p-2 shadow-glass sm:block"
         [class.end-0]="align() === 'end'"
         [class.start-0]="align() === 'start'"
       >
