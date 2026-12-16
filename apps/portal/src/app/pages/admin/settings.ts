@@ -77,7 +77,7 @@ export class AdminSettingsPage implements OnInit {
       return;
     }
     this.applyForm(this.teamSettings.settings());
-    this.savedMessage.set('Settings saved. Portal idle timeout applies immediately; device session TTL applies on the next Sign in / pair.');
+    this.savedMessage.set('Settings saved. Portal idle timeout applies immediately.');
   }
 
   protected resetDefaults(): void {
