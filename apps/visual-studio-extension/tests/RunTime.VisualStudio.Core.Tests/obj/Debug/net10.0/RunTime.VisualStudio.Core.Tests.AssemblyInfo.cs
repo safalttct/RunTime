@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("RunTime.VisualStudio.Core.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+265f6d53795542dd909a00bb22d6498a87c583aa")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+82d9d79114dcf9f096bab44753fac270de8a21b5")]
 [assembly: System.Reflection.AssemblyProductAttribute("RunTime.VisualStudio.Core.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("RunTime.VisualStudio.Core.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

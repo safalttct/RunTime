@@ -603,7 +603,7 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\e315de8f7af9e2df6e3bc526a92b0495\\nuget": {},
+    "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\ed8c89667ed22266e2329c3feccc8951\\nuget": {},
     "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
   },
   "project": {
@@ -612,7 +612,7 @@
       "projectUniqueName": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\RunTime.VisualStudio.Core.csproj",
       "projectName": "RunTime.VisualStudio.Core",
       "projectPath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\RunTime.VisualStudio.Core.csproj",
-      "packagesPath": "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\e315de8f7af9e2df6e3bc526a92b0495\\nuget",
+      "packagesPath": "C:\\Users\\safal\\AppData\\Local\\Temp\\cursor-sandbox-cache\\ed8c89667ed22266e2329c3feccc8951\\nuget",
       "outputPath": "D:\\GitHub\\RunTime\\apps\\visual-studio-extension\\src\\RunTime.VisualStudio.Core\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
