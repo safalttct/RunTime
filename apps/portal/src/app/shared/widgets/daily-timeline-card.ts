@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular';
+import { LucideCalendar, LucideChevronLeft, LucideChevronRight, LucideX } from '@lucide/angular';
 import { formatDuration } from '@runtime/tracking-core';
 import {
   ActivityAnalyticsService,
@@ -8,7 +8,13 @@ import {
   MeetingProvider,
   meetingProviderColor,
 } from '../../core/analytics/activity-analytics.service';
-import { reportTimeZone, shiftYmd, ymdInReportZone, zonedDayStartMs } from '../../core/analytics/dashboard-math';
+import {
+  reportTimeZone,
+  shiftYmd,
+  ymdInReportZone,
+  zonedDayEndMs,
+  zonedDayStartMs,
+} from '../../core/analytics/dashboard-math';
 import { TeamSettingsService } from '../../core/settings/team-settings.service';
 import { isIstWeekend } from '../../core/reports/weekend-support';
 import { ManualWorkEntryRow, ReportService } from '../../core/reports/report.service';
@@ -18,6 +24,14 @@ import { GlassCard } from '../ui/glass-card';
 import { Skeleton } from '../ui/skeleton';
 
 type SegmentKind = 'coding' | 'meeting' | 'manual' | 'browsing';
+type LegendKey = 'coding' | 'google_meet' | 'zoom' | 'microsoft_teams' | 'browsing';
+
+interface CategoryBreakdown {
+  codingSeconds: number;
+  meetingSeconds: number;
+  browsingSeconds: number;
+  manualSeconds: number;
+}
 
 interface TimelinePage {
   title: string;
@@ -46,21 +60,12 @@ interface SelectedSegmentDetail {
   segment: TimelineSegment;
 }
 
-interface GitMarker {
-  minute: number;
-  leftPct: number;
-  kind: 'commit' | 'push';
-  label: string;
-}
-
 interface TimelineRow {
   key: string;
   label: string;
   durationSeconds: number;
   durationShort: string;
   segments: TimelineSegment[];
-  /** Zero-minute Git milestones (commit / push). */
-  markers: GitMarker[];
   /** Per-site rows shown when a grouped browsing row is expanded. */
   children: TimelineRow[];
 }
@@ -243,11 +248,7 @@ function segmentsFromIntervals(intervals: readonly RawInterval[]): {
   return { segments, durationSeconds };
 }
 
-function projectRows(
-  intervals: readonly RawInterval[],
-  markersByProject: ReadonlyMap<string, GitMarker[]> = new Map(),
-  labelsByProject: ReadonlyMap<string, string> = new Map(),
-): TimelineRow[] {
+function projectRows(intervals: readonly RawInterval[]): TimelineRow[] {
   const grouped = new Map<string, { label: string; intervals: RawInterval[] }>();
   for (const iv of intervals) {
     const bucket = grouped.get(iv.projectKey);
@@ -257,21 +258,15 @@ function projectRows(
       grouped.set(iv.projectKey, { label: iv.projectLabel, intervals: [iv] });
     }
   }
-  for (const [key, markers] of markersByProject) {
-    if (markers.length === 0 || grouped.has(key)) continue;
-    grouped.set(key, { label: labelsByProject.get(key) ?? 'Project', intervals: [] });
-  }
-
   const built: TimelineRow[] = [];
   const browseChildren: TimelineRow[] = [];
   const browseIntervals: RawInterval[] = [];
   for (const [key, bucket] of grouped) {
-    const markers = markersByProject.get(key) ?? [];
     if (key.startsWith('browse:')) {
       browseChildren.push(timelineRow(key, bucket.label, bucket.intervals));
       browseIntervals.push(...bucket.intervals);
     } else {
-      built.push(timelineRow(key, bucket.label, bucket.intervals, [], markers));
+      built.push(timelineRow(key, bucket.label, bucket.intervals));
     }
   }
   if (browseChildren.length > 0) {
@@ -281,59 +276,30 @@ function projectRows(
   built.sort((a, b) => {
     if (a.key === 'browse') return 1;
     if (b.key === 'browse') return -1;
-    const markerBoost = (row: TimelineRow) => (row.markers.length > 0 && row.durationSeconds === 0 ? 1 : 0);
-    return (
-      b.durationSeconds - a.durationSeconds ||
-      markerBoost(b) - markerBoost(a) ||
-      a.label.localeCompare(b.label)
-    );
+    return b.durationSeconds - a.durationSeconds || a.label.localeCompare(b.label);
   });
   return built;
 }
 
-function memberRows(
-  intervals: readonly RawInterval[],
-  names: ReadonlyMap<string, string>,
-  markersByOwnerProject: ReadonlyMap<string, ReadonlyMap<string, GitMarker[]>> = new Map(),
-  labelsByProject: ReadonlyMap<string, string> = new Map(),
-): TimelineRow[] {
+function memberRows(intervals: readonly RawInterval[], names: ReadonlyMap<string, string>): TimelineRow[] {
   const byOwner = new Map<string, RawInterval[]>();
   for (const interval of intervals) {
     const list = byOwner.get(interval.ownerUserId) ?? [];
     list.push(interval);
     byOwner.set(interval.ownerUserId, list);
   }
-  for (const ownerId of markersByOwnerProject.keys()) {
-    if (!byOwner.has(ownerId)) byOwner.set(ownerId, []);
-  }
   return [...byOwner.entries()]
     .map(([ownerId, owned]) => {
-      const ownerMarkers = markersByOwnerProject.get(ownerId) ?? new Map<string, GitMarker[]>();
-      const children = projectRows(owned, ownerMarkers, labelsByProject).flatMap((row) =>
+      const children = projectRows(owned).flatMap((row) =>
         row.children.length > 0 ? row.children.map((child) => ({ ...child, children: [] as TimelineRow[] })) : [row],
       );
       const name = names.get(ownerId)?.trim() || 'Team member';
-      const aggregatedMarkers = children.flatMap((child) => child.markers);
-      const work = timelineRow(
-        `user:${ownerId}`,
-        name,
-        owned.filter((interval) => interval.kind !== 'browsing'),
-        children,
-        aggregatedMarkers,
-      );
-      const full = timelineRow(`user:${ownerId}`, name, owned, children, aggregatedMarkers);
-      return { ...full, durationSeconds: work.durationSeconds, durationShort: work.durationShort };
+      return timelineRow(`user:${ownerId}`, name, owned, children);
     })
     .sort((a, b) => b.durationSeconds - a.durationSeconds || a.label.localeCompare(b.label));
 }
 
-function timelineRow(
-  key: string,
-  label: string,
-  intervals: readonly RawInterval[],
-  children: TimelineRow[] = [],
-  markers: GitMarker[] = [],
-): TimelineRow {
+function timelineRow(key: string, label: string, intervals: readonly RawInterval[], children: TimelineRow[] = []): TimelineRow {
   const { segments, durationSeconds } = segmentsFromIntervals(intervals);
   return {
     key,
@@ -341,7 +307,6 @@ function timelineRow(
     durationSeconds,
     durationShort: formatHm(durationSeconds),
     segments,
-    markers,
     children,
   };
 }
@@ -353,10 +318,12 @@ function timelineRow(
 @Component({
   selector: 'app-daily-timeline-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [GlassCard, Skeleton, LucideChevronLeft, LucideChevronRight, LucideX],
+  imports: [GlassCard, Skeleton, LucideCalendar, LucideChevronLeft, LucideChevronRight, LucideX],
   host: {
     class: 'block',
     '(document:keydown.escape)': 'clearSelection()',
+    '(document:keydown.arrowleft)': 'onKeyArrowLeft($event)',
+    '(document:keydown.arrowright)': 'onKeyArrowRight($event)',
   },
   template: `
     <app-glass-card tier="elevated" padding="lg">
@@ -366,6 +333,7 @@ function timelineRow(
             type="button"
             (click)="prevDay()"
             aria-label="Previous day"
+            title="Previous day (←)"
             class="flex size-8 items-center justify-center rounded-full border border-accent/40 bg-accent-soft text-accent-text transition-colors hover:bg-accent-strong hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <svg lucideChevronLeft [size]="16"></svg>
@@ -377,8 +345,31 @@ function timelineRow(
             <h2 class="font-heading text-base font-semibold tracking-tight text-foreground sm:text-lg">
               <span class="tabular-nums">{{ totalLabel() }}</span>
               <span class="font-normal text-muted"> on </span>
-              <span class="text-accent-text underline decoration-accent/40 underline-offset-4">{{ dateLabel() }}</span>
+              <label
+                class="relative inline-flex cursor-pointer items-center gap-1 text-accent-text underline decoration-accent/40 underline-offset-4 transition-colors hover:decoration-accent"
+                title="Pick a date"
+              >
+                <span>{{ dateLabel() }}</span>
+                <svg lucideCalendar [size]="14" class="opacity-70" aria-hidden="true"></svg>
+                <input
+                  type="date"
+                  [value]="selectedYmd()"
+                  [max]="todayYmd()"
+                  (change)="onDatePick($event)"
+                  aria-label="Jump to date"
+                  class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
             </h2>
+            @if (!isToday()) {
+              <button
+                type="button"
+                (click)="jumpToToday()"
+                class="rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Today
+              </button>
+            }
             @if (isWeekendDay()) {
               <span
                 class="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-text"
@@ -390,7 +381,7 @@ function timelineRow(
             @if (hasOverlap()) {
               <span
                 class="rounded-full border border-glass-line bg-foreground/[0.04] px-2.5 py-0.5 text-xs text-muted tabular-nums"
-                title="Net time after removing overlapping coding and meeting intervals"
+                title="Net time after removing overlapping coding, meeting, and browsing intervals"
               >
                 Net {{ netLabel() }}
               </span>
@@ -402,14 +393,53 @@ function timelineRow(
             (click)="nextDay()"
             [disabled]="isToday()"
             aria-label="Next day"
+            title="Next day (→)"
             class="flex size-8 items-center justify-center rounded-full border border-accent/40 bg-accent-soft text-accent-text transition-colors hover:bg-accent-strong hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <svg lucideChevronRight [size]="16"></svg>
           </button>
         </div>
 
-        <span class="text-xs text-muted">24-hour activity · {{ zoneLabel() }}</span>
+        <div class="flex flex-wrap items-center gap-2">
+          @if (!loading() && rows().length > 0) {
+            <div
+              class="inline-flex items-center rounded-full border border-glass-line bg-foreground/[0.03] p-0.5 text-[11px]"
+              role="group"
+              aria-label="Timeline zoom"
+            >
+              <button
+                type="button"
+                (click)="setZoomMode('24h')"
+                [class]="zoomMode() === '24h' ? 'bg-accent-strong text-white shadow-xs' : 'text-muted hover:text-foreground'"
+                class="rounded-full px-2.5 py-0.5 font-medium transition-colors"
+              >
+                24h
+              </button>
+              <button
+                type="button"
+                (click)="setZoomMode('active')"
+                [class]="zoomMode() === 'active' ? 'bg-accent-strong text-white shadow-xs' : 'text-muted hover:text-foreground'"
+                class="rounded-full px-2.5 py-0.5 font-medium transition-colors"
+              >
+                Active
+              </button>
+            </div>
+          }
+          <span class="text-xs text-muted">{{ zoomLabel() }} · {{ zoneLabel() }}</span>
+        </div>
       </div>
+
+      @if (!loading() && breakdownSummary().length > 0) {
+        <p class="mt-2 text-xs text-muted tabular-nums">
+          {{ breakdownSummary() }}
+        </p>
+      }
+
+      @if (browsingWarning(); as warn) {
+        <p role="status" class="mt-3 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          {{ warn }}
+        </p>
+      }
 
       @if (error(); as message) {
         <p role="alert" class="mt-4 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -423,8 +453,26 @@ function timelineRow(
           <app-skeleton class="h-7 w-full" />
         </div>
       } @else if (rows().length === 0) {
-        <div class="mt-5 rounded-2xl border border-glass-line bg-foreground/[0.02] px-4 py-8 text-center">
+        <div class="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-glass-line bg-foreground/[0.02] px-4 py-8 text-center">
           <p class="text-sm text-muted">No tracked activity on {{ dateLabel() }}.</p>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              (click)="prevDay()"
+              class="rounded-full border border-glass-line bg-foreground/[0.04] px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.08]"
+            >
+              Previous day
+            </button>
+            @if (!isToday()) {
+              <button
+                type="button"
+                (click)="jumpToToday()"
+                class="rounded-full border border-accent/40 bg-accent-soft px-3 py-1 text-xs font-medium text-accent-text transition-colors hover:bg-accent-strong hover:text-white"
+              >
+                Jump to today
+              </button>
+            }
+          </div>
         </div>
       } @else {
         <div class="mt-5 overflow-x-auto">
@@ -497,35 +545,63 @@ function timelineRow(
             </div>
           }
 
-          <ul class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted" aria-label="Activity colors">
-            <li class="inline-flex items-center gap-1.5">
-              <span class="size-2.5 rounded-sm bg-accent-strong" aria-hidden="true"></span>
-              Coding
-            </li>
-            <li class="inline-flex items-center gap-1.5">
-              <span class="size-2.5 rounded-sm" style="background-color: #FFBA00" aria-hidden="true"></span>
-              Google Meet
-            </li>
-            <li class="inline-flex items-center gap-1.5">
-              <span class="size-2.5 rounded-sm" style="background-color: #0B5CFF" aria-hidden="true"></span>
-              Zoom
-            </li>
-            <li class="inline-flex items-center gap-1.5">
-              <span class="size-2.5 rounded-sm" style="background-color: #5B5FC7" aria-hidden="true"></span>
-              Teams
-            </li>
-            <li class="inline-flex items-center gap-1.5">
-              <span class="size-2.5 rounded-sm bg-foreground/45" aria-hidden="true"></span>
-              Browsing
-            </li>
-          </ul>
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <ul class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted" aria-label="Activity colors">
+              @for (item of legendItems; track item.key) {
+                <li>
+                  <button
+                    type="button"
+                    (click)="toggleLegendFilter(item.key)"
+                    [attr.aria-pressed]="activeLegendFilter() === item.key"
+                    [class.opacity-40]="!hasLegendKind(item.key) && activeLegendFilter() !== item.key"
+                    [class.ring-1]="activeLegendFilter() === item.key"
+                    [class.ring-accent]="activeLegendFilter() === item.key"
+                    [class.bg-foreground/[0.06]]="activeLegendFilter() === item.key"
+                    [class.text-foreground]="activeLegendFilter() === item.key"
+                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2 py-0.5 transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                  >
+                    <span
+                      class="size-2.5 rounded-sm"
+                      [class]="item.swatchClass"
+                      [style.background-color]="item.swatchColor"
+                      aria-hidden="true"
+                    ></span>
+                    {{ item.label }}
+                  </button>
+                </li>
+              }
+              @if (activeLegendFilter()) {
+                <li>
+                  <button
+                    type="button"
+                    (click)="clearLegendFilter()"
+                    class="cursor-pointer rounded-full px-2 py-0.5 text-[11px] text-accent-text hover:underline"
+                  >
+                    Show all
+                  </button>
+                </li>
+              }
+            </ul>
+
+            @if (hasExpandableRows()) {
+              <button
+                type="button"
+                (click)="toggleExpandAll()"
+                class="cursor-pointer rounded-full border border-glass-line bg-foreground/[0.03] px-2.5 py-0.5 text-[11px] font-medium text-muted transition-colors hover:bg-foreground/[0.07] hover:text-foreground"
+              >
+                {{ allExpanded() ? 'Collapse all' : 'Expand all' }}
+              </button>
+            }
+          </div>
 
           <div class="min-w-[36rem] sm:min-w-[680px]">
             <!-- Hour axis -->
             <div class="grid grid-cols-[7.5rem_1fr] items-end gap-2 pb-2 sm:grid-cols-[12rem_1fr] sm:gap-3">
-              <span class="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">{{ groupByMember() ? 'Member' : 'Project' }}</span>
+              <span class="sticky left-0 z-10 bg-glass-solid pr-1 text-[11px] font-medium uppercase tracking-[0.12em] text-muted sm:static sm:bg-transparent">
+                {{ groupByMember() ? 'Member' : 'Project' }}
+              </span>
               <div class="flex justify-between text-[10px] font-mono text-muted">
-                @for (tick of hourTicks; track $index) {
+                @for (tick of visibleHourTicks(); track $index) {
                   <span>{{ tick }}</span>
                 }
               </div>
@@ -536,7 +612,7 @@ function timelineRow(
               @for (row of rows(); track row.key) {
                 <div>
                   <div class="grid grid-cols-[7.5rem_1fr] items-center gap-2 py-2 sm:grid-cols-[12rem_1fr] sm:gap-3">
-                    <div class="flex items-center justify-between gap-1 pr-1 sm:gap-2">
+                    <div class="sticky left-0 z-10 flex items-center justify-between gap-1 bg-glass-solid pr-1 sm:static sm:gap-2 sm:bg-transparent">
                       @if (row.children.length > 0) {
                         <button
                           type="button"
@@ -563,31 +639,37 @@ function timelineRow(
                       </span>
                     </div>
 
-                    <div class="relative h-5 rounded-md bg-foreground/[0.03]">
+                    <div class="relative h-5 overflow-hidden rounded-md bg-foreground/[0.03]">
+                      @for (pct of gridLinePositions(); track $index) {
+                        <span
+                          class="pointer-events-none absolute top-0 bottom-0 w-px bg-foreground/[0.06]"
+                          [style.left.%]="pct"
+                          aria-hidden="true"
+                        ></span>
+                      }
+                      @if (nowLinePct(); as nowPct) {
+                        <span
+                          class="pointer-events-none absolute top-0 bottom-0 z-10 w-0.5 bg-accent/70"
+                          [style.left.%]="nowPct"
+                          title="Current time"
+                          aria-hidden="true"
+                        ></span>
+                      }
                       @for (seg of row.segments; track $index) {
                         <button
                           type="button"
                           (click)="selectSegment(row.label, seg)"
                           class="absolute top-0.5 bottom-0.5 cursor-pointer rounded-[3px] transition-all hover:ring-2 hover:ring-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                           [class]="segmentTone(seg)"
-                        [class.ring-2]="selectedDetail()?.segment === seg"
-                        [class.ring-foreground]="selectedDetail()?.segment === seg"
-                        [style.left.%]="seg.leftPct"
-                        [style.width.%]="seg.widthPct"
-                        [style.background-color]="segmentColor(seg)"
-                        [title]="kindName(seg) + ' · ' + row.label + ' · ' + seg.tooltip + '. Click for details.'"
-                        [attr.aria-label]="kindName(seg) + ' ' + row.label + ' ' + seg.tooltip + '. Click for details.'"
+                          [class.opacity-20]="isSegmentDimmed(seg)"
+                          [class.ring-2]="selectedDetail()?.segment === seg"
+                          [class.ring-foreground]="selectedDetail()?.segment === seg"
+                          [style.left.%]="segmentLeftPct(seg)"
+                          [style.width.%]="segmentWidthPct(seg)"
+                          [style.background-color]="segmentColor(seg)"
+                          [title]="kindName(seg) + ' · ' + row.label + ' · ' + seg.tooltip + '. Click for details.'"
+                          [attr.aria-label]="kindName(seg) + ' ' + row.label + ' ' + seg.tooltip + '. Click for details.'"
                         ></button>
-                      }
-                      @for (marker of row.markers; track $index) {
-                        <span
-                          class="pointer-events-none absolute top-0.5 z-10 h-4 w-0.5 -translate-x-1/2 rounded-full"
-                          [class.bg-emerald-500]="marker.kind === 'commit'"
-                          [class.bg-sky-500]="marker.kind === 'push'"
-                          [style.left.%]="marker.leftPct"
-                          [title]="marker.label + ' · ' + row.label"
-                          [attr.aria-label]="marker.label + ' on ' + row.label"
-                        ></span>
                       }
                     </div>
                   </div>
@@ -595,35 +677,40 @@ function timelineRow(
                   @if (row.children.length > 0 && isExpanded(row.key)) {
                     @for (child of row.children; track child.key) {
                       <div class="grid grid-cols-[7.5rem_1fr] items-center gap-2 bg-foreground/[0.02] py-1.5 sm:grid-cols-[12rem_1fr] sm:gap-3">
-                        <div class="flex items-center justify-between gap-1 pr-1 pl-3 sm:gap-2 sm:pl-5">
+                        <div class="sticky left-0 z-10 flex items-center justify-between gap-1 bg-glass-solid pr-1 pl-3 sm:static sm:gap-2 sm:bg-transparent sm:pl-5">
                           <span class="truncate text-xs text-foreground/80" [title]="child.label">{{ child.label }}</span>
                           <span class="shrink-0 font-mono text-[11px] tabular-nums text-muted">{{ child.durationShort }}</span>
                         </div>
-                        <div class="relative h-4 rounded-md bg-foreground/[0.03]">
+                        <div class="relative h-4 overflow-hidden rounded-md bg-foreground/[0.03]">
+                          @for (pct of gridLinePositions(); track $index) {
+                            <span
+                              class="pointer-events-none absolute top-0 bottom-0 w-px bg-foreground/[0.06]"
+                              [style.left.%]="pct"
+                              aria-hidden="true"
+                            ></span>
+                          }
+                          @if (nowLinePct(); as nowPct) {
+                            <span
+                              class="pointer-events-none absolute top-0 bottom-0 z-10 w-0.5 bg-accent/70"
+                              [style.left.%]="nowPct"
+                              aria-hidden="true"
+                            ></span>
+                          }
                           @for (seg of child.segments; track $index) {
                             <button
                               type="button"
                               (click)="selectSegment(child.label, seg)"
                               class="absolute top-0.5 bottom-0.5 cursor-pointer rounded-[3px] transition-all hover:ring-2 hover:ring-accent/50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                               [class]="segmentTone(seg)"
+                              [class.opacity-20]="isSegmentDimmed(seg)"
                               [class.ring-2]="selectedDetail()?.segment === seg"
                               [class.ring-foreground]="selectedDetail()?.segment === seg"
-                              [style.left.%]="seg.leftPct"
-                              [style.width.%]="seg.widthPct"
+                              [style.left.%]="segmentLeftPct(seg)"
+                              [style.width.%]="segmentWidthPct(seg)"
                               [style.background-color]="segmentColor(seg)"
                               [title]="kindName(seg) + ' · ' + child.label + ' · ' + seg.tooltip + '. Click for details.'"
                               [attr.aria-label]="kindName(seg) + ' ' + child.label + ' ' + seg.tooltip + '. Click for details.'"
                             ></button>
-                          }
-                          @for (marker of child.markers; track $index) {
-                            <span
-                              class="pointer-events-none absolute top-0.5 z-10 h-3 w-0.5 -translate-x-1/2 rounded-full"
-                              [class.bg-emerald-500]="marker.kind === 'commit'"
-                              [class.bg-sky-500]="marker.kind === 'push'"
-                              [style.left.%]="marker.leftPct"
-                              [title]="marker.label + ' · ' + child.label"
-                              [attr.aria-label]="marker.label + ' on ' + child.label"
-                            ></span>
                           }
                         </div>
                       </div>
@@ -650,20 +737,45 @@ export class DailyTimelineCard {
   readonly source = input<'all' | 'editor' | 'meet' | 'manual' | 'browsing'>('all');
   readonly projectId = input<string | undefined>(undefined);
 
-  protected readonly hourTicks = HOUR_TICKS;
+  protected readonly legendItems: readonly {
+    key: LegendKey;
+    label: string;
+    swatchClass: string;
+    swatchColor: string | null;
+  }[] = [
+    { key: 'coding', label: 'Coding', swatchClass: 'bg-accent-strong', swatchColor: null },
+    { key: 'google_meet', label: 'Google Meet', swatchClass: '', swatchColor: '#FFBA00' },
+    { key: 'zoom', label: 'Zoom', swatchClass: '', swatchColor: '#0B5CFF' },
+    { key: 'microsoft_teams', label: 'Teams', swatchClass: '', swatchColor: '#5B5FC7' },
+    { key: 'browsing', label: 'Browsing', swatchClass: 'bg-foreground/45', swatchColor: null },
+  ];
+
   protected readonly selectedYmd = signal(ymdInReportZone(new Date()));
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  protected readonly browsingWarning = signal<string | null>(null);
   protected readonly rows = signal<TimelineRow[]>([]);
   /** Gross WakaTime-style total (sum of rows). */
   protected readonly totalSeconds = signal(0);
-  /** Net total with overlapping coding/meeting minutes removed. */
+  /** Net total with overlapping coding/meeting/browsing minutes removed. */
   protected readonly netSeconds = signal(0);
+  protected readonly breakdown = signal<CategoryBreakdown>({
+    codingSeconds: 0,
+    meetingSeconds: 0,
+    browsingSeconds: 0,
+    manualSeconds: 0,
+  });
   protected readonly selectedDetail = signal<SelectedSegmentDetail | null>(null);
   protected readonly expandedKeys = signal<ReadonlySet<string>>(new Set());
+  protected readonly zoomMode = signal<'24h' | 'active'>('24h');
+  protected readonly activeLegendFilter = signal<LegendKey | null>(null);
   protected readonly zoneLabel = computed(() => this.settings.settings().reportTimeZone || reportTimeZone());
+  protected readonly todayYmd = computed(() => {
+    this.settings.settings().reportTimeZone;
+    return ymdInReportZone(new Date());
+  });
 
-  protected readonly isToday = computed(() => this.selectedYmd() >= ymdInReportZone(new Date()));
+  protected readonly isToday = computed(() => this.selectedYmd() >= this.todayYmd());
   protected readonly isWeekendDay = computed(() => isIstWeekend(this.selectedYmd()));
   protected readonly totalLabel = computed(() => formatDuration(this.totalSeconds()));
   protected readonly netLabel = computed(() => formatDuration(this.netSeconds()));
@@ -672,6 +784,86 @@ export class DailyTimelineCard {
     const ymd = this.selectedYmd();
     const year = ymd.slice(0, 4);
     return `${formatShortOrdinalDate(ymd)} ${year}`;
+  });
+
+  protected readonly breakdownSummary = computed(() => {
+    const b = this.breakdown();
+    const parts: string[] = [];
+    if (b.codingSeconds >= 60) parts.push(`Coding ${formatDuration(b.codingSeconds)}`);
+    if (b.meetingSeconds >= 60) parts.push(`Meetings ${formatDuration(b.meetingSeconds)}`);
+    if (b.browsingSeconds >= 60) parts.push(`Browsing ${formatDuration(b.browsingSeconds)}`);
+    if (b.manualSeconds >= 60) parts.push(`Manual ${formatDuration(b.manualSeconds)}`);
+    return parts.join(' · ');
+  });
+
+  protected readonly viewBounds = computed(() => {
+    if (this.zoomMode() === '24h') {
+      return { startMin: 0, endMin: MINUTES_PER_DAY };
+    }
+    let minStart = MINUTES_PER_DAY;
+    let maxEnd = 0;
+    for (const row of this.rows()) {
+      for (const seg of row.segments) {
+        if (seg.startMin < minStart) minStart = seg.startMin;
+        if (seg.endMin > maxEnd) maxEnd = seg.endMin;
+      }
+    }
+    if (minStart >= maxEnd) {
+      return { startMin: 0, endMin: MINUTES_PER_DAY };
+    }
+    const startHour = Math.max(0, Math.floor((minStart - 30) / 60));
+    const endHour = Math.min(24, Math.ceil((maxEnd + 30) / 60));
+    const adjustedEnd = Math.min(24, Math.max(startHour + 2, endHour));
+    return { startMin: startHour * 60, endMin: adjustedEnd * 60 };
+  });
+
+  protected readonly zoomLabel = computed(() => {
+    if (this.zoomMode() === '24h') return '24-hour activity';
+    const { startMin, endMin } = this.viewBounds();
+    return `${HOUR_TICKS[startMin / 60]}–${HOUR_TICKS[endMin / 60]}`;
+  });
+
+  protected readonly visibleHourTicks = computed(() => {
+    const { startMin, endMin } = this.viewBounds();
+    return HOUR_TICKS.slice(startMin / 60, endMin / 60 + 1);
+  });
+
+  protected readonly gridLinePositions = computed(() => {
+    const ticks = this.visibleHourTicks();
+    const intervals = ticks.length - 1;
+    if (intervals <= 1) return [];
+    const lines: number[] = [];
+    for (let i = 1; i < intervals; i += 1) {
+      lines.push((i / intervals) * 100);
+    }
+    return lines;
+  });
+
+  protected readonly nowLinePct = computed<number | null>(() => {
+    if (!this.isToday()) return null;
+    const dayStartMs = zonedDayStartMs(this.selectedYmd());
+    const nowMin = (Date.now() - dayStartMs) / 60_000;
+    const { startMin, endMin } = this.viewBounds();
+    if (nowMin < startMin || nowMin > endMin) return null;
+    return ((nowMin - startMin) / (endMin - startMin)) * 100;
+  });
+
+  protected readonly presentLegendKinds = computed<ReadonlySet<LegendKey>>(() => {
+    const set = new Set<LegendKey>();
+    for (const row of this.rows()) {
+      for (const seg of row.segments) {
+        set.add(this.legendKeyFor(seg));
+      }
+    }
+    return set;
+  });
+
+  protected readonly hasExpandableRows = computed(() => this.rows().some((row) => row.children.length > 0));
+  protected readonly allExpanded = computed(() => {
+    const expandable = this.rows().filter((row) => row.children.length > 0);
+    if (expandable.length === 0) return false;
+    const expanded = this.expandedKeys();
+    return expandable.every((row) => expanded.has(row.key));
   });
 
   private loadSeq = 0;
@@ -699,6 +891,92 @@ export class DailyTimelineCard {
     }
     this.selectedDetail.set(null);
     this.selectedYmd.update((d) => shiftYmd(d, 1));
+  }
+
+  protected jumpToToday(): void {
+    if (this.isToday()) return;
+    this.selectedDetail.set(null);
+    this.selectedYmd.set(this.todayYmd());
+  }
+
+  protected onDatePick(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    if (!value) return;
+    const clamped = value > this.todayYmd() ? this.todayYmd() : value;
+    this.selectedDetail.set(null);
+    this.selectedYmd.set(clamped);
+  }
+
+  protected onKeyArrowLeft(event: Event): void {
+    if (this.isEditableTarget(event.target)) return;
+    this.prevDay();
+  }
+
+  protected onKeyArrowRight(event: Event): void {
+    if (this.isEditableTarget(event.target)) return;
+    this.nextDay();
+  }
+
+  private isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  protected setZoomMode(mode: '24h' | 'active'): void {
+    this.zoomMode.set(mode);
+  }
+
+  protected toggleLegendFilter(key: LegendKey): void {
+    this.activeLegendFilter.update((current) => (current === key ? null : key));
+  }
+
+  protected clearLegendFilter(): void {
+    this.activeLegendFilter.set(null);
+  }
+
+  protected hasLegendKind(key: LegendKey): boolean {
+    return this.presentLegendKinds().has(key);
+  }
+
+  protected isSegmentDimmed(segment: TimelineSegment): boolean {
+    const filter = this.activeLegendFilter();
+    return filter !== null && this.legendKeyFor(segment) !== filter;
+  }
+
+  private legendKeyFor(segment: TimelineSegment): LegendKey {
+    if (segment.kind === 'browsing') return 'browsing';
+    if (segment.kind === 'meeting') {
+      if (segment.provider === 'zoom') return 'zoom';
+      if (segment.provider === 'microsoft_teams') return 'microsoft_teams';
+      return 'google_meet';
+    }
+    return 'coding';
+  }
+
+  protected segmentLeftPct(segment: TimelineSegment): number {
+    const { startMin, endMin } = this.viewBounds();
+    const span = endMin - startMin;
+    if (span <= 0) return segment.leftPct;
+    return ((segment.startMin - startMin) / span) * 100;
+  }
+
+  protected segmentWidthPct(segment: TimelineSegment): number {
+    const { startMin, endMin } = this.viewBounds();
+    const span = endMin - startMin;
+    if (span <= 0) return segment.widthPct;
+    return Math.max(0.25, ((segment.endMin - segment.startMin) / span) * 100);
+  }
+
+  protected toggleExpandAll(): void {
+    if (this.allExpanded()) {
+      this.expandedKeys.set(new Set());
+      return;
+    }
+    const keys = this.rows()
+      .filter((row) => row.children.length > 0)
+      .map((row) => row.key);
+    this.expandedKeys.set(new Set(keys));
   }
 
   protected toggleRow(key: string): void {
@@ -768,11 +1046,13 @@ export class DailyTimelineCard {
   ): Promise<void> {
     const seq = ++this.loadSeq;
     this.expandedKeys.set(new Set());
+    this.activeLegendFilter.set(null);
     this.loading.set(true);
     this.error.set(null);
+    this.browsingWarning.set(null);
 
-    const dayFromIso = `${ymd}T00:00:00+05:30`;
-    const dayToIso = `${ymd}T23:59:59.999+05:30`;
+    const dayFromIso = new Date(zonedDayStartMs(ymd)).toISOString();
+    const dayToIso = new Date(zonedDayEndMs(ymd)).toISOString();
 
     const includeBrowsing = (source === 'all' || source === 'browsing') && !projectId;
     const [res, manualRes, browsingRes] = await Promise.all([
@@ -794,8 +1074,12 @@ export class DailyTimelineCard {
       this.rows.set([]);
       this.totalSeconds.set(0);
       this.netSeconds.set(0);
+      this.breakdown.set({ codingSeconds: 0, meetingSeconds: 0, browsingSeconds: 0, manualSeconds: 0 });
       this.loading.set(false);
       return;
+    }
+    if (browsingRes.error) {
+      this.browsingWarning.set(`Browsing activity could not be loaded: ${browsingRes.error}`);
     }
 
     const events = res.data;
@@ -847,43 +1131,11 @@ export class DailyTimelineCard {
       return { projectKey: 'unassigned', projectLabel: 'Unassigned' };
     };
 
-    // Git milestones are markers only — never coding intervals.
-    // Keyed by owner so admin member-grouped rows keep each person's markers.
-    const markersByOwnerProject = new Map<string, Map<string, GitMarker[]>>();
-    const markerLabels = new Map<string, string>();
-    for (const ev of events) {
-      if (ev.source !== 'editor') continue;
-      if (ev.type !== 'git_commit' && ev.type !== 'git_push') continue;
-      const { projectKey, projectLabel } = resolveBucket(ev);
-      markerLabels.set(projectKey, projectLabel);
-      const minute = minuteOfIstDay(ev.occurredAt, dayStartMs);
-      const kind = ev.type === 'git_push' ? 'push' : 'commit';
-      const byProject = markersByOwnerProject.get(ev.ownerUserId) ?? new Map<string, GitMarker[]>();
-      const list = byProject.get(projectKey) ?? [];
-      list.push({
-        minute,
-        leftPct: (minute / MINUTES_PER_DAY) * 100,
-        kind,
-        label: kind === 'push' ? 'Push' : 'Commit',
-      });
-      byProject.set(projectKey, list);
-      markersByOwnerProject.set(ev.ownerUserId, byProject);
-    }
-
-    const markersByProject = new Map<string, GitMarker[]>();
-    for (const byProject of markersByOwnerProject.values()) {
-      for (const [projectKey, list] of byProject) {
-        const merged = markersByProject.get(projectKey) ?? [];
-        merged.push(...list);
-        markersByProject.set(projectKey, merged);
-      }
-    }
-
     // 1. Editor intervals: WakaTime 15-min idle timeout + 2-min tail credit.
+    // Git commit/push events are editor activity, so they count as coding time like any other editor event.
     const editorBySession = new Map<string, ActivityEvent[]>();
     for (const ev of events) {
       if (ev.source !== 'editor') continue;
-      if (ev.type === 'git_commit' || ev.type === 'git_push') continue;
       const sid = `${ev.ownerUserId}:${ev.sessionId ?? ev.key}`;
       const list = editorBySession.get(sid) ?? [];
       list.push(ev);
@@ -1030,17 +1282,26 @@ export class DailyTimelineCard {
     }
 
     const built = groupByMember
-      ? memberRows(allIntervals, memberNames, markersByOwnerProject, markerLabels)
-      : projectRows(allIntervals, markersByProject, markerLabels);
+      ? memberRows(allIntervals, memberNames)
+      : projectRows(allIntervals);
 
-    const workIntervals = allIntervals.filter((interval) => interval.kind !== 'browsing');
-    const workRows = built.filter((row) => row.key !== 'browse');
-    const grossTotal = workRows.reduce((sum, row) => sum + row.durationSeconds, 0);
-    const unionRanges = mergeIntervals(workIntervals.map((interval) => ({ ...interval, kind: 'coding' as const })));
+    const grossTotal = built.reduce((sum, row) => sum + row.durationSeconds, 0);
+    const unionRanges = mergeIntervals(allIntervals.map((interval) => ({ ...interval, kind: 'coding' as const })));
     const netTotal = Math.round(unionRanges.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0));
+
+    const sumKind = (kind: SegmentKind): number => {
+      const merged = mergeIntervals(allIntervals.filter((interval) => interval.kind === kind));
+      return Math.round(merged.reduce((sum, r) => sum + (r.endMin - r.startMin) * 60, 0));
+    };
 
     this.rows.set(built);
     this.totalSeconds.set(grossTotal);
     this.netSeconds.set(netTotal);
+    this.breakdown.set({
+      codingSeconds: sumKind('coding'),
+      meetingSeconds: sumKind('meeting'),
+      browsingSeconds: sumKind('browsing'),
+      manualSeconds: sumKind('manual'),
+    });
   }
 }
