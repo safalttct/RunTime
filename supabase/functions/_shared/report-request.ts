@@ -89,7 +89,7 @@ export async function loadReportPayload(
 
   let eventsQuery = admin
     .from('activity_events')
-    .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
+    .select('id, owner_user_id, source, type, occurred_at, project_id, session_id, language')
     .eq('team_id', membership.team_id)
     .gte('occurred_at', fetchFrom.toISOString())
     .lte('occurred_at', fetchTo.toISOString());

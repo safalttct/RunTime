@@ -54,6 +54,8 @@ describe('targetForDevice', () => {
     assert.equal(targetForDevice({ source: 'editor', clientApp: 'visual_studio' }), 'visual_studio');
     assert.equal(targetForDevice({ source: 'editor', clientApp: 'android_studio' }), 'android_studio');
     assert.equal(targetForDevice({ source: 'editor', clientApp: 'cursor' }), 'editor');
+    assert.equal(targetForDevice({ source: 'editor', clientApp: 'antigravity' }), 'editor');
+    assert.equal(targetForDevice({ source: 'editor', clientApp: 'vscode_compatible' }), 'editor');
     assert.equal(targetForDevice({ source: 'meet', clientApp: null }), 'chrome');
     assert.equal(targetForDevice({ source: 'editor', clientApp: null }), 'editor');
   });

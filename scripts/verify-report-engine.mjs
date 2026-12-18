@@ -67,9 +67,11 @@ assert(
   `AT-4 combinedSeconds expected ${overlapFixture.expectedCombinedSeconds}, got ${overlapReport.combinedSeconds}`,
 );
 const projectSum = overlapReport.projects.reduce((sum, p) => sum + p.codingSeconds, 0);
+const expectedSummed =
+  overlapFixture.expectedSummedProjectCodingSeconds ?? overlapFixture.expectedCodingSeconds;
 assert(
-  projectSum === overlapFixture.expectedCodingSeconds,
-  `AT-4 sum(projects.codingSeconds) expected ${overlapFixture.expectedCodingSeconds}, got ${projectSum}`,
+  projectSum === expectedSummed,
+  `AT-4 sum(projects.codingSeconds) expected ${expectedSummed} (concurrent projects keep their effort), got ${projectSum}`,
 );
 
 // 3. Meeting preemption over coding: 10m coding + 5m overlapping meeting -> 10m combined
@@ -185,7 +187,7 @@ assert(pA?.codingSeconds === 240, `Switch Project A expected 240s, got ${pA?.cod
 assert(pB?.codingSeconds === 180, `Switch Project B expected 180s, got ${pB?.codingSeconds}`);
 assert(switchReport.codingSeconds === 420, `Switch total expected 420s, got ${switchReport.codingSeconds}`);
 
-// 6. Idle > 15m + wake: [10:00..10:04] (240s) + unattended gap [10:04..12:04] (0s) + [12:04..12:06] (120s) = 360s
+// 6. Idle > 5m gap + wake: [10:00..10:04] (240s) + unattended gap [10:04..12:04] (0s) + [12:04..12:06] (120s) = 360s
 const idleWakeEvents = [
   { id: 'iw-1', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'context_start', occurred_at: '2026-12-09T04:30:00.000Z', project_id: overlapFixture.projectA, session_id: 'vs:s1' },
   { id: 'iw-2', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T04:32:00.000Z', project_id: overlapFixture.projectA, session_id: 'vs:s1' },
@@ -206,11 +208,24 @@ const idleWakeReport = buildReport(
 );
 assert(idleWakeReport.codingSeconds === 360, `Idle+wake expected 360s, got ${idleWakeReport.codingSeconds}`);
 
-// 7. Manual entry overlap: coding 14:00-14:30 IST (30m) + manual 14:20-14:40 IST (20m) -> combined 40m (2400s)
+// 7. Manual entry overlap: coding 14:00-14:30 IST (30m, 2-min heartbeats) + manual 14:20-14:40 IST (20m) -> combined 40m (2400s)
 const manualOverlapEvents = [
   { id: 'mo-1', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'context_start', occurred_at: '2026-12-09T14:00:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
-  { id: 'mo-2', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:15:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
-  { id: 'mo-3', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'context_stop',  occurred_at: '2026-12-09T14:30:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-2', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:02:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-3', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:04:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-4', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:06:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-5', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:08:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-6', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:10:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-7', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:12:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-8', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:14:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-9', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',     occurred_at: '2026-12-09T14:16:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-10', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',    occurred_at: '2026-12-09T14:18:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-11', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',    occurred_at: '2026-12-09T14:20:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-12', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',    occurred_at: '2026-12-09T14:22:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-13', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',    occurred_at: '2026-12-09T14:24:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-14', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',    occurred_at: '2026-12-09T14:26:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-15', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'heartbeat',    occurred_at: '2026-12-09T14:28:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
+  { id: 'mo-16', owner_user_id: overlapFixture.ownerUserId, source: 'editor', type: 'context_stop', occurred_at: '2026-12-09T14:30:00+05:30', project_id: overlapFixture.projectA, session_id: 'vs:mo' },
 ];
 const manualOverlapEntries = [
   {

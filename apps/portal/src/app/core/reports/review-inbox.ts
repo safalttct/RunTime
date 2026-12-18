@@ -37,8 +37,8 @@ export interface DuplicateProjectGroup {
   projects: { id: string; name: string }[];
 }
 
-const CODING_GAP_MS = 15 * 60_000;
-const TAIL_CREDIT_MS = 2 * 60_000;
+const CODING_GAP_MS = 5 * 60_000;
+const TAIL_CREDIT_MS = 0;
 const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 function ymdIst(ms: number): string {
@@ -129,7 +129,13 @@ export function buildUnassignedInbox(
         const nextMs = Date.parse(next.occurredAt);
         const gap = nextMs - startMs;
         if (gap <= 0) continue;
-        endMs = gap <= CODING_GAP_MS ? nextMs : startMs + TAIL_CREDIT_MS;
+        if (next.type === 'context_stop') {
+          endMs = nextMs;
+        } else if (gap <= CODING_GAP_MS) {
+          endMs = nextMs;
+        } else {
+          endMs = startMs + TAIL_CREDIT_MS;
+        }
       } else {
         endMs = startMs + TAIL_CREDIT_MS;
       }

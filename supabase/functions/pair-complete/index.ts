@@ -3,12 +3,21 @@ import { handleCorsPreflight, jsonResponse } from '../_shared/http.ts';
 import { createServiceClient } from '../_shared/supabase.ts';
 
 const SOURCES = new Set(['editor', 'meet']);
-const CLIENT_APPS = new Set(['vscode', 'cursor', 'visual_studio', 'android_studio', 'chrome_meet']);
+const CANONICAL_CLIENT_APPS = new Set([
+  'vscode',
+  'cursor',
+  'antigravity',
+  'vscode_compatible',
+  'visual_studio',
+  'android_studio',
+  'chrome_meet',
+]);
 
 function parseClientApp(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim().toLowerCase();
-  return CLIENT_APPS.has(trimmed) ? trimmed : null;
+  if (CANONICAL_CLIENT_APPS.has(trimmed)) return trimmed;
+  return /^[a-z0-9_]{1,32}$/.test(trimmed) ? trimmed : null;
 }
 
 function parseClientVersion(raw: unknown): string | null {

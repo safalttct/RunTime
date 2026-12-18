@@ -71,10 +71,10 @@ interface TimelineRow {
 }
 
 const MINUTES_PER_DAY = 1440;
-/** Align with WakaTime idle timeout and report-engine CODING_GAP_SECONDS (15 min). */
-const CODING_GAP_MIN = 15;
-/** WakaTime-style tail credit after the final heartbeat of a session (2 min). */
-const TAIL_CREDIT_MIN = 2;
+/** Align with report-engine / tracking-core CODING_GAP_SECONDS (5 min). */
+const CODING_GAP_MIN = 5;
+/** Finalized reports never invent idle tail after the last evidence. */
+const TAIL_CREDIT_MIN = 0;
 
 const HOUR_TICKS = [
   '12a', '1a', '2a', '3a', '4a', '5a', '6a', '7a', '8a', '9a', '10a', '11a',
@@ -90,7 +90,8 @@ function minuteOfIstDay(iso: string, dayStartMs: number): number {
 }
 
 function formatHm(totalSeconds: number): string {
-  const mins = Math.round(totalSeconds / 60);
+  // Match formatDuration: floor seconds so row totals and the headline sub-line agree.
+  const mins = Math.floor(Math.max(0, totalSeconds) / 60);
   const h = Math.floor(mins / 60);
   const m = mins % 60;
   return `${h}:${String(m).padStart(2, '0')}`;
@@ -1131,11 +1132,11 @@ export class DailyTimelineCard {
       return { projectKey: 'unassigned', projectLabel: 'Unassigned' };
     };
 
-    // 1. Editor intervals: WakaTime 15-min idle timeout + 2-min tail credit.
-    // Git commit/push events are editor activity, so they count as coding time like any other editor event.
+    // 1. Editor intervals: 5-min focused gap, 0s idle tail, git milestones excluded.
     const editorBySession = new Map<string, ActivityEvent[]>();
     for (const ev of events) {
       if (ev.source !== 'editor') continue;
+      if (ev.type === 'git_commit' || ev.type === 'git_push') continue;
       const sid = `${ev.ownerUserId}:${ev.sessionId ?? ev.key}`;
       const list = editorBySession.get(sid) ?? [];
       list.push(ev);
@@ -1154,7 +1155,13 @@ export class DailyTimelineCard {
           const nextMin = minuteOfIstDay(next.occurredAt, dayStartMs);
           const gap = nextMin - startMin;
           if (gap <= 0) continue;
-          endMin = gap <= CODING_GAP_MIN ? nextMin : Math.min(MINUTES_PER_DAY, startMin + TAIL_CREDIT_MIN);
+          if (next.type === 'context_stop') {
+            endMin = nextMin;
+          } else if (gap <= CODING_GAP_MIN) {
+            endMin = nextMin;
+          } else {
+            endMin = Math.min(MINUTES_PER_DAY, startMin + TAIL_CREDIT_MIN);
+          }
         } else {
           endMin = Math.min(MINUTES_PER_DAY, startMin + TAIL_CREDIT_MIN);
         }

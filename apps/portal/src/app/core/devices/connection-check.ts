@@ -55,6 +55,8 @@ function targetForConnection(device: { source: 'editor' | 'meet'; clientApp: str
       return 'android_studio';
     case 'vscode':
     case 'cursor':
+    case 'antigravity':
+    case 'vscode_compatible':
       return 'editor';
     case 'chrome_meet':
       return 'chrome';

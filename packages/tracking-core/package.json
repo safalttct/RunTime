@@ -14,7 +14,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node scripts/queue-core.test.mjs",
+    "test": "node scripts/queue-core.test.mjs && node scripts/interval-engine.test.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

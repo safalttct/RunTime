@@ -51,49 +51,6 @@ Deno.serve(async (req) => {
     const fetchFrom = new Date(from.getTime() - padMs);
     const fetchTo = new Date(to.getTime() + padMs);
 
-    const { data: events, error: eventsError } = await admin
-      .from('activity_events')
-      .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
-      .eq('owner_user_id', device.owner_user_id)
-      .eq('source', 'editor')
-      .gte('occurred_at', fetchFrom.toISOString())
-      .lte('occurred_at', fetchTo.toISOString())
-      .order('occurred_at', { ascending: true });
-
-    if (eventsError) {
-      console.error(eventsError);
-      return jsonResponse(500, { error: 'Could not load today summary.' });
-    }
-
-    const rows = (events ?? []) as EventRow[];
-    const payload = buildReport(
-      rows,
-      [],
-      year,
-      undefined,
-      'editor',
-      new Map(),
-      new Map(),
-      from,
-      to,
-      [],
-      settings.reportTimeZone,
-    );
-
-    // Combined total matches the portal Today card: editor + meetings + manual, overlaps removed.
-    const { data: allEvents, error: allEventsError } = await admin
-      .from('activity_events')
-      .select('id, owner_user_id, source, type, occurred_at, project_id, session_id')
-      .eq('owner_user_id', device.owner_user_id)
-      .gte('occurred_at', fetchFrom.toISOString())
-      .lte('occurred_at', fetchTo.toISOString())
-      .order('occurred_at', { ascending: true });
-
-    if (allEventsError) {
-      console.error(allEventsError);
-      return jsonResponse(500, { error: 'Could not load today summary.' });
-    }
-
     const { data: adjustments } = await admin
       .from('time_adjustments')
       .select('owner_user_id, from_project_id, to_project_id, starts_at, ends_at')
@@ -108,9 +65,56 @@ Deno.serve(async (req) => {
       .lt('starts_at', fetchTo.toISOString())
       .gt('ends_at', fetchFrom.toISOString());
 
+    const adjRows = (adjustments ?? []) as AdjRow[];
+    const manualRows = (manualEntries ?? []) as ManualRow[];
+
+    const { data: events, error: eventsError } = await admin
+      .from('activity_events')
+      .select('id, owner_user_id, source, type, occurred_at, project_id, session_id, language')
+      .eq('owner_user_id', device.owner_user_id)
+      .eq('source', 'editor')
+      .gte('occurred_at', fetchFrom.toISOString())
+      .lte('occurred_at', fetchTo.toISOString())
+      .order('occurred_at', { ascending: true });
+
+    if (eventsError) {
+      console.error(eventsError);
+      return jsonResponse(500, { error: 'Could not load today summary.' });
+    }
+
+    const rows = (events ?? []) as EventRow[];
+    // Pass adjustments so codingSeconds / projects[] match the portal combined report.
+    const payload = buildReport(
+      rows,
+      adjRows,
+      year,
+      undefined,
+      'editor',
+      new Map(),
+      new Map(),
+      from,
+      to,
+      [],
+      settings.reportTimeZone,
+    );
+
+    // Combined total matches the portal Today card: editor + meetings + manual, overlaps removed.
+    const { data: allEvents, error: allEventsError } = await admin
+      .from('activity_events')
+      .select('id, owner_user_id, source, type, occurred_at, project_id, session_id, language')
+      .eq('owner_user_id', device.owner_user_id)
+      .gte('occurred_at', fetchFrom.toISOString())
+      .lte('occurred_at', fetchTo.toISOString())
+      .order('occurred_at', { ascending: true });
+
+    if (allEventsError) {
+      console.error(allEventsError);
+      return jsonResponse(500, { error: 'Could not load today summary.' });
+    }
+
     const combined = buildReport(
       (allEvents ?? []) as EventRow[],
-      (adjustments ?? []) as AdjRow[],
+      adjRows,
       year,
       undefined,
       'all',
@@ -118,7 +122,7 @@ Deno.serve(async (req) => {
       new Map(),
       from,
       to,
-      (manualEntries ?? []) as ManualRow[],
+      manualRows,
       settings.reportTimeZone,
     );
 
@@ -150,6 +154,8 @@ Deno.serve(async (req) => {
       projects: (payload.projects ?? []).map((row) => ({
         projectId: row.projectId ?? null,
         codingSeconds: Math.max(0, Math.floor(row.codingSeconds ?? 0)),
+        humanCodingSeconds: Math.max(0, Math.floor(row.humanCodingSeconds ?? 0)),
+        operationCodingSeconds: Math.max(0, Math.floor(row.operationCodingSeconds ?? 0)),
         lastEventAt: lastByProject.get(row.projectId ?? '') ?? null,
       })),
       timeZone: settings.reportTimeZone,

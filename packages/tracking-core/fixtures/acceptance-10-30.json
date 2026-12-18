@@ -1,0 +1,195 @@
+{
+  "description": "Canonical 10:00-10:30 acceptance test. Project A operation + human review; Project B human work. A=1080s, B=600s, summed=1680s, combined=1200s, idle final 10m=0s.",
+  "ownerUserId": "20000000-0000-4000-8000-00000000000a",
+  "projectA": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "projectB": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "events": [
+    {
+      "id": "a-op-start",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_start",
+      "occurred_at": "2026-12-17T04:30:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build1",
+      "language": "build"
+    },
+    {
+      "id": "a-op-hb1",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:32:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build1",
+      "language": "build"
+    },
+    {
+      "id": "a-op-hb2",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:34:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build1",
+      "language": "build"
+    },
+    {
+      "id": "a-op-hb3",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:36:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build1",
+      "language": "build"
+    },
+    {
+      "id": "a-op-hb4",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:38:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build1",
+      "language": "build"
+    },
+    {
+      "id": "a-op-stop",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_stop",
+      "occurred_at": "2026-12-17T04:40:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build1",
+      "language": "build"
+    },
+    {
+      "id": "b-h-start",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_start",
+      "occurred_at": "2026-12-17T04:32:00.000Z",
+      "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "session_id": "w_b:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "b-h-hb1",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:34:00.000Z",
+      "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "session_id": "w_b:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "b-h-hb2",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:36:00.000Z",
+      "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "session_id": "w_b:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "b-h-hb3",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:38:00.000Z",
+      "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "session_id": "w_b:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "b-h-hb4",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:40:00.000Z",
+      "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "session_id": "w_b:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "b-h-stop",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_stop",
+      "occurred_at": "2026-12-17T04:42:00.000Z",
+      "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "session_id": "w_b:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "a-h-start",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_start",
+      "occurred_at": "2026-12-17T04:42:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "a-h-hb",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:44:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "a-h-stop",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_stop",
+      "occurred_at": "2026-12-17T04:45:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:human:1",
+      "language": "typescript"
+    },
+    {
+      "id": "a-op2-start",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_start",
+      "occurred_at": "2026-12-17T04:45:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build2",
+      "language": "build"
+    },
+    {
+      "id": "a-op2-hb",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "heartbeat",
+      "occurred_at": "2026-12-17T04:47:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build2",
+      "language": "build"
+    },
+    {
+      "id": "a-op2-stop",
+      "owner_user_id": "20000000-0000-4000-8000-00000000000a",
+      "source": "editor",
+      "type": "context_stop",
+      "occurred_at": "2026-12-17T04:50:00.000Z",
+      "project_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "session_id": "w_a:op:build2",
+      "language": "build"
+    }
+  ],
+  "expected": {
+    "projectASeconds": 1080,
+    "projectBSeconds": 600,
+    "summedProjectCodingSeconds": 1680,
+    "codingSeconds": 1200,
+    "idleFinalTenMinutes": 0
+  }
+}

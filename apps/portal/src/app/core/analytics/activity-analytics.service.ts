@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { CODING_GAP_SECONDS } from '@runtime/tracking-core';
 import { AuthService } from '../auth/auth.service';
 import { zonedDayEndMs, zonedDayStartMs } from './dashboard-math';
 
@@ -314,11 +315,16 @@ export class ActivityAnalyticsService {
       return { data: [], error: 'Not signed in.' };
     }
 
+    // Pad by one coding gap so intervals straddling midnight are clipped accurately
+    // by the timeline card (same approach as report-request / today-summary).
+    const padMs = CODING_GAP_SECONDS * 1000;
+    const dayStart = zonedDayStartMs(options.ymd);
+    const dayEnd = zonedDayEndMs(options.ymd);
     let query = client
       .from('activity_events')
       .select('device_id, id, owner_user_id, source, type, occurred_at, language, project_id, session_id, provider')
-      .gte('occurred_at', new Date(zonedDayStartMs(options.ymd)).toISOString())
-      .lte('occurred_at', new Date(zonedDayEndMs(options.ymd)).toISOString())
+      .gte('occurred_at', new Date(dayStart - padMs).toISOString())
+      .lte('occurred_at', new Date(dayEnd + padMs).toISOString())
       .order('occurred_at', { ascending: true })
       .limit(5000);
 

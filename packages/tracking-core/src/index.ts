@@ -5,7 +5,28 @@
 
 export type ActivitySource = 'editor' | 'meet';
 
-export type ClientApp = 'vscode' | 'cursor' | 'visual_studio' | 'android_studio' | 'chrome_meet';
+export type ClientApp =
+  | 'vscode'
+  | 'cursor'
+  | 'antigravity'
+  /** VS Code–compatible host that is not Cursor or Antigravity (rebrand / fork). */
+  | 'vscode_compatible'
+  | 'visual_studio'
+  | 'android_studio'
+  | 'chrome_meet';
+
+/** Canonical editor-family ClientApp values accepted by enroll/pair. */
+export const EDITOR_CLIENT_APPS = [
+  'vscode',
+  'cursor',
+  'antigravity',
+  'vscode_compatible',
+] as const satisfies readonly ClientApp[];
+
+/** Safe slug check matching the Postgres devices_client_app_check regex. */
+export function isSafeClientAppSlug(value: string): boolean {
+  return /^[a-z0-9_]{1,32}$/.test(value);
+}
 
 export type ActivityEventType =
   | 'heartbeat'
@@ -142,3 +163,4 @@ export function secondsToExcelDayFraction(totalSeconds: number): number {
 }
 export * from './queue-core.js';
 export * from './git-milestones.js';
+export * from './interval-engine.js';

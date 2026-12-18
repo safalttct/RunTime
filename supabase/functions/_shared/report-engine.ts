@@ -1,8 +1,14 @@
 export const REPORT_TIME_ZONE = 'Asia/Kolkata';
-/** Align with WakaTime default keystroke timeout and editor IDLE_MS (15 minutes). */
-export const CODING_GAP_SECONDS = 15 * 60;
-/** WakaTime-style tail credit for the final heartbeat before idle or session end (2 minutes). */
-export const TAIL_CREDIT_SECONDS = 2 * 60;
+/**
+ * Focused idle / gap limit between heartbeats (5 minutes).
+ * Matches packages/tracking-core interval-engine CODING_GAP_SECONDS.
+ */
+export const CODING_GAP_SECONDS = 5 * 60;
+/**
+ * Finalized reports never invent idle tail after the last evidence (0 seconds).
+ * Matches packages/tracking-core interval-engine TAIL_CREDIT_SECONDS.
+ */
+export const TAIL_CREDIT_SECONDS = 0;
 const SECONDS_PER_DAY = 24 * 60 * 60;
 const KOLKATA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -168,6 +174,8 @@ export type EventRow = {
   occurred_at: string;
   project_id: string | null;
   session_id: string | null;
+  /** Optional; used to distinguish human vs agent/operation time when present. */
+  language?: string | null;
 };
 
 export type AdjRow = {
@@ -193,6 +201,8 @@ type TimedInterval = {
   ownerId: string;
   projectId: string | null;
   kind: 'coding' | 'meeting' | 'manual';
+  /** Present on coding intervals when language/session_id encodes human vs operation. */
+  sessionKind?: 'human' | 'agent' | 'operation';
 };
 
 export type ReportPayload = {
@@ -210,6 +220,10 @@ export type ReportPayload = {
     meetingSeconds: number;
     manualSeconds: number;
     combinedSeconds: number;
+    /** Human-track coding seconds within this project (when language/session kind is known). */
+    humanCodingSeconds?: number;
+    /** Agent/build/test operation coding seconds within this project. */
+    operationCodingSeconds?: number;
     /** Successful local commits in range. Do not add minutes. */
     commitCount?: number;
     /** Successful pushes that advanced a remote. Do not add minutes. */
@@ -330,6 +344,7 @@ function pushInterval(out: TimedInterval[], row: Omit<TimedInterval, 'endMs'> & 
     ownerId: row.ownerId,
     projectId: row.projectId,
     kind: row.kind,
+    sessionKind: row.sessionKind,
   });
 }
 
@@ -396,11 +411,18 @@ function buildEditorIntervals(
         const nextMs = new Date(next.occurred_at).getTime();
         const seconds = (nextMs - startMs) / 1000;
         if (seconds <= 0) continue;
-        // Within 15-min idle timeout: credit full gap (WakaTime rule).
-        // Beyond 15-min break: credit 2-min tail for the final heartbeat before the break.
-        endMs = seconds <= CODING_GAP_SECONDS ? nextMs : startMs + TAIL_CREDIT_SECONDS * 1000;
+        if (next.type === 'context_stop') {
+          // Closed session: credit exactly until the stop stamp (collectors stamp lastActivityAt).
+          endMs = nextMs;
+        } else if (seconds <= CODING_GAP_SECONDS) {
+          // Within focused gap: credit full span between heartbeats.
+          endMs = nextMs;
+        } else {
+          // Beyond gap: no invented idle tail in finalized reports.
+          endMs = startMs + TAIL_CREDIT_SECONDS * 1000;
+        }
       } else {
-        // Final heartbeat of the session: credit 2-min tail (WakaTime default).
+        // Open / crash / in-flight: bound strictly to last evidence (0s tail).
         endMs = startMs + TAIL_CREDIT_SECONDS * 1000;
       }
       const projectId = applyAdjustments(cur.project_id, new Date(startMs), cur.owner_user_id, adjustments);
@@ -411,6 +433,7 @@ function buildEditorIntervals(
         ownerId: cur.owner_user_id,
         projectId,
         kind: 'coding',
+        sessionKind: sessionKindFromEvent(cur),
       });
     }
   }
@@ -491,7 +514,9 @@ function mergeOverlapping(intervals: TimedInterval[]): TimedInterval[] {
   if (intervals.length === 0) return [];
   const groups = new Map<string, TimedInterval[]>();
   for (const iv of intervals) {
-    const key = `${iv.ownerId}:${iv.kind}:${iv.projectId ?? ''}`;
+    // Keep human vs agent/operation separate so both can contribute to a project
+    // while remaining distinguishable in humanCodingSeconds / operationCodingSeconds.
+    const key = `${iv.ownerId}:${iv.kind}:${iv.projectId ?? ''}:${iv.sessionKind ?? ''}`;
     const list = groups.get(key) ?? [];
     list.push(iv);
     groups.set(key, list);
@@ -515,74 +540,11 @@ function mergeOverlapping(intervals: TimedInterval[]): TimedInterval[] {
 }
 
 /**
- * Union overlapping coding intervals per owner across multiple IDEs/windows so a
- * developer using two IDEs during the same interval is never double-counted.
- * When two projects overlap, the most recently started interval wins that slice.
+ * Union overlapping intervals per owner across projects/devices so each elapsed
+ * second counts once in the member's combined total. Per-project totals keep
+ * their own unions (see mergeOverlapping) so concurrent project effort is preserved.
  */
-function resolveCodingOverlapsPerOwner(
-  intervals: TimedInterval[],
-  kind: 'coding' | 'manual' = 'coding',
-): TimedInterval[] {
-  if (intervals.length === 0) return [];
-  const byOwner = new Map<string, TimedInterval[]>();
-  for (const iv of intervals) {
-    const list = byOwner.get(iv.ownerId) ?? [];
-    list.push(iv);
-    byOwner.set(iv.ownerId, list);
-  }
-
-  const out: TimedInterval[] = [];
-  for (const [ownerId, list] of byOwner) {
-    const boundarySet = new Set<number>();
-    for (const iv of list) {
-      boundarySet.add(iv.startMs);
-      boundarySet.add(iv.endMs);
-    }
-    const boundaries = [...boundarySet].sort((a, b) => a - b);
-    let current: TimedInterval | null = null;
-
-    for (let i = 0; i < boundaries.length - 1; i++) {
-      const segStart = boundaries[i];
-      const segEnd = boundaries[i + 1];
-      if (segEnd <= segStart) continue;
-
-      let winner: TimedInterval | null = null;
-      for (const iv of list) {
-        if (iv.startMs <= segStart && iv.endMs >= segEnd) {
-          if (
-            !winner ||
-            iv.startMs > winner.startMs ||
-            (iv.startMs === winner.startMs && !winner.projectId && Boolean(iv.projectId)) ||
-            (iv.startMs === winner.startMs &&
-              Boolean(iv.projectId) === Boolean(winner.projectId) &&
-              (iv.projectId ?? '') < (winner.projectId ?? ''))
-          ) {
-            winner = iv;
-          }
-        }
-      }
-      if (!winner) continue;
-
-      if (current && current.endMs === segStart && current.projectId === winner.projectId) {
-        current.endMs = segEnd;
-      } else {
-        if (current) out.push(current);
-        current = {
-          startMs: segStart,
-          endMs: segEnd,
-          ownerId,
-          projectId: winner.projectId,
-          kind,
-        };
-      }
-    }
-    if (current) out.push(current);
-  }
-  return out;
-}
-
-/** Union overlapping meeting intervals per person (avoid double-counting parallel calls). */
-function mergeMeetingUnionPerOwner(intervals: TimedInterval[]): TimedInterval[] {
+function unionIntervalsPerOwner(intervals: TimedInterval[]): TimedInterval[] {
   const byOwner = new Map<string, TimedInterval[]>();
   for (const iv of intervals) {
     const list = byOwner.get(iv.ownerId) ?? [];
@@ -609,6 +571,21 @@ function mergeMeetingUnionPerOwner(intervals: TimedInterval[]): TimedInterval[] 
     if (cur) out.push(cur);
   }
   return out;
+}
+
+/** @deprecated Use unionIntervalsPerOwner. Kept as alias for meeting call sites. */
+function mergeMeetingUnionPerOwner(intervals: TimedInterval[]): TimedInterval[] {
+  return unionIntervalsPerOwner(intervals);
+}
+
+function sessionKindFromEvent(ev: EventRow): 'human' | 'agent' | 'operation' {
+  const language = (ev.language ?? '').toLowerCase();
+  if (language === 'cursor-agent' || language.endsWith('-agent')) return 'agent';
+  if (language.endsWith('-op') || language === 'build' || language === 'test') return 'operation';
+  const sid = ev.session_id ?? '';
+  if (sid.includes(':agent:') || sid.includes('_agent_') || /:agent(?:$|:)/.test(sid)) return 'agent';
+  if (sid.includes(':op:') || sid.includes('_op_') || /:op(?:$|:)/.test(sid)) return 'operation';
+  return 'human';
 }
 
 function durationMs(iv: { startMs: number; endMs: number }): number {
@@ -647,6 +624,7 @@ function subtractOverlap(base: TimedInterval[], blockers: TimedInterval[]): Time
         ownerId: item.ownerId,
         projectId: item.projectId,
         kind: item.kind,
+        sessionKind: item.sessionKind,
       });
     }
   }
@@ -667,6 +645,7 @@ function splitAtKolkataMidnight(iv: TimedInterval, timeZone = REPORT_TIME_ZONE):
         ownerId: iv.ownerId,
         projectId: iv.projectId,
         kind: iv.kind,
+        sessionKind: iv.sessionKind,
       });
     }
     cursor = segEnd;
@@ -735,9 +714,11 @@ export function buildReport(
     manualRaw = sourceFilter === 'browsing' ? [] : manualRaw;
   }
 
-  codingRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(codingRaw), 'coding');
+  // Per-project unions keep concurrent multi-project effort. Cross-project unions
+  // (below) count each elapsed second once for the member's combined total.
+  codingRaw = mergeOverlapping(codingRaw);
   meetingRaw = mergeMeetingUnionPerOwner(mergeOverlapping(meetingRaw));
-  manualRaw = resolveCodingOverlapsPerOwner(mergeOverlapping(manualRaw), 'manual');
+  manualRaw = mergeOverlapping(manualRaw);
 
   const fromYear = Number(ymdInZone(from.toISOString(), zone).slice(0, 4));
   const toYear = Number(ymdInZone(to.toISOString(), zone).slice(0, 4));
@@ -752,18 +733,24 @@ export function buildReport(
           to,
         );
 
+  /** Per-project coding intervals (overlaps across projects preserved). */
   const codingYear = scopeToRange(codingRaw);
+  /** Cross-project union: each elapsed second once for member totals. */
+  const codingYearUnion = scopeToRange(unionIntervalsPerOwner(codingRaw));
   const meetingYear = scopeToRange(meetingRaw);
   const manualYear = scopeToRange(manualRaw);
+  const manualYearUnion = scopeToRange(unionIntervalsPerOwner(manualRaw));
 
   const netCodingByOwner = new Map<string, TimedInterval[]>();
   const netManualByOwner = new Map<string, TimedInterval[]>();
-  const owners = new Set([...codingYear, ...meetingYear, ...manualYear].map((iv) => iv.ownerId));
+  const owners = new Set(
+    [...codingYearUnion, ...meetingYear, ...manualYearUnion].map((iv) => iv.ownerId),
+  );
 
   for (const ownerId of owners) {
-    const coding = codingYear.filter((iv) => iv.ownerId === ownerId);
+    const coding = codingYearUnion.filter((iv) => iv.ownerId === ownerId);
     const meetings = meetingYear.filter((iv) => iv.ownerId === ownerId);
-    const manual = manualYear.filter((iv) => iv.ownerId === ownerId);
+    const manual = manualYearUnion.filter((iv) => iv.ownerId === ownerId);
     netCodingByOwner.set(ownerId, subtractOverlap(coding, meetings));
     netManualByOwner.set(ownerId, subtractOverlap(manual, [...meetings, ...coding]));
   }
@@ -771,9 +758,9 @@ export function buildReport(
   const allNetCoding = [...netCodingByOwner.values()].flat();
   const allNetManual = [...netManualByOwner.values()].flat();
 
-  const codingSeconds = sumSeconds(codingYear);
+  const codingSeconds = sumSeconds(codingYearUnion);
   const meetingSeconds = sumSeconds(meetingYear);
-  const manualSeconds = sumSeconds(manualYear);
+  const manualSeconds = sumSeconds(manualYearUnion);
 
   let combinedSeconds = 0;
   const contributorMap = new Map<
@@ -782,9 +769,9 @@ export function buildReport(
   >();
 
   for (const ownerId of owners) {
-    const cSec = sumSeconds(codingYear.filter((iv) => iv.ownerId === ownerId));
+    const cSec = sumSeconds(codingYearUnion.filter((iv) => iv.ownerId === ownerId));
     const mSec = sumSeconds(meetingYear.filter((iv) => iv.ownerId === ownerId));
-    const manSec = sumSeconds(manualYear.filter((iv) => iv.ownerId === ownerId));
+    const manSec = sumSeconds(manualYearUnion.filter((iv) => iv.ownerId === ownerId));
     const nSec = sumSeconds(netCodingByOwner.get(ownerId) ?? []);
     const nManSec = sumSeconds(netManualByOwner.get(ownerId) ?? []);
     const combined = nSec + mSec + nManSec;
@@ -796,6 +783,8 @@ export function buildReport(
     `${ownerId}:${projectId ?? 'unassigned'}`;
 
   const codingByProj = new Map<string, number>();
+  const humanCodingByProj = new Map<string, number>();
+  const operationCodingByProj = new Map<string, number>();
   const meetingByProj = new Map<string, number>();
   const manualByProj = new Map<string, number>();
   const combinedByProj = new Map<string, number>();
@@ -803,6 +792,12 @@ export function buildReport(
   for (const iv of codingYear) {
     const key = projectKey(iv.ownerId, iv.projectId);
     codingByProj.set(key, (codingByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+    const sk = iv.sessionKind ?? 'human';
+    if (sk === 'human') {
+      humanCodingByProj.set(key, (humanCodingByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+    } else {
+      operationCodingByProj.set(key, (operationCodingByProj.get(key) ?? 0) + durationMs(iv) / 1000);
+    }
   }
   for (const iv of meetingYear) {
     const key = projectKey(iv.ownerId, iv.projectId);
@@ -838,6 +833,8 @@ export function buildReport(
 
   const projects = [...projectIds].map((projectUuid) => {
     let coding = 0;
+    let humanCoding = 0;
+    let operationCoding = 0;
     let meeting = 0;
     let manual = 0;
     let combined = 0;
@@ -845,6 +842,16 @@ export function buildReport(
       const pid = key.split(':').slice(1).join(':');
       const id = pid === 'unassigned' ? null : pid;
       if (id === projectUuid) coding += sec;
+    }
+    for (const [key, sec] of humanCodingByProj) {
+      const pid = key.split(':').slice(1).join(':');
+      const id = pid === 'unassigned' ? null : pid;
+      if (id === projectUuid) humanCoding += sec;
+    }
+    for (const [key, sec] of operationCodingByProj) {
+      const pid = key.split(':').slice(1).join(':');
+      const id = pid === 'unassigned' ? null : pid;
+      if (id === projectUuid) operationCoding += sec;
     }
     for (const [key, sec] of meetingByProj) {
       const pid = key.split(':').slice(1).join(':');
@@ -869,6 +876,8 @@ export function buildReport(
       meetingSeconds: meeting,
       manualSeconds: manual,
       combinedSeconds: combined,
+      humanCodingSeconds: humanCoding,
+      operationCodingSeconds: operationCoding,
       commitCount: git.commits,
       pushCount: git.pushes,
     };
@@ -923,6 +932,8 @@ export function buildReport(
 
   for (const iv of codingYear) {
     addTimeline(iv, 'coding');
+  }
+  for (const iv of codingYearUnion) {
     addContributorDay(iv, 'coding');
   }
   for (const iv of meetingYear) {

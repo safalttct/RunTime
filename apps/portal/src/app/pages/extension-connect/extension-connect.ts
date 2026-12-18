@@ -15,8 +15,43 @@ import { GlassCard } from '../../shared/ui/glass-card';
 type ConnectStatus = 'working' | 'connected' | 'error';
 type ConnectTarget = 'chrome' | 'editor' | 'loopback';
 
-function parseLoopbackClientApp(raw: string | null): 'visual_studio' | 'android_studio' {
-  return raw?.trim().toLowerCase() === 'android_studio' ? 'android_studio' : 'visual_studio';
+type LoopbackClientApp =
+  | 'visual_studio'
+  | 'android_studio'
+  | 'vscode'
+  | 'cursor'
+  | 'antigravity'
+  | 'vscode_compatible'
+  | string;
+
+function parseLoopbackClientApp(raw: string | null): LoopbackClientApp {
+  const trimmed = raw?.trim().toLowerCase() ?? '';
+  if (!trimmed) return 'visual_studio';
+  if (/^[a-z0-9_]{1,32}$/.test(trimmed)) return trimmed;
+  return 'visual_studio';
+}
+
+function displayNameForClientApp(clientApp: LoopbackClientApp): string {
+  switch (clientApp) {
+    case 'android_studio':
+      return 'Android Studio';
+    case 'visual_studio':
+      return 'Visual Studio';
+    case 'cursor':
+      return 'Cursor';
+    case 'antigravity':
+      return 'Antigravity';
+    case 'vscode':
+      return 'VS Code';
+    case 'vscode_compatible':
+      return 'Editor';
+    default:
+      return 'Editor';
+  }
+}
+
+function isIdeLoopbackApp(clientApp: LoopbackClientApp): boolean {
+  return clientApp === 'visual_studio' || clientApp === 'android_studio';
 }
 
 /**
@@ -97,7 +132,7 @@ export class ExtensionConnectPage implements OnInit {
   );
   private lastEditorCallback: string | null = null;
   private loopbackCallback: string | null = null;
-  private loopbackApp: 'visual_studio' | 'android_studio' = 'visual_studio';
+  private loopbackApp: LoopbackClientApp = 'visual_studio';
   private connectStarted = false;
 
   async ngOnInit(): Promise<void> {
@@ -113,9 +148,7 @@ export class ExtensionConnectPage implements OnInit {
     this.detectTarget();
     this.message.set(
       this.target() === 'loopback'
-        ? this.loopbackApp === 'android_studio'
-          ? 'Connecting Android Studio…'
-          : 'Connecting Visual Studio…'
+        ? `Connecting ${displayNameForClientApp(this.loopbackApp)}…`
         : this.target() === 'editor'
           ? 'Connecting your editor…'
           : 'Connecting your Chrome extension…',
@@ -136,15 +169,16 @@ export class ExtensionConnectPage implements OnInit {
       this.loopbackCallback = callback;
       this.loopbackApp = parseLoopbackClientApp(this.route.snapshot.queryParamMap.get('clientApp'));
       this.target.set('loopback');
+      const ideName = displayNameForClientApp(this.loopbackApp);
       if (this.loopbackApp === 'android_studio') {
         this.eyebrow.set('Android Studio plugin');
-        this.title.set('Connect Runtime to Android Studio');
-        this.message.set('Connecting Android Studio…');
-      } else {
+      } else if (this.loopbackApp === 'visual_studio') {
         this.eyebrow.set('Visual Studio extension');
-        this.title.set('Connect Runtime to Visual Studio');
-        this.message.set('Connecting Visual Studio…');
+      } else {
+        this.eyebrow.set('Editor extension');
       }
+      this.title.set(`Connect Runtime to ${ideName}`);
+      this.message.set(`Connecting ${ideName}…`);
       return;
     }
 
@@ -311,7 +345,7 @@ export class ExtensionConnectPage implements OnInit {
   private async connectLoopback(): Promise<void> {
     const callback = this.loopbackCallback;
     const clientApp = this.loopbackApp;
-    const ideName = clientApp === 'android_studio' ? 'Android Studio' : 'Visual Studio';
+    const ideName = displayNameForClientApp(clientApp);
     const clientVersion = parseSafeClientVersion(this.route.snapshot.queryParamMap.get('clientVersion'));
     const state = this.route.snapshot.queryParamMap.get('state')?.trim() ?? '';
     const label =
@@ -359,6 +393,8 @@ export class ExtensionConnectPage implements OnInit {
     const uriScheme = this.route.snapshot.queryParamMap.get('uriScheme')?.trim() ?? '';
     const extensionId = this.route.snapshot.queryParamMap.get('extensionId')?.trim() ?? '';
     const state = this.route.snapshot.queryParamMap.get('state')?.trim() ?? '';
+    const clientApp = parseLoopbackClientApp(this.route.snapshot.queryParamMap.get('clientApp'));
+    const clientVersion = parseSafeClientVersion(this.route.snapshot.queryParamMap.get('clientVersion'));
     const label =
       this.route.snapshot.queryParamMap.get('label')?.trim() ||
       `${uriScheme || 'Editor'} @ Runtime`;
@@ -372,7 +408,10 @@ export class ExtensionConnectPage implements OnInit {
     }
 
     try {
-      const enrolled = await this.enrollDevice('editor', label);
+      const enrolled = await this.enrollDevice('editor', label, {
+        clientApp: isIdeLoopbackApp(clientApp) ? undefined : clientApp,
+        ...(clientVersion ? { clientVersion } : {}),
+      });
       if (!enrolled) {
         return;
       }
@@ -390,7 +429,7 @@ export class ExtensionConnectPage implements OnInit {
       this.lastEditorCallback = callback;
       this.status.set('connected');
       this.message.set(
-        'Editor connected. If Cursor/VS Code did not open automatically, use Open editor below.',
+        'Editor connected. If your editor did not open automatically, use Open editor below.',
       );
 
       // Prefer navigation so the OS hands the URI to the installed editor.

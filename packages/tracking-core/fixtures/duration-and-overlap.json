@@ -15,5 +15,6 @@
     { "id": "e0000006-0000-4000-8000-000000000006", "owner_user_id": "20000000-0000-4000-8000-00000000000a", "source": "editor", "type": "context_stop",  "occurred_at": "2026-12-09T04:40:00.000Z", "project_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "session_id": "android_studio:w1:s1" }
   ],
   "expectedCodingSeconds": 600,
-  "expectedCombinedSeconds": 600
+  "expectedCombinedSeconds": 600,
+  "expectedSummedProjectCodingSeconds": 1200
 }
